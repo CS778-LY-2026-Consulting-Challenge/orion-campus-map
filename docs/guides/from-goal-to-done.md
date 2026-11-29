@@ -74,8 +74,8 @@ Take these to the team as soon as they arise: tech stack, shared data or interfa
 
 ```text
 Idea → Research? → Prototype? → PRD → Kanban → Implementation → QA / Code Review
-                                        ↑                              │
-                                        └───────── failed checks ──────┘
+                                                   ↑                   │
+                                                   └─ failed checks ───┘
 ```
 
 `?` marks an optional step. Run Idea, PRD and Kanban in **one session**, so the spec and tickets keep the full discussion. After a team check-in or a prototype, resume that session (`claude --resume`). If it nears about 150,000 tokens before Kanban ends, **you type** `/compact` between stages. Use a **new session for each ticket**.
@@ -86,8 +86,9 @@ Check from the top and stop at the first match.
 
 | What exists for this goal | Stage |
 |---|---|
+| The pull request is merged and every ticket is Done | Finished: close the spec and goal issues |
 | A wayfinder map that is not clear yet | 1. Idea |
-| Every ticket in Review / QA or Done, QA incomplete | 7. QA / Code Review |
+| The tickets for the next pull request are in Review / QA, QA incomplete | 7. QA / Code Review |
 | Tickets in Blocked, Ready or In progress | 6. Implementation |
 | A spec, and no team decision on it yet | 4. PRD |
 | A spec the team agreed, no tickets | 5. Kanban |
@@ -116,7 +117,7 @@ If the goal is too big and unclear for one session, **you type** `/wayfinder` in
 My goal is <issue link>. Read it and docs/research/.
 ```
 
-`/wayfinder` plans the work. It creates a map issue with decision tickets. In each later session, type `/wayfinder <map link>` to settle the next ticket. The map is clear when nothing is left to decide. Then go to step 4 in a new session and give `/to-spec` the map link.
+`/wayfinder` plans the work. It creates a map issue with decision tickets. In each later session, type `/wayfinder <map link>` to settle the next ticket. The map is clear when nothing is left to decide. Then go to step 4 in a new session. `/to-spec` writes from the conversation, so first ask the agent to read the map and its resolved tickets.
 
 - **Done when:** every question is answered, or listed on the goal issue for research, prototype or the team (with wayfinder, the map is clear); you have confirmed the summary; and the team's check-in decision is on the goal issue.
 - **Saved in:** the goal issue (open questions, team decision), `GLOSSARY.md` (shared terms), `docs/adr/` (hard-to-reverse decisions).
@@ -160,11 +161,11 @@ the implementation stage. Ask before committing or pushing.
 
 ```text
 /to-spec
-Link the spec to goal <issue link>. Also save a copy in docs/specs/. Label the
-spec needs-triage instead of ready-for-agent until the team agrees it.
+Link the spec to goal <issue link>. Also save a copy in docs/specs/. Apply no
+triage label until the team agrees it.
 ```
 
-When the team agrees the spec, ask the agent to remove its `needs-triage` label.
+When the team agrees the spec, ask the agent to label it `ready-for-agent`.
 
 - **Done when:** you agree with the user stories and test seams, and the team's decision to build it is on the goal issue.
 - **Saved in:** a GitHub issue, with a copy in `docs/specs/`. The issue is the current version if the copy differs.
@@ -186,7 +187,7 @@ on each pull request. Add approved tickets to our project board.
 
 - **Done when:** every user story is covered by a ticket, blockers are linked, and you approved the list.
 - **Saved in:** GitHub issues, one per ticket, on the project board.
-- **Board:** Blocked → Ready → In progress → Review / QA → Done. A ticket is Ready when every blocker is in Review / QA or Done.
+- **Board:** Blocked → Ready → In progress → Review / QA → Done. A ticket is Ready when every blocker is in Review / QA or Done. GitHub still shows it as blocked until the pull request closes the blocker: follow the board.
 
 ## 6. Implementation
 
@@ -203,7 +204,7 @@ Commit any fixes. When the ticket passes, move it to Review / QA and keep it
 open.
 ```
 
-Repeat until no tickets remain. The pull request closes each ticket later.
+Repeat until no tickets remain, or until the tickets for one small pull request are done (see step 7). The pull request closes each ticket later.
 
 A person handles HITL tickets.
 

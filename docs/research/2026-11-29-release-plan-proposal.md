@@ -94,12 +94,9 @@ Checked on 28 and 29 November 2026. These are starting points, not a complete re
 
 ## Next steps
 
-1. Run `/setup-matt-pocock-skills`.
-2. In a new session, run `/grill-with-docs` with the prompt below.
-3. In that same session, run `/to-spec`, then `/to-tickets`.
-4. Run `/implement` once per ticket, each in a new session.
+Create a goal issue for release 1, then follow [From Goal to Done](../guides/from-goal-to-done.md). In step 1, add this to the `/grill-with-docs` prompt:
 
 ```text
-Read docs/research/. Plan release 1 only. First use the research skill to
-check what the school map APIs return, then settle the tech stack.
+Plan release 1 only. First use the research skill to check what the school
+map APIs return, then settle the tech stack.
 ```
