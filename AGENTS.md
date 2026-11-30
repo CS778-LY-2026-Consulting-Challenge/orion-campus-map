@@ -6,6 +6,9 @@ When you receive a goal or a new task, follow docs/guides/from-goal-to-done.md.
 
 ## Code style
 
+- Keep assistant attribution out of source files, documentation, commit messages,
+  and pull requests. Do not add AI bylines, `Co-authored-by` trailers, or
+  generated-by notices.
 - Validate external data (APIs, user input, URLs, files, stored data) once,
   where it enters, using a schema or typed library. Inside that boundary,
   trust the types.
