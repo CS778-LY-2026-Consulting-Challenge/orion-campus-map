@@ -8,7 +8,7 @@
 
 Date: 1 December 2026
 
-**Status:** a proposal from planning interviews with one team member. The team has not agreed to it. The English and Chinese parts say the same thing. Terms are defined in a project glossary that is not uploaded yet.
+**Status:** a proposal from planning interviews with one team member. The team has not agreed to it. The English and Chinese parts say the same thing. Terms are defined in the [glossary](../../GLOSSARY.md).
 
 ### 1. Theme
 
@@ -178,7 +178,7 @@ These change the Stage 2 spec, where one update changes the state. See #78, #79 
 
 日期：2026 年 12 月 1 日
 
-**状态：** 这是根据与一位团队成员的规划访谈整理的提案，团队尚未同意。中英文内容一致。术语定义见项目术语表（英文，尚未上传）。
+**状态：** 这是根据与一位团队成员的规划访谈整理的提案，团队尚未同意。中英文内容一致。术语定义见[术语表](../../GLOSSARY.md)（英文）。
 
 ### 1. 主题
 
