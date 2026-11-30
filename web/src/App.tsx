@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getDemoBuildings, type DemoBuilding } from './api/demo'
 import './App.css'
+import { Floor3dPrototype } from './prototype/floor3d/Floor3dPrototype'
 
 function App() {
   const [buildings, setBuildings] = useState<DemoBuilding[]>([])
@@ -39,14 +40,8 @@ function App() {
             <span className="panel-kicker">Map</span>
             <h2 id="map-title">Campus view</h2>
           </div>
-          <div className="map-placeholder">
-            <div className="building-shape" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-            </div>
-            <p>Interactive map preview coming next</p>
-          </div>
+          {/* PROTOTYPE (#120): 3D floor variants replace the placeholder on this branch only. */}
+          <Floor3dPrototype />
         </section>
 
         <section className="places-panel" aria-labelledby="places-title">
