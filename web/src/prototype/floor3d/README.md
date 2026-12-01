@@ -41,13 +41,14 @@ The bottom bar (or ← →) switches variants. The small dark panel shows floor,
 Three states:
 
 1. **Whole building**: the floors sit together under a roof; no floor is picked.
-2. **Preview**: point at a floor (or scroll, or hover the level list) and it shows on its own, solid and furnished, while the floors above spread upward as faded ghosts. The camera does not move. Move to an empty area and the building closes up again. On touch, the first tap previews.
-3. **Inside**: click the floor (or a level in the list) to zoom in on it. The other floors stay as ghosts. Rooms and facilities open a card (seats, hours, what the room has, facility states; all made up). Moving to an empty area keeps you inside; clicking an empty area, the back button or Esc returns to the whole building.
+2. **Preview**: point at the building (or scroll, or hover the level list) and it comes apart into an exploded view, a 5 m gap between floors. The floor under the pointer is solid and furnished, and the floors above and below it part a further 8 m, so moving up and down flips through the floors. The camera does not move. Move to an empty area and the building closes up again. On touch, the first tap previews.
+3. **Inside**: click the floor (or a level in the list) to zoom in on it. The other floors move much further away (18 m gaps, up and down) and stay as faint ghosts. The **2D** button shows the floor as a flat plan from straight above (other floors hidden); **3D** goes back. Rooms and facilities open a card (seats, hours, what the room has, facility states; all made up). Moving to an empty area keeps you inside; clicking an empty area, the back button or Esc returns to the whole building.
 
 Notes for whoever builds the real thing:
 
 - The camera centre is raised to the floor's height (`elevation`) so the floor stays centred. MapLibre's `queryRenderedFeatures` and symbol labels do not follow that height, so D picks floors, rooms and facilities by projecting the plan with the camera matrix (`project3d`), and draws room labels as HTML at the floor's height.
 - `easeTo` leaves the centre's height alone, and changing the height during an `easeTo` stops it, so D animates the camera itself with `jumpTo`.
+- The building floats 120 m above the (invisible) ground so floors below the picked one have room to move down. MapLibre loads tiles for the ground it sees, which is then away from the building, so D's sources stop at zoom 16 (one tile holds the building) and the origin is moved so the building sits mid-tile; otherwise parts of a floor go undrawn when zoomed in.
 - Each floor is six `fill-extrusion` layers (slab, edge, tiles, furniture, walls, facade); floors move by changing the base and height expressions.
 
 ## Findings so far (1 December 2026, laptop browser and 375 px phone emulation)

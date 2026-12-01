@@ -170,6 +170,18 @@ function Btn({ label, onClick, children }: { label: string; onClick: () => void;
 }
 const glyph = (d: string) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 
+// Inside a floor: switch between the 3D view and a flat floor plan seen from
+// straight above. The label names the view you switch to.
+export function PlanToggle({ flat, onToggle }: { flat: boolean; onToggle: () => void }) {
+  const label = flat ? 'Show the 3D view' : 'Show the floor plan'
+  return (
+    <button onClick={onToggle} aria-label={label} title={label}
+      style={{ all: 'unset', ...panel, width: 46, height: 40, display: 'grid', placeItems: 'center', cursor: 'pointer', fontWeight: 900, fontSize: 14, color: T.lampInk, background: T.lamp, border: 'none' }}>
+      {flat ? '3D' : '2D'}
+    </button>
+  )
+}
+
 export function ViewButtons({ bearing, onRotate, onZoom, onReset }: { bearing: number; onRotate: (d: number) => void; onZoom: (d: number) => void; onReset: () => void }) {
   return (
     <div style={{ ...panel, display: 'flex', flexDirection: 'column', padding: 3 }}>

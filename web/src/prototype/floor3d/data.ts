@@ -24,7 +24,11 @@ export type FloorName = (typeof FLOORS)[number]
 export const BUILDING = { width: 64, depth: 30 }
 
 const METRES_PER_DEGREE = 111_320
-const ORIGIN = { lng: 0, lat: 0 }
+// Near longitude 0, latitude 0, placed so the buildings sit in the middle of
+// one zoom-16 map tile. Variant D floats its building high above the ground;
+// MapLibre loads tiles for the ground it sees, which is then some way from the
+// building, so a tile corner at the building would leave parts undrawn.
+const ORIGIN = { lng: 0.00242, lat: 0.00258 }
 
 export const CENTER: [number, number] = [
   ORIGIN.lng + BUILDING.width / 2 / METRES_PER_DEGREE,
