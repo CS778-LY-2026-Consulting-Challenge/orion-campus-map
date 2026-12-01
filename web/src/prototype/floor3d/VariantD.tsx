@@ -4,13 +4,15 @@
 // state, and a smooth fly-to when a room is chosen.
 import type maplibregl from 'maplibre-gl'
 import { useEffect, useRef, useState } from 'react'
-import { labelsGeoJSON, roomsGeoJSON, slabGeoJSON, toLngLat, wallsGeoJSON, type FloorName, type Room } from './data'
+import { CENTER, labelsGeoJSON, roomsGeoJSON, slabGeoJSON, toLngLat, wallsGeoJSON, type FloorName, type Room } from './data'
 import { Hud, LABEL_FONT, useMap } from './shared'
 import { ProductShell, ViewControls, roomById, toSelected } from './ui'
 
 export const name = 'MapLibre, polished'
 
 const HOME = { zoom: 19.9, pitch: 52, bearing: -18 }
+const WALL_HEIGHT = 1.4 // half-height cut-away: rooms stay visible behind walls
+const SELECTED = ['boolean', ['feature-state', 'selected'], false] as maplibregl.ExpressionSpecification
 const onFloor = (f: FloorName): maplibregl.FilterSpecification => ['==', ['get', 'floor'], f]
 
 export function VariantD() {
@@ -19,12 +21,13 @@ export function VariantD() {
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [is3d, setIs3d] = useState(true)
   const shown = useRef<number | null>(null)
+  const homeZoom = useRef(HOME.zoom)
 
   const { map, view } = useMap(ref, HOME, (m) => {
     m.setLight({ anchor: 'viewport', color: '#ffffff', intensity: 0.32, position: [1.3, 210, 35] })
     m.addSource('slab', { type: 'geojson', data: slabGeoJSON() })
     m.addSource('rooms', { type: 'geojson', data: roomsGeoJSON(() => ({ base: 0.25, height: 0.4 })) })
-    m.addSource('walls', { type: 'geojson', data: wallsGeoJSON(0.22) })
+    m.addSource('walls', { type: 'geojson', data: wallsGeoJSON(0.22), promoteId: 'roomId' })
     m.addSource('labels', { type: 'geojson', data: labelsGeoJSON() })
     m.addLayer({
       id: 'slab',
@@ -39,8 +42,8 @@ export function VariantD() {
       source: 'rooms',
       filter: onFloor('G'),
       paint: {
-        'fill-extrusion-color': ['case', ['boolean', ['feature-state', 'selected'], false], '#ff6b4a', ['get', 'colour']],
-        'fill-extrusion-height': ['case', ['boolean', ['feature-state', 'selected'], false], 1.6, ['get', 'height']],
+        'fill-extrusion-color': ['case', SELECTED, '#ff6b4a', ['get', 'colour']],
+        'fill-extrusion-height': ['case', SELECTED, 0.75, ['get', 'height']],
         'fill-extrusion-base': ['get', 'base'],
         'fill-extrusion-height-transition': { duration: 300 },
       },
@@ -50,7 +53,12 @@ export function VariantD() {
       type: 'fill-extrusion',
       source: 'walls',
       filter: onFloor('G'),
-      paint: { 'fill-extrusion-color': '#fbfcfd', 'fill-extrusion-height': 2.7, 'fill-extrusion-base': 0.25, 'fill-extrusion-vertical-gradient': true },
+      paint: {
+        'fill-extrusion-color': ['case', SELECTED, '#e4573a', '#fbfcfd'],
+        'fill-extrusion-height': WALL_HEIGHT,
+        'fill-extrusion-base': 0.25,
+        'fill-extrusion-vertical-gradient': true,
+      },
     })
     m.addLayer({
       id: 'labels',
@@ -66,12 +74,20 @@ export function VariantD() {
       paint: { 'text-color': '#13263a', 'text-halo-color': 'rgba(255,255,255,0.95)', 'text-halo-width': 1.6 },
     })
     m.on('click', (e) => {
-      const hit = m.queryRenderedFeatures(e.point, { layers: ['rooms'] }).find((f) => f.properties.kind !== 'corridor')
-      setSelectedId(hit && hit.id !== undefined ? Number(hit.id) : null)
+      // Walls count too, so a tap selects what is actually seen there. Results
+      // come nearest-first, so the front room wins when rooms overlap on screen.
+      const hit = m.queryRenderedFeatures(e.point, { layers: ['walls', 'rooms'] }).find((f) => f.properties.kind !== 'corridor')
+      if (!hit) return setSelectedId(null)
+      setSelectedId(hit.layer.id === 'walls' ? Number(hit.properties.roomId) : Number(hit.id))
     })
     m.on('mouseenter', 'rooms', () => (m.getCanvas().style.cursor = 'pointer'))
     m.on('mouseleave', 'rooms', () => (m.getCanvas().style.cursor = ''))
   })
+
+  useEffect(() => {
+    if (!map) return
+    homeZoom.current = map.getZoom()
+  }, [map])
 
   useEffect(() => {
     if (!map) return
@@ -80,12 +96,20 @@ export function VariantD() {
 
   useEffect(() => {
     if (!map) return
-    if (shown.current !== null) map.setFeatureState({ source: 'rooms', id: shown.current }, { selected: false })
+    for (const source of ['rooms', 'walls']) {
+      if (shown.current !== null) map.setFeatureState({ source, id: shown.current }, { selected: false })
+    }
     shown.current = selectedId
     const room = roomById(selectedId)
     if (!room) return
-    map.setFeatureState({ source: 'rooms', id: room.id }, { selected: true })
-    map.easeTo({ center: toLngLat(room.x + room.w / 2, room.y + room.h / 2 - 6), zoom: Math.max(map.getZoom(), 19.4), duration: 650 })
+    for (const source of ['rooms', 'walls']) map.setFeatureState({ source, id: room.id }, { selected: true })
+    // Centre the room in the space left above the room card; keep the zoom.
+    const h = map.getContainer().clientHeight
+    map.easeTo({
+      center: toLngLat(room.x + room.w / 2, room.y + room.h / 2),
+      padding: { top: 120, bottom: Math.min(330, h * 0.45), left: 16, right: 72 },
+      duration: 600,
+    })
   }, [map, selectedId])
 
   const pick = (room: Room) => {
@@ -110,7 +134,7 @@ export function VariantD() {
           onRotate={(deg) => map?.easeTo({ bearing: map.getBearing() + deg, duration: 400 })}
           onReset={() => {
             setIs3d(true)
-            map?.easeTo({ ...HOME, center: map.getCenter(), duration: 500 })
+            map?.easeTo({ ...HOME, zoom: homeZoom.current, center: CENTER, padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 500 })
           }}
           onToggle3d={() => {
             const next = !is3d

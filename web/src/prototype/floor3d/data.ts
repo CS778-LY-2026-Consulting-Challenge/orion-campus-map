@@ -143,7 +143,8 @@ export function wallsGeoJSON(thickness = 0.25): GeoJSON.FeatureCollection<GeoJSO
       [x + w - thickness, y, thickness, h],
     ]
     for (const [sx, sy, sw, sh] of strips) {
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [rect(sx, sy, sw, sh)] }, properties: { floor: room.floor } })
+      // roomId lets a tap on a wall select the room the wall belongs to.
+      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [rect(sx, sy, sw, sh)] }, properties: { floor: room.floor, roomId: room.id, kind: room.kind } })
     }
   }
   return { type: 'FeatureCollection', features }
