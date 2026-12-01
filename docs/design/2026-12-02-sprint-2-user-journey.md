@@ -1,6 +1,6 @@
 # Sprint 2 user journey — issue #113 / Sprint 2 用户旅程 — #113
 
-2 December 2026 · @77
+2 December 2026  · @77
 
 [English](#english) · [中文](#中文)
 
