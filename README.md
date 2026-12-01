@@ -34,6 +34,6 @@ npm test
 npm run build
 ```
 
-Pull requests targeting `main` run these checks in one read-only GitHub Actions job. The workflow does not deploy or upload build artifacts. It cancels an older run when the same pull request gets a new commit.
+Pull requests run these checks in one read-only GitHub Actions job. The workflow does not deploy or upload build artifacts. It cancels an older run when the same pull request gets a new commit.
 
 Read [How the app works](docs/guides/app-architecture.md) for the frontend, API, backend and database flow. Before connecting real University map data or publishing the app, record the source and permission required by [the release plan](docs/research/2026-11-29-release-plan-proposal.md).
