@@ -17,7 +17,7 @@ Open the printed URL. On a phone on the same Wi-Fi, open the "Network" URL. The 
 - `?variant=D` (default) **MapLibre, polished**: B's cut-away style in a product-like screen with search, floor picker, rotate and 2D/3D buttons, a room card with a made-up state, and fly-to on select
 - `?variant=E` **Three.js, same screen**: the same building and screen drawn with Three.js: lighting, soft shadows on laptops, see-through walls, floors that lift apart
 - `?variant=A` solid blocks inside the page's map panel, vertical floor buttons
-- `?variant=B` full-screen cut-away: flat floor tiles, thin walls, floor tabs on top, bottom sheet
+- (B, the rough full-screen cut-away, grew into D and was removed; it is in the branch history.)
 - `?variant=C` stacked floors: current floor solid, others faded
 - `&coop=1` cooperative gestures (two fingers to move the map on phones, Ctrl/Cmd + wheel on laptops)
 - `&labels=all` show every room-code label, even overlapping

@@ -1,20 +1,18 @@
-// PROTOTYPE (#120): three ways to show one floor of a building in 3D with
-// MapLibre GL JS fill-extrusion, switchable via ?variant=A|B|C, mounted in the
-// existing map panel. Throwaway: lives on the prototype/3d-floor branch only.
+// PROTOTYPE (#120): ways to show one floor of a building in 3D, switchable via
+// ?variant=D|E|A|C, mounted in the existing map panel. Throwaway: lives on the
+// prototype/3d-floor branch only.
 import { useEffect, useState } from 'react'
 import { VariantA, name as nameA } from './VariantA'
-import { VariantB, name as nameB } from './VariantB'
 import { VariantC, name as nameC } from './VariantC'
 import { VariantD, name as nameD } from './VariantD'
 import { VariantE, name as nameE } from './VariantE'
 
 // D and E are the polished comparison (same screen, MapLibre vs Three.js).
-// A, B and C are the first rough styles, kept for reference.
+// A and C are first rough styles, kept for reference. B became D and was removed.
 const VARIANTS = [
   { key: 'D', name: nameD, View: VariantD },
   { key: 'E', name: nameE, View: VariantE },
   { key: 'A', name: nameA, View: VariantA },
-  { key: 'B', name: nameB, View: VariantB },
   { key: 'C', name: nameC, View: VariantC },
 ]
 
