@@ -147,15 +147,27 @@ export function FloorTabs({ floor, onChange, vertical = false }: { floor: FloorN
 }
 
 // Surfaces the prototype's state on screen (prototype rule: show the state).
-export function Hud({ variant, floor, selected, view }: { variant: string; floor: string; selected: Selected; view: MapView }) {
+export function Hud({
+  variant,
+  floor,
+  selected,
+  view,
+  corner = 'top-left',
+}: {
+  variant: string
+  floor: string
+  selected: Selected
+  view: MapView
+  corner?: 'top-left' | 'bottom-right'
+}) {
   const fps = useFps()
-  const [open, setOpen] = useState(window.innerWidth > 600)
+  const [open, setOpen] = useState(corner === 'top-left' && window.innerWidth > 600)
+  const place = corner === 'top-left' ? { top: 8, left: 8 } : { bottom: 70, right: 12 }
   return (
     <div
       style={{
         position: 'fixed',
-        top: 8,
-        left: 8,
+        ...place,
         zIndex: 1001,
         background: 'rgba(17, 24, 39, 0.82)',
         color: '#e5f0ff',

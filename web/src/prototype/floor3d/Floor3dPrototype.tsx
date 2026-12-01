@@ -5,16 +5,22 @@ import { useEffect, useState } from 'react'
 import { VariantA, name as nameA } from './VariantA'
 import { VariantB, name as nameB } from './VariantB'
 import { VariantC, name as nameC } from './VariantC'
+import { VariantD, name as nameD } from './VariantD'
+import { VariantE, name as nameE } from './VariantE'
 
+// D and E are the polished comparison (same screen, MapLibre vs Three.js).
+// A, B and C are the first rough styles, kept for reference.
 const VARIANTS = [
+  { key: 'D', name: nameD, View: VariantD },
+  { key: 'E', name: nameE, View: VariantE },
   { key: 'A', name: nameA, View: VariantA },
   { key: 'B', name: nameB, View: VariantB },
   { key: 'C', name: nameC, View: VariantC },
 ]
 
 function readVariant() {
-  const v = new URLSearchParams(window.location.search).get('variant') ?? 'A'
-  return VARIANTS.some((x) => x.key === v) ? v : 'A'
+  const v = new URLSearchParams(window.location.search).get('variant') ?? 'D'
+  return VARIANTS.some((x) => x.key === v) ? v : 'D'
 }
 
 export function Floor3dPrototype() {
