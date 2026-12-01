@@ -6,8 +6,8 @@ import { VariantA, name as nameA } from './VariantA'
 import { VariantB, name as nameB } from './VariantB'
 import { VariantC, name as nameC } from './VariantC'
 import { VariantD, name as nameD } from './VariantD'
-// A and B are the polished comparison (same screen, MapLibre vs Three.js).
-// C and D are first rough styles, kept for reference.
+// D is the chosen direction and opens by default. A and B are the earlier
+// polished comparison (MapLibre vs Three.js); C is a first rough style.
 const VARIANTS = [
   { key: 'A', name: nameA, View: VariantA },
   { key: 'B', name: nameB, View: VariantB },
@@ -16,8 +16,8 @@ const VARIANTS = [
 ]
 
 function readVariant() {
-  const v = new URLSearchParams(window.location.search).get('variant') ?? 'A'
-  return VARIANTS.some((x) => x.key === v) ? v : 'A'
+  const v = new URLSearchParams(window.location.search).get('variant') ?? 'D'
+  return VARIANTS.some((x) => x.key === v) ? v : 'D'
 }
 
 export function Floor3dPrototype() {

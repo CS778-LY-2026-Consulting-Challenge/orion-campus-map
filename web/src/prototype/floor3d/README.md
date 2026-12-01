@@ -2,7 +2,7 @@
 
 This branch only. Not for `main`. It answers: can MapLibre GL JS `fill-extrusion` show one floor of a building in 3D well enough on phones and laptops, or do we need Three.js?
 
-Uses a **made-up three-floor building** near longitude 0, latitude 0. No University data.
+Uses made-up buildings near longitude 0, latitude 0 (three floors in A to C, seven in D). No University data.
 
 Live demo: https://cs778-ly-2026-consulting-challenge.github.io/orion-campus-map/ (deployed from this branch on every push).
 
@@ -18,10 +18,10 @@ Open the printed URL. On a phone on the same Wi-Fi, open the "Network" URL. The 
 
 | Variant | What it is |
 |---|---|
-| `?variant=A` (default) | **MapLibre, polished**: floor tiles and half-height walls in a product-like screen (search, floor picker, rotate and 2D/3D buttons, room card with a made-up state) |
+| `?variant=A` | **MapLibre, polished**: floor tiles and half-height walls in a product-like screen (search, floor picker, rotate and 2D/3D buttons, room card with a made-up state) |
 | `?variant=B` | **Three.js, same screen**: the same building and screen with lighting, soft shadows on laptops, see-through walls, floors that lift apart |
 | `?variant=C` | Rough: solid blocks inside the page's map panel |
-| `?variant=D` | Rough: stacked floors inside the page's map panel, other floors faded |
+| `?variant=D` (default) | **Stacked floors, polished** (MapLibre): a seven-storey building with furnished rooms; see below |
 
 Options: `&coop=1` cooperative gestures (two fingers to move the map on phones, Ctrl/Cmd + wheel on laptops); `&labels=all` show every label even when they overlap (C and D).
 
@@ -34,7 +34,21 @@ The bottom bar (or ← →) switches variants. The small dark panel shows floor,
 | **A** | MapLibre | Full-screen app | Floor tiles, half-height walls | Same library as the outdoor map; quickest to build |
 | **B** | Three.js | Full-screen app | Light, shadows, see-through walls | Best looking; more code, labels overlap |
 | **C** | MapLibre | In the page | Solid blocks | Blocks hide the rooms behind them |
-| **D** | MapLibre | In the page | Stacked floors | Too small on a phone |
+| **D** | MapLibre | Full-screen app | Stacked floors, Lego-style furniture | Floors spread on hover; picks floors and rooms by its own geometry |
+
+## Variant D (chosen direction)
+
+Three states:
+
+1. **Whole building**: the floors sit together under a roof; no floor is picked.
+2. **Preview**: point at a floor (or scroll, or hover the level list) and it shows on its own, solid and furnished, while the floors above spread upward as faded ghosts. The camera does not move. Move to an empty area and the building closes up again. On touch, the first tap previews.
+3. **Inside**: click the floor (or a level in the list) to zoom in on it. The other floors stay as ghosts. Rooms and facilities open a card (seats, hours, what the room has, facility states; all made up). Moving to an empty area keeps you inside; clicking an empty area, the back button or Esc returns to the whole building.
+
+Notes for whoever builds the real thing:
+
+- The camera centre is raised to the floor's height (`elevation`) so the floor stays centred. MapLibre's `queryRenderedFeatures` and symbol labels do not follow that height, so D picks floors, rooms and facilities by projecting the plan with the camera matrix (`project3d`), and draws room labels as HTML at the floor's height.
+- `easeTo` leaves the centre's height alone, and changing the height during an `easeTo` stops it, so D animates the camera itself with `jumpTo`.
+- Each floor is six `fill-extrusion` layers (slab, edge, tiles, furniture, walls, facade); floors move by changing the base and height expressions.
 
 ## Findings so far (1 December 2026, laptop browser and 375 px phone emulation)
 
