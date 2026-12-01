@@ -1,24 +1,23 @@
 // PROTOTYPE (#120): ways to show one floor of a building in 3D, switchable via
-// ?variant=D|E|A|C, mounted in the existing map panel. Throwaway: lives on the
+// ?variant=A|B|C|D, mounted in the existing map panel. Throwaway: lives on the
 // prototype/3d-floor branch only.
 import { useEffect, useState } from 'react'
 import { VariantA, name as nameA } from './VariantA'
+import { VariantB, name as nameB } from './VariantB'
 import { VariantC, name as nameC } from './VariantC'
 import { VariantD, name as nameD } from './VariantD'
-import { VariantE, name as nameE } from './VariantE'
-
-// D and E are the polished comparison (same screen, MapLibre vs Three.js).
-// A and C are first rough styles, kept for reference. B became D and was removed.
+// A and B are the polished comparison (same screen, MapLibre vs Three.js).
+// C and D are first rough styles, kept for reference.
 const VARIANTS = [
-  { key: 'D', name: nameD, View: VariantD },
-  { key: 'E', name: nameE, View: VariantE },
   { key: 'A', name: nameA, View: VariantA },
+  { key: 'B', name: nameB, View: VariantB },
   { key: 'C', name: nameC, View: VariantC },
+  { key: 'D', name: nameD, View: VariantD },
 ]
 
 function readVariant() {
-  const v = new URLSearchParams(window.location.search).get('variant') ?? 'D'
-  return VARIANTS.some((x) => x.key === v) ? v : 'D'
+  const v = new URLSearchParams(window.location.search).get('variant') ?? 'A'
+  return VARIANTS.some((x) => x.key === v) ? v : 'A'
 }
 
 export function Floor3dPrototype() {

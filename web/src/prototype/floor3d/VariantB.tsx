@@ -1,5 +1,5 @@
-// PROTOTYPE (#120) variant E: "Three.js, same screen".
-// The same made-up building and the same screen as D, drawn with Three.js
+// PROTOTYPE (#120) variant B: "Three.js, same screen".
+// The same made-up building and the same screen as A, drawn with Three.js
 // instead of MapLibre: lighting, soft shadows on laptops, see-through walls,
 // and floors that lift apart when you change floor. No outdoor map here: that
 // is the main cost of this route.
@@ -83,7 +83,7 @@ function buildFloor(floor: FloorName, castShadows: boolean): FloorGroup {
   return { group, materials, tiles, labels }
 }
 
-export function VariantE() {
+export function VariantB() {
   const hostRef = useRef<HTMLDivElement>(null)
   const [floor, setFloor] = useState<FloorName>('G')
   const [selectedId, setSelectedId] = useState<number | null>(null)
@@ -261,7 +261,7 @@ export function VariantE() {
       }
     >
       <div ref={hostRef} style={{ position: 'absolute', inset: 0 }} />
-      <Hud variant={`E · ${name}`} floor={floor} selected={toSelected(roomById(selectedId))} view={view} corner="bottom-right" />
+      <Hud variant={`B · ${name}`} floor={floor} selected={toSelected(roomById(selectedId))} view={view} corner="bottom-right" />
     </ProductShell>
   )
 }

@@ -1,4 +1,4 @@
-// PROTOTYPE (#120): product-style screen parts shared by variants D and E, so
+// PROTOTYPE (#120): product-style screen parts shared by variants A and B, so
 // the two only differ in how the 3D floor is drawn (MapLibre vs Three.js).
 // States and update times are made up for the demo.
 import { useMemo, useState } from 'react'
