@@ -51,7 +51,8 @@ export function Floor3dPrototype() {
   return (
     <>
       <View key={current.key} />
-      {import.meta.env.DEV && (
+      {/* Shown in dev, and in the shared demo build (VITE_PROTOTYPE_SWITCHER=true). */}
+      {(import.meta.env.DEV || import.meta.env.VITE_PROTOTYPE_SWITCHER === 'true') && (
         <div
           style={{
             position: 'fixed',
