@@ -1,0 +1,46 @@
+name: PR checks
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+      - name: Check web types
+        working-directory: web
+        run: npm run typecheck
+      - name: Lint web code
+        working-directory: web
+        run: npm run lint
+      - name: Test web code
+        working-directory: web
+        run: npm test
+      - name: Build web code
+        working-directory: web
+        run: npm run build
+      - name: Build API
+        run: dotnet build api/Orion.Api/Orion.Api.csproj --configuration Release
+      - name: Check API formatting
+        run: dotnet format api/Orion.Api/Orion.Api.csproj --verify-no-changes --no-restore
