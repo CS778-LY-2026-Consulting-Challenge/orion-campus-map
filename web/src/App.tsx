@@ -43,15 +43,17 @@ function App() {
   }
 
   if (open !== null) {
-    if (buildingError) {
+    // While loading, and if loading fails, the way back stays on screen.
+    if (buildingError || !building) {
       return (
-        <div role="alert" className="app-message">
-          <p>The building could not be loaded. Check your connection and try again.</p>
-          <button type="button" onClick={close3D}>Back to the campus map</button>
+        <div className="app-message">
+          {buildingError
+            ? <p role="alert">The building could not be loaded. Check your connection and try again.</p>
+            : <p role="status">Loading the building…</p>}
+          <button type="button" className="app-back" onClick={close3D}>Back to the campus map</button>
         </div>
       )
     }
-    if (!building) return <p role="status" className="app-message">Loading the building…</p>
     return (
       <Building3D
         building={building}
