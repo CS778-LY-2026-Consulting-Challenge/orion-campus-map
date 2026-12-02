@@ -1,0 +1,156 @@
+// The map module's data entry point (#119). Map data enters the app only here:
+// it is checked with Zod, then converted to the shared types. Code inside the
+// app trusts those types.
+//
+// Source: the read-only MapsIndoors data behind maps.auckland.ac.nz, the same
+// anonymous requests the public map page makes (#80, #79). The data stays in
+// memory; nothing is stored or copied into the repository.
+import { z } from 'zod'
+import type { BuildingData, Floor, Room, RoomKind, Shape } from '../shared/types'
+
+const SYNC_URL = 'https://api.mapsindoors.com/sync'
+const SOLUTION = 'solutionId=auckland&v=5'
+
+/** Map data that is missing or not in the expected shape. */
+export class MapDataError extends Error {
+  name = 'MapDataError'
+}
+
+const lngLat = z.tuple([z.number(), z.number()])
+const ring = z.array(lngLat).min(4)
+const polygon = z.object({ type: z.literal('Polygon'), coordinates: z.array(ring).min(1) })
+const multiPolygon = z.object({ type: z.literal('MultiPolygon'), coordinates: z.array(z.array(ring).min(1)).min(1) })
+const point = z.object({ type: z.literal('Point'), coordinates: lngLat })
+const area = z.discriminatedUnion('type', [polygon, multiPolygon])
+
+const sourceBuilding = z.object({
+  id: z.string(),
+  administrativeId: z.string(),
+  venueId: z.string(),
+  /** Index of the entrance floor, a key of `floors`. */
+  defaultFloor: z.number().int(),
+  buildingInfo: z.object({ name: z.string() }),
+  geometry: area,
+  /** Keyed by floor index, for example '-10', '0', '10'. */
+  floors: z.record(
+    z.string().regex(/^-?\d+$/),
+    z.object({ id: z.string(), name: z.string(), geometry: area }),
+  ),
+})
+
+const sourceLocation = z.object({
+  id: z.string(),
+  geometry: z.discriminatedUnion('type', [polygon, multiPolygon, point]),
+  properties: z.object({
+    name: z.string(),
+    building: z.string().nullable(),
+    /** Floor index, a key of the building's `floors`. */
+    floor: z.string(),
+    type: z.string(),
+    locationType: z.string(),
+    externalId: z.string().nullable(),
+    description: z.string().nullable(),
+    anchor: point,
+  }),
+})
+
+// Only the fields used to find the building and its locations in the full lists.
+const buildingList = z.array(z.object({ administrativeId: z.string().nullable() }).loose())
+const locationList = z.array(z.object({ properties: z.object({ building: z.string().nullable() }).loose() }).loose())
+
+/** Loads one building's floors and rooms, for example `loadBuilding('315')` for Kate Edger. */
+export async function loadBuilding(code: string, signal?: AbortSignal): Promise<BuildingData> {
+  const buildings = await getJson(`${SYNC_URL}/buildings?${SOLUTION}`, signal)
+  const building = findBuilding(buildings, code)
+  const locations = await getJson(`${SYNC_URL}/locations?${SOLUTION}&venueId=${encodeURIComponent(building.venueId)}`, signal)
+  return toBuildingData(building, locations, code)
+}
+
+async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
+  const response = await fetch(url, { signal })
+  if (!response.ok) throw new MapDataError(`Map data request failed: ${response.status} for ${url}`)
+  return response.json()
+}
+
+/** Finds one building in the source's building list and checks it. */
+export function findBuilding(buildings: unknown, code: string): z.infer<typeof sourceBuilding> {
+  const list = check(buildingList, buildings, 'the building list')
+  const raw = list.find((b) => b.administrativeId === code)
+  if (!raw) throw new MapDataError(`Building ${code} is not in the map data`)
+  return check(sourceBuilding, raw, `building ${code}`)
+}
+
+/** Checks the building's locations and converts everything to the shared types. */
+export function toBuildingData(building: z.infer<typeof sourceBuilding>, locations: unknown, code: string): BuildingData {
+  const mine = check(locationList, locations, 'the location list').filter((l) => l.properties.building === code)
+  const rooms = check(z.array(sourceLocation), mine, `the locations of building ${code}`)
+
+  const floorIndexes = Object.keys(building.floors).sort((a, b) => Number(a) - Number(b))
+  const floors: Floor[] = floorIndexes.map((index, order) => ({
+    id: building.floors[index].id,
+    buildingId: building.id,
+    name: building.floors[index].name,
+    order,
+    shape: toShape(building.floors[index].geometry),
+  }))
+  const entrance = building.floors[String(building.defaultFloor)]
+  if (!entrance) throw new MapDataError(`Building ${code} has no entrance floor ${building.defaultFloor}`)
+
+  return {
+    building: {
+      id: building.id,
+      code,
+      name: building.buildingInfo.name.replace(new RegExp(`^B${code}\\s+`), ''),
+      shape: toShape(building.geometry),
+      entranceFloorId: entrance.id,
+    },
+    floors,
+    rooms: rooms.flatMap((l): Room[] => {
+      // Points (for example drinking fountains) are not rooms; the app's facility data covers them.
+      if (l.properties.locationType !== 'room' || l.geometry.type === 'Point') return []
+      const floor = building.floors[l.properties.floor]
+      if (!floor) throw new MapDataError(`Room ${l.id} in building ${code} is on unknown floor ${l.properties.floor}`)
+      return [{
+        id: l.id,
+        floorId: floor.id,
+        code: l.properties.externalId,
+        name: l.properties.name,
+        kind: roomKind(l.properties.type),
+        shape: toShape(l.geometry),
+        point: l.properties.anchor.coordinates,
+        details: l.properties.description?.trim() || null,
+      }]
+    }),
+  }
+}
+
+function check<T>(schema: z.ZodType<T>, data: unknown, what: string): T {
+  const result = schema.safeParse(data)
+  if (!result.success) throw new MapDataError(`Map data for ${what} is not valid:\n${z.prettifyError(result.error)}`)
+  return result.data
+}
+
+function toShape(geometry: z.infer<typeof area>): Shape {
+  return geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates
+}
+
+// The source's location types, grouped into the kinds the map and cards use.
+// Disability services and parent spaces are services, never study spaces (#92).
+const KINDS: Record<string, RoomKind> = {
+  'Study spaces': 'study', 'Student hubs': 'study', Library: 'study',
+  'Teaching spaces': 'teaching', 'Lecture theatres': 'teaching',
+  'Computer labs': 'lab', Laboratories: 'lab', 'Lab-Research': 'lab', 'Lab-Postgrad': 'lab',
+  'Lab-Undergrad': 'lab', 'Lab-Music': 'lab', 'Lab-Media': 'lab',
+  Female: 'toilet', Male: 'toilet', Unisex: 'toilet', Accessible: 'toilet', 'Gender Diverse': 'toilet', Shower: 'toilet', Squat: 'toilet',
+  'Cafes and Restaurants': 'food', Kitchen: 'food', Groceries: 'food', Bars: 'food',
+  'Health and counselling': 'service', 'Information Serv': 'service', Pharmacy: 'service', Post: 'service', Gyms: 'service',
+  'Disability services': 'service', 'Parent Space': 'service', 'Accommodation Reception': 'service', Emergency: 'service',
+  ATM: 'service', 'Bike Store': 'service', 'Student spaces': 'service',
+  'Office Accommodation': 'office',
+  Elevator: 'lift',
+  Stairs: 'stairs',
+}
+
+function roomKind(type: string): RoomKind {
+  return KINDS[type] ?? 'other'
+}
