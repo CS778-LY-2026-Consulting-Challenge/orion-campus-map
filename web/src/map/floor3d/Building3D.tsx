@@ -8,7 +8,8 @@
 //   show their codes; a click on a room or facility selects it. Only a click on
 //   an empty area, the back button or Esc returns to the whole building.
 //
-// The view opens inside the entrance floor. Drag rotates and tilts; the wheel,
+// The view opens inside the entrance floor. From the whole building, the back
+// button or Esc returns to the outdoor map (#126). Drag rotates and tilts; the wheel,
 // a trackpad or a pinch zooms. Arrow keys switch floors.
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -46,7 +47,12 @@ const plus = (e: maplibregl.ExpressionSpecification | number, o: number): maplib
 type Camera = { center: maplibregl.LngLatLike; zoom: number; pitch: number; bearing: number; elevation: number }
 type Marker = { key: string; f: number; xy: XY; lift: number; text: string; facilityId?: string; highlighted?: boolean; area: number }
 
-export function Building3D({ building, facilities, onSelect, highlightedFacilityIds }: CampusMapProps) {
+type Props = CampusMapProps & {
+  /** Leave the 3D view for the outdoor map (#126). */
+  onClose: () => void
+}
+
+export function Building3D({ building, facilities, onSelect, highlightedFacilityIds, onClose }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const count = floors.length
   const entrance = useMemo(() => {
@@ -265,9 +271,9 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
     moveTo(flat ? insideCam(focus) : planCam(focus), 700)
   }
   // The map's event handlers are added once and call the latest versions.
-  const actions = useRef({ enter, back, preview, select })
+  const actions = useRef({ enter, back, preview, select, onClose })
   useLayoutEffect(() => {
-    actions.current = { enter, back, preview, select }
+    actions.current = { enter, back, preview, select, onClose }
   })
 
   // ------------------------------------------------------------ pointer and keys
@@ -386,6 +392,8 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
         actions.current.enter(f)
       } else if (e.key === 'Escape' && (isInside || f !== null)) {
         actions.current.back()
+      } else if (e.key === 'Escape') {
+        actions.current.onClose()
       }
     }
 
@@ -492,10 +500,15 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
             </div>
           </>
         ) : (
-          <div className="b3d-title" aria-live="polite">
-            <strong>{building.building.name}</strong>
-            <span>{current ? `Level ${current.name}: click to go in` : 'Choose a level'}</span>
-          </div>
+          <>
+            <button type="button" className="b3d-back" onClick={onClose} aria-label="Back to the campus map" title="Back to the campus map (Esc)">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+            </button>
+            <div className="b3d-title" aria-live="polite">
+              <strong>{building.building.name}</strong>
+              <span>{current ? `Level ${current.name}: click to go in` : 'Choose a level'}</span>
+            </div>
+          </>
         )}
       </header>
 

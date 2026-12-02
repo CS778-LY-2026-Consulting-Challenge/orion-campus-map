@@ -16,3 +16,14 @@ body { margin: 0; }
   text-align: center;
   color: #506177;
 }
+
+.app-back {
+  padding: 10px 16px;
+  border: 1px solid #c9d4df;
+  border-radius: 10px;
+  background: #fff;
+  color: #13263a;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { MapDataError, findBuilding, loadBuilding, toBuildingData } from './adapter'
+import { MapDataError, findBuilding, loadBuilding, loadCampusMap, toBuildingData, toCampusMap } from './adapter'
 
 // Made-up data in the MapsIndoors format. No University data is stored here.
 const square = (x: number, y: number) => [[[x, y], [x + 0.0001, y], [x + 0.0001, y + 0.0001], [x, y + 0.0001], [x, y]]]
@@ -149,4 +149,57 @@ it('reports a failed request', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 503 })))
 
   await expect(loadBuilding('900')).rejects.toThrow('Map data request failed: 503')
+})
+
+// The building and campus lists as the outdoor map reads them (#125).
+const listed = (code: string, name: string, venueId = 'venue-1', anchor = at(174.76005, -36.84995)) =>
+  ({ ...building, id: `b-${code}`, administrativeId: code, venueId, buildingInfo: { name }, anchor })
+const venue = (id: string, name: string) => ({ id, venueInfo: { name }, anchor: at(170, -40) })
+
+it('lists campus buildings with their code and a name without the building-number prefix', () => {
+  const { buildings } = toCampusMap([listed('900', 'B900 Test Hall'), listed('607_A', 'B607 Field Buildings - A'), listed('595', 'Hospital Underpass (595)')], [])
+  expect(buildings).toEqual([
+    { id: '900', code: '900', name: 'Test Hall', shape: [square(174.76, -36.85)], point: [174.76005, -36.84995] },
+    expect.objectContaining({ code: '607_A', name: 'Field Buildings - A' }),
+    expect.objectContaining({ code: '595', name: 'Hospital Underpass (595)' }),
+  ])
+})
+
+it('leaves childcare centres off the campus map', () => {
+  const { buildings } = toCampusMap([listed('900', 'B900 Test Hall'), listed('910', 'B910 Te Kohanga Reo'), listed('911', 'B911 Campus Early Childhood Centre')], [])
+  expect(buildings.map((b) => b.code)).toEqual(['900'])
+})
+
+it('names each campus among its buildings, not at the source anchor', () => {
+  const buildings = [
+    listed('900', 'B900 A', 'v-1', at(174.0, -36.0)),
+    listed('901', 'B901 B', 'v-1', at(174.2, -36.2)),
+    listed('902', 'B902 C', 'v-1', at(174.1, -36.1)),
+    // One building far away does not pull the name off the others.
+    listed('903', 'B903 D', 'v-1', at(179.0, -30.0)),
+    listed('904', 'B904 E', 'v-2', at(175.0, -37.0)),
+  ]
+  const { campuses } = toCampusMap(buildings, [venue('v-1', 'Test Campus'), venue('v-2', 'Test Station'), venue('v-3', 'Empty Campus')])
+  expect(campuses.map((c) => c.name)).toEqual(['Test Campus', 'Test Station'])
+  expect(campuses[0].point[0]).toBeCloseTo(174.15, 9)
+  expect(campuses[0].point[1]).toBeCloseTo(-36.05, 9)
+  expect(campuses[1].point).toEqual([175.0, -37.0])
+})
+
+it('rejects building or campus lists in the wrong shape', () => {
+  expect(() => toCampusMap([{ ...listed('900', 'B900 Test Hall'), geometry: at(174.76, -36.85) }], [])).toThrow(MapDataError)
+  expect(() => toCampusMap([], [{ id: 'v-1' }])).toThrow(MapDataError)
+})
+
+it('loads the buildings and campuses from the map source', async () => {
+  const fetch = vi.fn((url: string) => Promise.resolve(Response.json(url.includes('/venues') ? [venue('venue-1', 'Test Campus')] : [listed('900', 'B900 Test Hall')])))
+  vi.stubGlobal('fetch', fetch)
+
+  const data = await loadCampusMap()
+  expect(data.buildings.map((b) => b.code)).toEqual(['900'])
+  expect(data.campuses.map((c) => c.name)).toEqual(['Test Campus'])
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    expect.stringMatching(/\/sync\/buildings\?solutionId=auckland/),
+    expect.stringMatching(/\/sync\/venues\?solutionId=auckland/),
+  ])
 })

@@ -6,7 +6,7 @@
 // anonymous requests the public map page makes (#80, #79). The data stays in
 // memory; nothing is stored or copied into the repository.
 import { z } from 'zod'
-import type { BuildingData, Floor, Room, RoomKind, Shape } from '../shared/types'
+import type { Building, BuildingData, Floor, LngLat, Room, RoomKind, Shape } from '../shared/types'
 
 const SYNC_URL = 'https://api.mapsindoors.com/sync'
 const SOLUTION = 'solutionId=auckland&v=5'
@@ -60,6 +60,32 @@ const sourceLocation = z.object({
   }),
 })
 
+// The fields the outdoor map uses from each building and each campus
+// (MapsIndoors calls campuses venues).
+const sourceCampusBuilding = z.object({
+  administrativeId: z.string(),
+  venueId: z.string(),
+  buildingInfo: z.object({ name: z.string() }),
+  geometry: area,
+  anchor: point,
+})
+const sourceCampus = z.object({
+  id: z.string(),
+  venueInfo: z.object({ name: z.string() }),
+})
+
+/** A building on the outdoor campus map (#125). */
+export type CampusBuilding = Pick<Building, 'id' | 'code' | 'name' | 'shape'> & {
+  /** Where its label and tap target go. */
+  point: LngLat
+}
+
+/** A campus or research station, named on the outdoor map when zoomed out (#125). */
+export type Campus = { name: string; point: LngLat }
+
+/** Everything the outdoor map shows. */
+export type CampusMapData = { buildings: CampusBuilding[]; campuses: Campus[] }
+
 // Only the fields used to find the building and its locations in the full lists.
 const buildingList = z.array(z.object({ administrativeId: z.string().nullable() }).loose())
 const locationList = z.array(z.object({ properties: z.object({ building: z.string().nullable() }).loose() }).loose())
@@ -70,6 +96,44 @@ export async function loadBuilding(code: string, signal?: AbortSignal): Promise<
   const building = findBuilding(buildings, code)
   const locations = await getJson(`${SYNC_URL}/locations?${SOLUTION}&venueId=${encodeURIComponent(building.venueId)}`, signal)
   return toBuildingData(building, locations, code)
+}
+
+/** Loads every University building and campus for the outdoor map, leaving out childcare centres. */
+export async function loadCampusMap(signal?: AbortSignal): Promise<CampusMapData> {
+  const [buildings, campuses] = await Promise.all([
+    getJson(`${SYNC_URL}/buildings?${SOLUTION}`, signal),
+    getJson(`${SYNC_URL}/venues?${SOLUTION}`, signal),
+  ])
+  return toCampusMap(buildings, campuses)
+}
+
+/** Checks the source's building and campus lists and converts them for the outdoor map. */
+export function toCampusMap(rawBuildings: unknown, rawCampuses: unknown): CampusMapData {
+  const listed = check(z.array(sourceCampusBuilding), rawBuildings, 'the building list').filter((b) => !CHILDCARE.test(b.buildingInfo.name))
+  const campuses = check(z.array(sourceCampus), rawCampuses, 'the campus list')
+  return {
+    buildings: listed.map((b) => ({
+      id: b.administrativeId,
+      code: b.administrativeId,
+      name: buildingName(b.buildingInfo.name),
+      shape: toShape(b.geometry),
+      point: b.anchor.coordinates,
+    })),
+    // The source's own campus anchors can sit far from the buildings (Grafton's
+    // is about 900 m from its nearest one), so each name goes at the median of
+    // its buildings' positions, which stays among them. A campus with no
+    // buildings to show gets no name.
+    campuses: campuses.flatMap((c) => {
+      const points = listed.filter((b) => b.venueId === c.id).map((b) => b.anchor.coordinates)
+      return points.length === 0 ? [] : [{ name: c.venueInfo.name, point: [median(points.map((p) => p[0])), median(points.map((p) => p[1]))] }]
+    }),
+  }
+}
+
+function median(values: number[]) {
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = sorted.length / 2
+  return Number.isInteger(mid) ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[Math.floor(mid)]
 }
 
 async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
@@ -146,13 +210,18 @@ export function toBuildingData(building: z.infer<typeof sourceBuilding>, rawLoca
     building: {
       id: code,
       code,
-      name: building.buildingInfo.name.replace(new RegExp(`^B${code}\\s+`), ''),
+      name: buildingName(building.buildingInfo.name),
       shape: toShape(building.geometry),
       entranceFloorId: floorId(entranceIndex),
     },
     floors,
     rooms,
   }
+}
+
+/** The source prefixes most names with the building number, as in 'B315 Kate Edger Information Commons'. */
+function buildingName(name: string) {
+  return name.replace(/^B\d\w*\s+/, '')
 }
 
 function check<T>(schema: z.ZodType<T>, data: unknown, what: string): T {
