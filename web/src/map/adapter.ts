@@ -11,6 +11,12 @@ import type { BuildingData, Floor, Room, RoomKind, Shape } from '../shared/types
 const SYNC_URL = 'https://api.mapsindoors.com/sync'
 const SOLUTION = 'solutionId=auckland&v=5'
 
+// Places the map never shows (#77, #92): childcare centres, and every floor
+// with student accommodation. Waikohanga House is not a kōhanga reo, so the
+// childcare names are matched in full.
+const CHILDCARE = /early childhood|k[oō]hanga reo|\bECE\b/i
+const ACCOMMODATION = 'Stud Residential Accom'
+
 /** Map data that is missing or not in the expected shape. */
 export class MapDataError extends Error {
   name = 'MapDataError'
@@ -77,7 +83,9 @@ export function findBuilding(buildings: unknown, code: string): z.infer<typeof s
   const list = check(buildingList, buildings, 'the building list')
   const raw = list.find((b) => b.administrativeId === code)
   if (!raw) throw new MapDataError(`Building ${code} is not in the map data`)
-  return check(sourceBuilding, raw, `building ${code}`)
+  const building = check(sourceBuilding, raw, `building ${code}`)
+  if (CHILDCARE.test(building.buildingInfo.name)) throw new MapDataError(`Building ${code} is a childcare centre, which the map never shows`)
+  return building
 }
 
 /** Checks the building's locations and converts everything to the shared types. */
@@ -85,9 +93,13 @@ export function toBuildingData(building: z.infer<typeof sourceBuilding>, rawLoca
   const mine = check(locationList, rawLocations, 'the location list').filter((l) => l.properties.building === code)
   const locations = check(z.array(sourceLocation), mine, `the locations of building ${code}`)
 
-  const floorIndexes = Object.keys(building.floors).sort((a, b) => Number(a) - Number(b))
-  // IDs are built from codes, not from the source's internal IDs, so a
-  // team-drawn version of a floor with the same codes gets the same IDs (#119).
+  // A floor with any student accommodation is hidden whole, with its rooms,
+  // for residents' privacy (#77).
+  const hidden = new Set(locations.filter((l) => l.properties.type === ACCOMMODATION).map((l) => l.properties.floor))
+  const floorIndexes = Object.keys(building.floors).filter((i) => !hidden.has(i)).sort((a, b) => Number(a) - Number(b))
+  if (floorIndexes.length === 0) throw new MapDataError(`Building ${code} has no floors the map can show`)
+  // IDs are built from codes, not from the source's internal IDs, so they stay
+  // the same however the source changes its records (#119).
   const floorId = (index: string) => `${code}-${building.floors[index].name}`
   const floors: Floor[] = floorIndexes.map((index, order) => ({
     id: floorId(index),
@@ -96,8 +108,9 @@ export function toBuildingData(building: z.infer<typeof sourceBuilding>, rawLoca
     order,
     shape: toShape(building.floors[index].geometry),
   }))
-  const entranceIndex = String(building.defaultFloor)
-  if (!building.floors[entranceIndex]) throw new MapDataError(`Building ${code} has no entrance floor ${building.defaultFloor}`)
+  // The entrance floor, or the nearest floor that can be shown.
+  const entranceIndex = floorIndexes.reduce((best, i) =>
+    Math.abs(Number(i) - building.defaultFloor) < Math.abs(Number(best) - building.defaultFloor) ? i : best)
 
   // One room per code on each floor: the source splits some large rooms into
   // several shapes with the same code. Stairs and lifts keep one room per floor.
@@ -105,7 +118,7 @@ export function toBuildingData(building: z.infer<typeof sourceBuilding>, rawLoca
   // facilities come from the app's data.
   const parts = new Map<string, typeof locations>()
   for (const l of locations) {
-    if (l.properties.locationType !== 'room') continue
+    if (l.properties.locationType !== 'room' || hidden.has(l.properties.floor)) continue
     if (!building.floors[l.properties.floor]) throw new MapDataError(`Room ${l.id} in building ${code} is on unknown floor ${l.properties.floor}`)
     const id = `${floorId(l.properties.floor)}/${l.properties.externalId ?? `source-${l.id}`}`
     parts.set(id, [...(parts.get(id) ?? []), l])

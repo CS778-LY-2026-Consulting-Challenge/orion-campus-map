@@ -86,6 +86,36 @@ it('rejects invalid map data with an error that says what is wrong', () => {
   expect(() => findBuilding([{ ...building, floors: 'none' }], '900')).toThrow(/building 900.*\n.*floors/s)
 })
 
+it('hides every floor that has student accommodation, with all its rooms', () => {
+  const mixed = [
+    location('r-1', {}),
+    location('acc', { name: 'Stud Residential Accom', type: 'Stud Residential Accom', floor: '-10', externalId: '900-001' }),
+    location('lounge', { name: 'Lounge', type: 'Study spaces', floor: '-10', externalId: '900-002' }),
+  ]
+
+  const data = toBuildingData(findBuilding([building], '900'), mixed, '900')
+
+  expect(data.floors.map((f) => f.id)).toEqual(['900-1'])
+  expect(data.rooms.map((r) => r.id)).toEqual(['900-1/900-101'])
+})
+
+it('opens on the nearest floor that can be shown when the entrance floor is hidden', () => {
+  const lowEntrance = { ...building, defaultFloor: -10 }
+  const accommodation = [location('acc', { type: 'Stud Residential Accom', floor: '-10' })]
+
+  expect(toBuildingData(findBuilding([lowEntrance], '900'), accommodation, '900').building.entranceFloorId).toBe('900-1')
+})
+
+it('never shows a childcare centre', () => {
+  const named = (name: string) => [{ ...building, buildingInfo: { name } }]
+
+  expect(() => findBuilding(named('B900 Symonds Street Early Childhood Centre'), '900')).toThrow('Building 900 is a childcare centre')
+  expect(() => findBuilding(named('B900 Te Kōhanga Reo'), '900')).toThrow('childcare centre')
+  expect(() => findBuilding(named('B900 Nicholls Lane ECE'), '900')).toThrow('childcare centre')
+  // A hall of residence whose name contains "kohanga" is not a childcare centre.
+  expect(findBuilding(named('B900 Waikohanga House'), '900').id).toBe('b-1')
+})
+
 it('rejects a building that is not in the map data', () => {
   expect(() => findBuilding([otherBuilding], '900')).toThrow('Building 900 is not in the map data')
 })
