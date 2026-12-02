@@ -1,6 +1,8 @@
 # Orion Campus Map
 
-React frontend and C# ASP.NET Core API starter. The building shown by the app is synthetic demonstration data. No University map data or database is included.
+React frontend and C# ASP.NET Core API starter. The app reads University map data from the MapsIndoors source while it runs (#80 records the permission); no University map data or database is stored in the repository.
+
+**Live app:** https://cs778-ly-2026-consulting-challenge.github.io/orion-campus-map/ , deployed from `main` on every merge by `.github/workflows/pages.yml`.
 
 ## Run locally
 
