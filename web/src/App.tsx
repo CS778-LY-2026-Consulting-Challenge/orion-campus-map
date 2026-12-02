@@ -1,34 +1,83 @@
 import { useEffect, useState } from 'react'
-import { loadBuilding } from './map/adapter'
+import { loadBuilding, loadCampusMap, type CampusMapData } from './map/adapter'
+import { CampusMap } from './map/campus/CampusMap'
+import { START_VIEW, type CampusView } from './map/campus/view'
 import { Building3D } from './map/floor3d/Building3D'
 import type { BuildingData } from './shared/types'
 
-// The pilot building, Kate Edger Information Commons (#79).
-const PILOT_BUILDING = '315'
+// The pilot building, Kate Edger Information Commons (#79): the only building
+// with a 3D view in the MVP.
+const WITH_3D = ['315']
 
 function App() {
+  const [campus, setCampus] = useState<CampusMapData | null>(null)
+  const [campusError, setCampusError] = useState(false)
+  // Where the outdoor map was, so back from 3D returns to the same place (#126).
+  const [view, setView] = useState<CampusView>(START_VIEW)
+  // The building open in 3D, if any.
+  const [open, setOpen] = useState<string | null>(null)
   const [building, setBuilding] = useState<BuildingData | null>(null)
-  const [error, setError] = useState(false)
+  const [buildingError, setBuildingError] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
-    loadBuilding(PILOT_BUILDING, controller.signal).then(setBuilding, () => {
-      if (!controller.signal.aborted) setError(true)
+    loadCampusMap(controller.signal).then(setCampus, () => {
+      if (!controller.signal.aborted) setCampusError(true)
     })
     return () => controller.abort()
   }, [])
 
-  if (error) return <p role="alert" className="app-message">The building map could not be loaded. Check your connection and reload the page.</p>
-  if (!building) return <p role="status" className="app-message">Loading the building…</p>
+  useEffect(() => {
+    if (open === null) return
+    const controller = new AbortController()
+    loadBuilding(open, controller.signal).then(setBuilding, () => {
+      if (!controller.signal.aborted) setBuildingError(true)
+    })
+    return () => controller.abort()
+  }, [open])
+
+  const close3D = () => {
+    setOpen(null)
+    setBuilding(null)
+    setBuildingError(false)
+  }
+
+  if (open !== null) {
+    if (buildingError) {
+      return (
+        <div role="alert" className="app-message">
+          <p>The building could not be loaded. Check your connection and try again.</p>
+          <button type="button" onClick={close3D}>Back to the campus map</button>
+        </div>
+      )
+    }
+    if (!building) return <p role="status" className="app-message">Loading the building…</p>
+    return (
+      <Building3D
+        building={building}
+        facilities={[]}
+        highlightedFacilityIds={[]}
+        // Room and facility cards (#124) and adding facilities (#168) come next.
+        onSelect={() => {}}
+        pickingLocation={false}
+        onPickLocation={() => {}}
+        onClose={close3D}
+      />
+    )
+  }
+
+  if (campusError) return <p role="alert" className="app-message">The campus map could not be loaded. Check your connection and reload the page.</p>
+  if (!campus) return <p role="status" className="app-message">Loading the campus map…</p>
   return (
-    <Building3D
-      building={building}
-      facilities={[]}
-      highlightedFacilityIds={[]}
-      // Room and facility cards (#124) and adding facilities (#168) come next.
-      onSelect={() => {}}
-      pickingLocation={false}
-      onPickLocation={() => {}}
+    <CampusMap
+      buildings={campus.buildings}
+      campuses={campus.campuses}
+      view={view}
+      with3D={WITH_3D}
+      onOpen3D={(code, from) => {
+        setView(from)
+        setOpen(code)
+      }}
     />
   )
 }
