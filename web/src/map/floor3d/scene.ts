@@ -72,10 +72,13 @@ export function buildScene(data: BuildingData, frame: Frame): Scene {
   const outlines = floors.map((fl) => toPlan(fl.shape))
 
   const rooms: RoomPlan[] = data.rooms.map((room) => {
+    // The map adapter checks every room's floor; a miss here is a bug, not data to hide.
+    const f = floorPos.get(room.floorId)
+    if (f === undefined) throw new Error(`Room ${room.id} is on floor ${room.floorId}, which is not in the building data`)
     const point = frame.toLocal(room.point)
     const polygons = room.shape ? toPlan(room.shape) : [[square(point, POINT_ROOM)]]
-    return { id: room.id, f: floorPos.get(room.floorId) ?? -1, polygons, point, area: polygonsArea(polygons), label: roomLabel(room), kind: room.kind }
-  }).filter((r) => r.f >= 0)
+    return { id: room.id, f, polygons, point, area: polygonsArea(polygons), label: roomLabel(room), kind: room.kind }
+  })
 
   const feature = (rings: XY[][], props: Props): Feature<Polygon, Props> => ({
     type: 'Feature',
@@ -101,12 +104,13 @@ export function buildScene(data: BuildingData, frame: Frame): Scene {
   }
 }
 
-/** What a room's label says: its code, or a word for small shared spaces. */
+const KIND_WORDS: Partial<Record<RoomKind, string>> = { toilet: 'WC', lift: 'Lift', stairs: 'Stairs' }
+
+/** What a room's label says: its code, with a word for toilets, lifts and stairs. */
 export function roomLabel(room: Room): string | null {
-  if (room.kind === 'toilet') return 'WC'
-  if (room.kind === 'lift') return 'Lift'
-  if (room.kind === 'stairs') return 'Stairs'
-  return room.code
+  const word = KIND_WORDS[room.kind]
+  if (!word) return room.code
+  return room.code ? `${room.code} · ${word}` : word
 }
 
 const collection = (features: Feature[]): FeatureCollection => ({ type: 'FeatureCollection', features })

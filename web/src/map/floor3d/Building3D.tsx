@@ -49,7 +49,12 @@ type Marker = { key: string; f: number; xy: XY; lift: number; text: string; faci
 export function Building3D({ building, facilities, onSelect, highlightedFacilityIds }: CampusMapProps) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const count = floors.length
-  const entrance = Math.max(0, floors.findIndex((f) => f.id === building.building.entranceFloorId))
+  const entrance = useMemo(() => {
+    // The map adapter checks the entrance floor; a miss here is a bug, not data to hide.
+    const i = floors.findIndex((f) => f.id === building.building.entranceFloorId)
+    if (i < 0) throw new Error(`Entrance floor ${building.building.entranceFloorId} is not in the building data`)
+    return i
+  }, [floors, building])
   const frame = useMemo(() => makeFrame(building.building.shape), [building])
   const scene = useMemo(() => buildScene(building, frame), [building, frame])
 

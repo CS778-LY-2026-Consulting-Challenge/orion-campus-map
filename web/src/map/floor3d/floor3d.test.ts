@@ -80,6 +80,11 @@ describe('buildScene', () => {
     expect(scene.tiles.features.filter((f) => f.properties?.rid === '900-2/900-202')).toHaveLength(1)
   })
 
+  it('fails loudly for a room on a floor the building does not have', () => {
+    const stray = { ...data, rooms: [room('900-9/900-901', '900-9', rect(0, 0, 4, 4), at(2, 2))] }
+    expect(() => buildScene(stray, frame)).toThrow('Room 900-9/900-901 is on floor 900-9, which is not in the building data')
+  })
+
   it('gives every room a floor tile and walls tagged with its ID', () => {
     for (const r of data.rooms) {
       expect(scene.tiles.features.some((f) => f.properties?.rid === r.id)).toBe(true)
@@ -90,10 +95,10 @@ describe('buildScene', () => {
 })
 
 describe('roomLabel', () => {
-  it('shows the room code, and a short word for toilets, lifts and stairs', () => {
+  it('shows the room code, with a short word for toilets, lifts and stairs', () => {
     expect(roomLabel(data.rooms[0])).toBe('900-101')
-    expect(roomLabel({ ...data.rooms[0], kind: 'toilet' })).toBe('WC')
-    expect(roomLabel({ ...data.rooms[0], kind: 'lift' })).toBe('Lift')
+    expect(roomLabel({ ...data.rooms[0], kind: 'toilet' })).toBe('900-101 · WC')
+    expect(roomLabel({ ...data.rooms[0], kind: 'lift' })).toBe('900-101 · Lift')
     expect(roomLabel({ ...data.rooms[0], kind: 'stairs', code: null })).toBe('Stairs')
     expect(roomLabel({ ...data.rooms[0], code: null })).toBeNull()
   })

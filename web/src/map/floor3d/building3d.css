@@ -146,7 +146,8 @@
 
 .b3d-floor[aria-pressed='true'] {
   background: var(--b3d-accent);
-  color: #fff;
+  /* Dark text on the orange: about 6:1, WCAG AA (#77). */
+  color: var(--b3d-ink);
   box-shadow: 0 4px 14px rgba(255, 122, 69, 0.35);
 }
 
@@ -160,14 +161,14 @@
   background: var(--b3d-accent);
 }
 
-.b3d-floor[aria-pressed='true'] .b3d-dot { background: #fff; }
+.b3d-floor[aria-pressed='true'] .b3d-dot { background: var(--b3d-ink); }
 
 .b3d-flat {
   width: 46px;
   height: 40px;
   border: none;
   background: var(--b3d-accent);
-  color: #fff;
+  color: var(--b3d-ink);
   font-weight: 900;
   cursor: pointer;
 }
