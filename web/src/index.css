@@ -9,3 +9,10 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; }
+
+.app-message {
+  margin: 0;
+  padding: 48px 24px;
+  text-align: center;
+  color: #506177;
+}
