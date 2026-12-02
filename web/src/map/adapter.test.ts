@@ -106,6 +106,18 @@ it('opens on the nearest floor that can be shown when the entrance floor is hidd
   expect(toBuildingData(findBuilding([lowEntrance], '900'), accommodation, '900').building.entranceFloorId).toBe('900-1')
 })
 
+it('still rejects an entrance floor that the building does not have', () => {
+  const noEntrance = { ...building, defaultFloor: 20 }
+
+  expect(() => toBuildingData(findBuilding([noEntrance], '900'), locations, '900')).toThrow('Building 900 has no entrance floor 20')
+})
+
+it('still rejects an accommodation room on a floor the building does not have', () => {
+  const stray = [location('acc', { type: 'Stud Residential Accom', floor: '30' })]
+
+  expect(() => toBuildingData(findBuilding([building], '900'), stray, '900')).toThrow('Room acc in building 900 is on unknown floor 30')
+})
+
 it('never shows a childcare centre', () => {
   const named = (name: string) => [{ ...building, buildingInfo: { name } }]
 

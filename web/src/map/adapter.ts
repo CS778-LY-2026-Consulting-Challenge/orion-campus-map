@@ -108,9 +108,12 @@ export function toBuildingData(building: z.infer<typeof sourceBuilding>, rawLoca
     order,
     shape: toShape(building.floors[index].geometry),
   }))
-  // The entrance floor, or the nearest floor that can be shown.
-  const entranceIndex = floorIndexes.reduce((best, i) =>
-    Math.abs(Number(i) - building.defaultFloor) < Math.abs(Number(best) - building.defaultFloor) ? i : best)
+  // The entrance floor, or, if it is hidden, the nearest floor that can be shown.
+  const entrance = String(building.defaultFloor)
+  if (!building.floors[entrance]) throw new MapDataError(`Building ${code} has no entrance floor ${building.defaultFloor}`)
+  const entranceIndex = hidden.has(entrance)
+    ? floorIndexes.reduce((best, i) => (Math.abs(Number(i) - building.defaultFloor) < Math.abs(Number(best) - building.defaultFloor) ? i : best))
+    : entrance
 
   // One room per code on each floor: the source splits some large rooms into
   // several shapes with the same code. Stairs and lifts keep one room per floor.
@@ -118,8 +121,9 @@ export function toBuildingData(building: z.infer<typeof sourceBuilding>, rawLoca
   // facilities come from the app's data.
   const parts = new Map<string, typeof locations>()
   for (const l of locations) {
-    if (l.properties.locationType !== 'room' || hidden.has(l.properties.floor)) continue
+    if (l.properties.locationType !== 'room') continue
     if (!building.floors[l.properties.floor]) throw new MapDataError(`Room ${l.id} in building ${code} is on unknown floor ${l.properties.floor}`)
+    if (hidden.has(l.properties.floor)) continue
     const id = `${floorId(l.properties.floor)}/${l.properties.externalId ?? `source-${l.id}`}`
     parts.set(id, [...(parts.get(id) ?? []), l])
   }
