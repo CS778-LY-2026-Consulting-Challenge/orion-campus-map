@@ -14,6 +14,7 @@ export type LngLat = [lng: number, lat: number]
 export type Shape = LngLat[][][]
 
 export type Building = {
+  /** The building number, for example '315'. */
   id: string
   /** Building number shown to students, for example '315'. */
   code: string
@@ -24,6 +25,7 @@ export type Building = {
 }
 
 export type Floor = {
+  /** Building number and floor name, for example '315-1'. */
   id: string
   buildingId: string
   /** As signed in the building, for example '0', '1', 'B'. */
@@ -46,15 +48,21 @@ export type RoomKind =
   | 'other'
 
 export type Room = {
-  /** The map source's ID: unique and stable. Saved updates link to rooms by this ID. */
+  /**
+   * Floor ID and room code, for example '315-4/315-420'. Built from codes, not
+   * the map source's internal IDs, so it stays the same if the source changes
+   * (for example to a team-drawn floor with the same codes). Saved updates link
+   * to rooms by this ID. Rooms with no code use the source's ID instead.
+   */
   id: string
   floorId: string
-  /** Room code such as '315-420'. Not unique: one large room can be split into several shapes with the same code. */
+  /** Room code such as '315-420'; null for spaces with no code, such as some stairs. */
   code: string | null
   name: string
   kind: RoomKind
-  shape: Shape
-  /** Where the label and tap target go. */
+  /** Null when the source has only a point; the map then shows a marker (S1-AC04). */
+  shape: Shape | null
+  /** Where the label, marker and tap target go. */
   point: LngLat
   /** Short factual description from the source, if any. */
   details: string | null

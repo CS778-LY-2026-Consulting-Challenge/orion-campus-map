@@ -81,46 +81,60 @@ export function findBuilding(buildings: unknown, code: string): z.infer<typeof s
 }
 
 /** Checks the building's locations and converts everything to the shared types. */
-export function toBuildingData(building: z.infer<typeof sourceBuilding>, locations: unknown, code: string): BuildingData {
-  const mine = check(locationList, locations, 'the location list').filter((l) => l.properties.building === code)
-  const rooms = check(z.array(sourceLocation), mine, `the locations of building ${code}`)
+export function toBuildingData(building: z.infer<typeof sourceBuilding>, rawLocations: unknown, code: string): BuildingData {
+  const mine = check(locationList, rawLocations, 'the location list').filter((l) => l.properties.building === code)
+  const locations = check(z.array(sourceLocation), mine, `the locations of building ${code}`)
 
   const floorIndexes = Object.keys(building.floors).sort((a, b) => Number(a) - Number(b))
+  // IDs are built from codes, not from the source's internal IDs, so a
+  // team-drawn version of a floor with the same codes gets the same IDs (#119).
+  const floorId = (index: string) => `${code}-${building.floors[index].name}`
   const floors: Floor[] = floorIndexes.map((index, order) => ({
-    id: building.floors[index].id,
-    buildingId: building.id,
+    id: floorId(index),
+    buildingId: code,
     name: building.floors[index].name,
     order,
     shape: toShape(building.floors[index].geometry),
   }))
-  const entrance = building.floors[String(building.defaultFloor)]
-  if (!entrance) throw new MapDataError(`Building ${code} has no entrance floor ${building.defaultFloor}`)
+  const entranceIndex = String(building.defaultFloor)
+  if (!building.floors[entranceIndex]) throw new MapDataError(`Building ${code} has no entrance floor ${building.defaultFloor}`)
+
+  // One room per code on each floor: the source splits some large rooms into
+  // several shapes with the same code. Stairs and lifts keep one room per floor.
+  // Points of interest (drinking fountains, building markers) are not rooms;
+  // facilities come from the app's data.
+  const parts = new Map<string, typeof locations>()
+  for (const l of locations) {
+    if (l.properties.locationType !== 'room') continue
+    if (!building.floors[l.properties.floor]) throw new MapDataError(`Room ${l.id} in building ${code} is on unknown floor ${l.properties.floor}`)
+    const id = `${floorId(l.properties.floor)}/${l.properties.externalId ?? `source-${l.id}`}`
+    parts.set(id, [...(parts.get(id) ?? []), l])
+  }
+  const rooms = [...parts].map(([id, [first, ...rest]]): Room => {
+    const shapes = [first, ...rest].flatMap((p) => (p.geometry.type === 'Point' ? [] : toShape(p.geometry)))
+    return {
+      id,
+      floorId: floorId(first.properties.floor),
+      code: first.properties.externalId,
+      name: first.properties.name,
+      kind: roomKind(first.properties.type),
+      // Rooms with only a point show as markers (S1-AC04).
+      shape: shapes.length > 0 ? shapes : null,
+      point: first.properties.anchor.coordinates,
+      details: [first, ...rest].map((p) => p.properties.description?.trim()).find(Boolean) ?? null,
+    }
+  })
 
   return {
     building: {
-      id: building.id,
+      id: code,
       code,
       name: building.buildingInfo.name.replace(new RegExp(`^B${code}\\s+`), ''),
       shape: toShape(building.geometry),
-      entranceFloorId: entrance.id,
+      entranceFloorId: floorId(entranceIndex),
     },
     floors,
-    rooms: rooms.flatMap((l): Room[] => {
-      // Points (for example drinking fountains) are not rooms; the app's facility data covers them.
-      if (l.properties.locationType !== 'room' || l.geometry.type === 'Point') return []
-      const floor = building.floors[l.properties.floor]
-      if (!floor) throw new MapDataError(`Room ${l.id} in building ${code} is on unknown floor ${l.properties.floor}`)
-      return [{
-        id: l.id,
-        floorId: floor.id,
-        code: l.properties.externalId,
-        name: l.properties.name,
-        kind: roomKind(l.properties.type),
-        shape: toShape(l.geometry),
-        point: l.properties.anchor.coordinates,
-        details: l.properties.description?.trim() || null,
-      }]
-    }),
+    rooms,
   }
 }
 
@@ -135,15 +149,18 @@ function toShape(geometry: z.infer<typeof area>): Shape {
 }
 
 // The source's location types, grouped into the kinds the map and cards use.
-// Disability services and parent spaces are services, never study spaces (#92).
+// Only designated study spaces are 'study'. Student hubs and libraries mix
+// study with other uses, and disability services and parent spaces are never
+// study spaces (#92), so they are services.
 const KINDS: Record<string, RoomKind> = {
-  'Study spaces': 'study', 'Student hubs': 'study', Library: 'study',
+  'Study spaces': 'study',
   'Teaching spaces': 'teaching', 'Lecture theatres': 'teaching',
   'Computer labs': 'lab', Laboratories: 'lab', 'Lab-Research': 'lab', 'Lab-Postgrad': 'lab',
   'Lab-Undergrad': 'lab', 'Lab-Music': 'lab', 'Lab-Media': 'lab',
   Female: 'toilet', Male: 'toilet', Unisex: 'toilet', Accessible: 'toilet', 'Gender Diverse': 'toilet', Shower: 'toilet', Squat: 'toilet',
   'Cafes and Restaurants': 'food', Kitchen: 'food', Groceries: 'food', Bars: 'food',
   'Health and counselling': 'service', 'Information Serv': 'service', Pharmacy: 'service', Post: 'service', Gyms: 'service',
+  'Student hubs': 'service', Library: 'service',
   'Disability services': 'service', 'Parent Space': 'service', 'Accommodation Reception': 'service', Emergency: 'service',
   ATM: 'service', 'Bike Store': 'service', 'Student spaces': 'service',
   'Office Accommodation': 'office',
