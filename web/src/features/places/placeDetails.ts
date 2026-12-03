@@ -21,7 +21,6 @@ export function resolvePlaceDetails(
 
   if (place.kind === 'room') return { kind: place.kind, item: place.item, floor }
   const { roomId } = place.item
-  const room = roomId === null ? null : rooms.find((item) => item.id === roomId)
-  if (room === undefined) throw new Error(`Facility room ${roomId} is missing from the building`)
+  const room = roomId === null ? null : rooms.find((item) => item.id === roomId) ?? null
   return { kind: place.kind, item: place.item, floor, room }
 }

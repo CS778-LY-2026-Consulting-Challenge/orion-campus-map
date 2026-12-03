@@ -17,7 +17,7 @@
 }
 
 .place-sheet.is-expanded { top: max(20px, env(safe-area-inset-top)); height: auto; }
-.place-sheet button { font: inherit; cursor: pointer; }
+:where(.place-sheet) button { font: inherit; cursor: pointer; }
 .place-sheet button:focus-visible, .place-sheet h2:focus-visible, .place-sheet-scroll:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring-color);
   outline-offset: var(--focus-ring-gap);
@@ -94,8 +94,8 @@
 
 @media (min-width: 760px) {
   .indoor-view { --place-sheet-width: 380px; --place-sheet-inset: 24px; }
-  .indoor-view:has(> .place-sheet) .b3d-side {
-    right: calc(var(--place-sheet-width) + var(--place-sheet-inset) + var(--space-3));
+  .indoor-view:has(> .place-sheet) {
+    --b3d-controls-right: calc(var(--place-sheet-width) + var(--place-sheet-inset) + var(--space-3));
   }
   .place-sheet { top: 92px; right: var(--place-sheet-inset); bottom: auto; left: auto; width: var(--place-sheet-width); height: auto; max-height: calc(100dvh - 116px); border-radius: var(--sheet-radius); box-shadow: var(--shadow-float); }
   .place-sheet.is-expanded { top: 92px; bottom: auto; height: min(730px, calc(100dvh - 116px)); }

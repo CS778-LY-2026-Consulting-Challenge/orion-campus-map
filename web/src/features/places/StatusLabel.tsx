@@ -2,6 +2,9 @@ import { Icon, type IconName } from '../../shared/brand'
 import type { FacilityState } from '../../shared/types'
 
 type StateValue = FacilityState['condition'] | FacilityState['presence']
+type Props =
+  | { label: 'Condition'; value: FacilityState['condition'] }
+  | { label: 'Presence'; value: FacilityState['presence'] }
 
 const labels: Record<StateValue, string> = {
   unknown: 'Unknown',
@@ -19,7 +22,7 @@ const icons: Record<StateValue, IconName> = {
   absent: 'absent',
 }
 
-export function StatusLabel({ label, value }: { label: 'Condition' | 'Presence'; value: StateValue }) {
+export function StatusLabel({ label, value }: Props) {
   return (
     <div className={`place-state place-state--${value}`}>
       <span className="place-state-icon"><Icon name={icons[value]} size={21} /></span>
