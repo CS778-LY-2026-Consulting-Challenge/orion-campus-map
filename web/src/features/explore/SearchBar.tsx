@@ -1,14 +1,15 @@
-import { useState } from 'react'
+import { useState, type Ref } from 'react'
 import type { CampusBuilding } from '../../map/adapter'
 import { Icon, kiwiMascot } from '../../shared/brand'
 
 type Props = {
+  ref?: Ref<HTMLInputElement>
   buildings: CampusBuilding[]
   loading: boolean
   onOpenMe: () => void
 }
 
-export function SearchBar({ buildings, loading, onOpenMe }: Props) {
+export function SearchBar({ ref, buildings, loading, onOpenMe }: Props) {
   const [query, setQuery] = useState('')
   const [focused, setFocused] = useState(false)
   const normalized = query.trim().toLocaleLowerCase()
@@ -21,7 +22,7 @@ export function SearchBar({ buildings, loading, onOpenMe }: Props) {
       <div className="app-search-field">
         <img src={kiwiMascot} alt="" />
         <Icon name="search" size={19} className="app-search-symbol" />
-        <input type="search" value={query} placeholder="Search the campus"
+        <input ref={ref} type="search" value={query} placeholder="Search the campus"
           aria-label="Search the campus"
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
           onChange={(event) => setQuery(event.target.value)} />

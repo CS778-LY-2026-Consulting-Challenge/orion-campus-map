@@ -1,0 +1,90 @@
+.app-building-panel {
+  position: absolute;
+  z-index: 25;
+  right: 0;
+  bottom: calc(var(--nav-height) + env(safe-area-inset-bottom));
+  left: 0;
+  padding: var(--space-2) var(--space-5) var(--space-5);
+  border: 1px solid var(--divider);
+  border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
+  background: var(--surface-sheet);
+  box-shadow: var(--shadow-sheet);
+}
+
+.app-building-handle {
+  display: block;
+  width: var(--sheet-handle-w);
+  height: var(--sheet-handle-h);
+  margin: 0 auto var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--sheet-handle);
+}
+
+.app-building-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.app-building-heading > div { min-width: 0; }
+.app-building-eyebrow {
+  display: block;
+  margin-bottom: var(--space-1);
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.app-building-heading h2 {
+  margin: 0;
+  color: var(--brand-plum);
+  font: 600 25px/1.12 var(--font-display);
+}
+.app-building-heading h2:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-gap);
+}
+
+.app-building-close {
+  display: grid;
+  flex: none;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+}
+
+.app-building-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--tap-min);
+  margin-top: var(--space-5);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 800;
+}
+
+@media (min-width: 760px) {
+  .app-building-panel {
+    top: 164px;
+    right: auto;
+    bottom: auto;
+    left: 108px;
+    width: min(380px, calc(100vw - 132px));
+    border-radius: var(--sheet-radius);
+    box-shadow: var(--shadow-float);
+  }
+  .app-building-handle { display: none; }
+}

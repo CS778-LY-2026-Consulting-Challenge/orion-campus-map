@@ -1,10 +1,10 @@
 // The outdoor campus map (#125): every University building on an OpenStreetMap
-// base map. Tapping a building shows its name and building code. Zoomed out,
-// where buildings are too small to see, each campus is named instead.
-// Buildings with a 3D view open it from their details (#126).
+// base map. Tapping a building selects it in the app, which shows its details
+// and the 3D entry point (#209). Zoomed out, where buildings are too small to
+// see, each campus is named instead.
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import type { FeatureCollection } from 'geojson'
 import type { Campus, CampusBuilding } from '../adapter'
 import '../../theme/tokens.css'
@@ -25,22 +25,28 @@ const BUILDING_CODES_FROM = 14.5
 const CAMPUS_COLOUR = '#4b2fa6' // white text on it: about 9:1
 
 type Props = {
+  ref?: Ref<CampusMapHandle>
   buildings: CampusBuilding[]
   campuses: Campus[]
   /** Where the map opens. */
   view: CampusView
-  /** Codes of the buildings that have a 3D view. */
-  with3D: string[]
-  /** Open a building's 3D view, with where the map was, to come back to. */
-  onOpen3D: (code: string, view: CampusView) => void
+  selectedCode: string | null
+  onSelectBuilding: (code: string | null) => void
 }
 
-export function CampusMap({ buildings, campuses, view, with3D, onOpen3D }: Props) {
+export type CampusMapHandle = { getView: () => CampusView }
+
+export function CampusMap({ ref, buildings, campuses, view, selectedCode, onSelectBuilding }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<maplibregl.Map | null>(null)
-  const [selectedCode, setSelectedCode] = useState<string | null>(view.selectedCode)
-  const byCode = useMemo(() => new Map(buildings.map((b) => [b.code, b])), [buildings])
-  const selected = selectedCode === null ? null : byCode.get(selectedCode) ?? null
+
+  useImperativeHandle(ref, () => ({
+    getView: () => {
+      if (!map) return view
+      const { lng, lat } = map.getCenter()
+      return { center: [lng, lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() }
+    },
+  }), [map, view])
 
   useEffect(() => {
     if (!container.current) return
@@ -107,7 +113,7 @@ export function CampusMap({ buildings, campuses, view, with3D, onOpen3D }: Props
     const onClick = (e: maplibregl.MapMouseEvent) => {
       const { x, y } = e.point
       const hit = map.queryRenderedFeatures([[x - TAP_SLOP, y - TAP_SLOP], [x + TAP_SLOP, y + TAP_SLOP]], { layers: ['building-fill'] })[0]
-      setSelectedCode(hit ? String(hit.properties.code) : null)
+      onSelectBuilding(hit ? String(hit.properties.code) : null)
     }
     const pointer = (on: boolean) => () => {
       map.getCanvas().style.cursor = on ? 'pointer' : ''
@@ -122,7 +128,7 @@ export function CampusMap({ buildings, campuses, view, with3D, onOpen3D }: Props
       map.off('mouseenter', 'building-fill', enter)
       map.off('mouseleave', 'building-fill', leave)
     }
-  }, [map])
+  }, [map, onSelectBuilding])
 
   // Highlight the selected building. No effect cleanup: on unmount the map is
   // removed first, and its feature state goes with it.
@@ -134,37 +140,11 @@ export function CampusMap({ buildings, campuses, view, with3D, onOpen3D }: Props
     highlighted.current = selectedCode
   }, [map, selectedCode])
 
-  const open3D = (code: string) => {
-    if (!map) return
-    const { lng, lat } = map.getCenter()
-    onOpen3D(code, { center: [lng, lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(), selectedCode: code })
-  }
-
   return (
     <div className="campus" onKeyDown={(event) => {
-      if (event.key === 'Escape') setSelectedCode(null)
+      if (event.key === 'Escape') onSelectBuilding(null)
     }}>
       <div ref={container} className="campus-map" />
-      <aside className="campus-panel" aria-live="polite">
-        {selected ? (
-          <div className="campus-building">
-            <div>
-              <span className="campus-code">Building {selected.code}</span>
-              <h2>{selected.name}</h2>
-              {with3D.includes(selected.code) && (
-                <button type="button" className="campus-open" onClick={() => open3D(selected.code)}>
-                  View floors in 3D
-                </button>
-              )}
-            </div>
-            <button type="button" className="campus-close" onClick={() => setSelectedCode(null)} aria-label="Close building details" title="Close (Esc)">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-            </button>
-          </div>
-        ) : (
-          <p className="campus-hint">Tap a building to see its name and number.</p>
-        )}
-      </aside>
     </div>
   )
 }

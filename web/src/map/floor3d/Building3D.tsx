@@ -77,6 +77,8 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
   const scene = useMemo(() => buildScene(building, frame), [building, frame])
 
   const container = useRef<HTMLDivElement>(null)
+  const entryFocus = useRef<HTMLButtonElement>(null)
+  useEffect(() => { entryFocus.current?.focus() }, [])
   const [map, setMap] = useState<maplibregl.Map | null>(null)
   const [ready, setReady] = useState(false)
   const [focus, setFocus] = useState<number | null>(entrance)
@@ -509,7 +511,7 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
       <header className="b3d-bar">
         {inside && current ? (
           <>
-            <button type="button" className="b3d-back" onClick={back} aria-label="Back to all levels" title="Back to all levels (Esc)">
+            <button ref={entryFocus} type="button" className="b3d-back" onClick={back} aria-label="Back to all levels" title="Back to all levels (Esc)">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
             </button>
             <div className="b3d-title" aria-live="polite">
@@ -519,7 +521,7 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
           </>
         ) : (
           <>
-            <button type="button" className="b3d-back" onClick={onClose} aria-label="Back to the campus map" title="Back to the campus map (Esc)">
+            <button ref={entryFocus} type="button" className="b3d-back" onClick={onClose} aria-label="Back to the campus map" title="Back to the campus map (Esc)">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
             </button>
             <div className="b3d-title" aria-live="polite">
