@@ -9,7 +9,7 @@ import type { FeatureCollection } from 'geojson'
 import type { Campus, CampusBuilding } from '../adapter'
 import '../../theme/tokens.css'
 import './campus.css'
-import type { CampusView } from './view'
+import { BUILDING_CODES_FROM, type CampusView } from './view'
 import { addLandscapeDetails } from './landscape'
 import { buildingAtPoint } from './selection'
 
@@ -21,7 +21,6 @@ const BASE_STYLE = 'https://tiles.openfreemap.org/styles/positron'
 // each campus is named. From zoom 14.5 the buildings are big enough to label,
 // and the campus names hand over to building codes, fading across half a zoom.
 const CAMPUS_NAMES_FROM = 8
-const BUILDING_CODES_FROM = 14.5
 
 type Props = {
   ref?: Ref<CampusMapHandle>
