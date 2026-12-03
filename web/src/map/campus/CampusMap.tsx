@@ -10,6 +10,7 @@ import type { Campus, CampusBuilding } from '../adapter'
 import '../../theme/tokens.css'
 import './campus.css'
 import type { CampusView } from './view'
+import { addLandscapeDetails } from './landscape'
 
 // OpenFreeMap: OpenStreetMap tiles with no key or usage limit, free for public
 // and commercial use with the credit it adds to the map (#77, S1-AC01).
@@ -22,7 +23,6 @@ const TAP_SLOP = 8
 // and the campus names hand over to building codes, fading across half a zoom.
 const CAMPUS_NAMES_FROM = 8
 const BUILDING_CODES_FROM = 14.5
-const CAMPUS_COLOUR = '#4b2fa6' // white text on it: about 9:1
 
 type Props = {
   ref?: Ref<CampusMapHandle>
@@ -61,17 +61,49 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, onSele
     })
     m.addControl(new maplibregl.NavigationControl(), 'top-right')
     m.on('load', () => {
+      const tokens = getComputedStyle(document.documentElement)
+      const colour = (name: string) => tokens.getPropertyValue(name).trim()
+      // Keep the real OpenStreetMap geometry and labels; recolour its existing layers.
+      for (const layer of m.getStyle().layers) {
+        const sourceLayer = 'source-layer' in layer ? layer['source-layer'] : undefined
+        if (layer.type === 'background') m.setPaintProperty(layer.id, 'background-color', colour('--map-ground'))
+        if (layer.type === 'fill') {
+          const token = sourceLayer === 'water' ? '--map-water'
+            : sourceLayer === 'park' || layer.id === 'landcover_wood' ? '--map-park'
+            : sourceLayer === 'building' ? '--map-building'
+            : sourceLayer === 'landuse' ? '--map-ground'
+            : sourceLayer === 'transportation' || sourceLayer === 'aeroway' ? '--map-road' : null
+          if (token) m.setPaintProperty(layer.id, 'fill-color', colour(token))
+        }
+        if (layer.type === 'line') {
+          if (sourceLayer === 'waterway') m.setPaintProperty(layer.id, 'line-color', colour('--map-water'))
+          if (sourceLayer === 'transportation' && !layer.id.startsWith('railway')) {
+            m.setPaintProperty(layer.id, 'line-color', colour(layer.id.includes('casing') ? '--secondary-edge' : layer.id === 'highway_path' ? '--footpath' : '--map-road'))
+          }
+        }
+      }
+      addLandscapeDetails(m, colour)
+      m.addImage('building-tag', tag(colour('--surface-sheet'), colour('--label-stroke')), { pixelRatio: 2, stretchX: [[12, 28]], stretchY: [[12, 20]], content: [12, 4, 28, 28] })
       m.addSource('buildings', { type: 'geojson', data: outlines(buildings), promoteId: 'code' })
       m.addSource('building-points', { type: 'geojson', data: points(buildings) })
       m.addSource('campuses', { type: 'geojson', data: campusPoints(campuses) })
       m.addLayer({
         id: 'building-fill', type: 'fill', source: 'buildings',
         paint: {
-          'fill-color': ['case', ['boolean', ['feature-state', 'selected'], false], '#ff7a45', '#d9d0f2'],
-          'fill-opacity': 0.85,
+          'fill-color': ['case', ['boolean', ['feature-state', 'selected'], false], colour('--map-building-selected'), colour('--map-building')],
+          'fill-opacity': 1,
         },
       })
-      m.addLayer({ id: 'building-line', type: 'line', source: 'buildings', paint: { 'line-color': '#8f7fc9', 'line-width': 1 } })
+      m.addLayer({ id: 'building-line', type: 'line', source: 'buildings', paint: { 'line-color': colour('--map-building-side'), 'line-width': 1 } })
+      m.addLayer({
+        id: 'building-selected-outline', type: 'line', source: 'buildings',
+        paint: {
+          'line-color': colour('--building-selected-outline'),
+          'line-width': parseFloat(colour('--building-selected-stroke')),
+          'line-dasharray': [8 / 3, 2],
+          'line-opacity': ['case', ['boolean', ['feature-state', 'selected'], false], 1, 0],
+        },
+      })
       m.addLayer({
         id: 'building-label', type: 'symbol', source: 'building-points', minzoom: BUILDING_CODES_FROM,
         layout: {
@@ -80,14 +112,17 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, onSele
           'text-font': ['Noto Sans Bold'],
           'text-size': 12,
           'text-max-width': 9,
+          'icon-image': 'building-tag', 'icon-text-fit': 'both', 'icon-text-fit-padding': [5, 10, 5, 10],
+          'text-allow-overlap': false, 'icon-allow-overlap': false,
         },
         paint: {
-          'text-color': '#13263a', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5,
+          'text-color': colour('--ink'),
+          'icon-opacity': ['interpolate', ['linear'], ['zoom'], BUILDING_CODES_FROM, 0, BUILDING_CODES_FROM + 0.5, 1],
           'text-opacity': ['interpolate', ['linear'], ['zoom'], BUILDING_CODES_FROM, 0, BUILDING_CODES_FROM + 0.5, 1],
         },
       })
       // Campus names on a solid tag, so they stand out from the base map's place names.
-      m.addImage('campus-tag', tag(CAMPUS_COLOUR), { pixelRatio: 2, stretchX: [[12, 28]], stretchY: [[12, 20]], content: [12, 4, 28, 28] })
+      m.addImage('campus-tag', tag(colour('--brand-plum')), { pixelRatio: 2, stretchX: [[12, 28]], stretchY: [[12, 20]], content: [12, 4, 28, 28] })
       const fade = ['interpolate', ['linear'], ['zoom'], CAMPUS_NAMES_FROM, 0, CAMPUS_NAMES_FROM + 0.5, 1, BUILDING_CODES_FROM, 1, BUILDING_CODES_FROM + 0.5, 0] as maplibregl.ExpressionSpecification
       m.addLayer({
         id: 'campus-label', type: 'symbol', source: 'campuses', minzoom: CAMPUS_NAMES_FROM, maxzoom: BUILDING_CODES_FROM + 0.5,
@@ -179,7 +214,7 @@ function campusPoints(campuses: Campus[]): FeatureCollection {
 }
 
 /** A rounded tag, 40 by 32 pixels at double resolution, stretched to fit each campus name. */
-function tag(colour: string): ImageData {
+function tag(colour: string, stroke?: string): ImageData {
   const canvas = document.createElement('canvas')
   canvas.width = 40
   canvas.height = 32
@@ -189,5 +224,10 @@ function tag(colour: string): ImageData {
   ctx.beginPath()
   ctx.roundRect(0, 0, 40, 32, 12)
   ctx.fill()
+  if (stroke) {
+    ctx.strokeStyle = stroke
+    ctx.lineWidth = 2
+    ctx.stroke()
+  }
   return ctx.getImageData(0, 0, 40, 32)
 }
