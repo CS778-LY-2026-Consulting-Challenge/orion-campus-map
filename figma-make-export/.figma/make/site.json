@@ -1,0 +1,10 @@
+{
+  "description": "Explore campus buildings, floors, rooms, and facilities through an interactive map and 3D floor views, helping visitors quickly find details and facility conditions.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
