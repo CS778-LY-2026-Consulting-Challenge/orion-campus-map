@@ -6,7 +6,7 @@
   font-family: var(--font-body);
 }
 
-.app-map-layer { position: absolute; inset: 0; background: var(--map-ground); }
+.app-map-layer { position: absolute; inset: 0; background: var(--map-ground); --map-controls-top: 150px; }
 .app-shell button, .app-shell input { font: inherit; }
 .app-shell button { cursor: pointer; }
 .app-shell button:focus-visible, .app-shell input:focus-visible {
@@ -161,9 +161,6 @@
 .app-placeholder-items li svg { grid-row: span 2; color: var(--primary); }
 .app-placeholder-items li small { font-size: 10px; font-weight: 600; }
 
-.app-shell .campus-panel { z-index: 2; bottom: calc(var(--nav-height) + env(safe-area-inset-bottom) + var(--space-3)); }
-.app-shell:has(.campus-building) .app-welcome { display: none; }
-.app-shell .maplibregl-ctrl-top-right { top: 150px; }
 .app-map-layer .app-message { position: absolute; top: 42%; left: 0; right: 0; }
 
 @media (min-width: 760px) {
@@ -200,6 +197,5 @@
     border-radius: 0; box-shadow: var(--shadow-float);
   }
   .app-placeholder > img { margin-top: var(--space-8); }
-  .app-shell .campus-panel { top: 164px; left: 108px; right: auto; bottom: auto; }
-  .app-shell .maplibregl-ctrl-top-right { top: 12px; }
+  .app-map-layer { --map-controls-top: 12px; }
 }

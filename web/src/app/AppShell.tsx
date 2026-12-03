@@ -3,6 +3,7 @@ import type { CampusBuilding } from '../map/adapter'
 import { Icon, kiwiMascot, type IconName } from '../shared/brand'
 import type { FacilityType } from '../shared/types'
 import { FacilityTypeChips } from '../features/explore/FacilityTypeChips'
+import { BuildingPanel } from '../features/explore/BuildingPanel'
 import { SearchBar } from '../features/explore/SearchBar'
 import { DesktopSidebar } from './DesktopSidebar'
 import { MobileNav } from './MobileNav'
@@ -39,11 +40,16 @@ type Props = {
   loading: boolean
   selectedType: FacilityType | null
   onSelectType: (type: FacilityType | null) => void
+  selectedBuilding: CampusBuilding | null
+  has3D: boolean
+  showWelcome: boolean
+  onDismissWelcome: () => void
+  onCloseBuilding: () => void
+  onOpen3D: () => void
 }
 
-export function AppShell({ children, buildings, loading, selectedType, onSelectType }: Props) {
+export function AppShell({ children, buildings, loading, selectedType, onSelectType, selectedBuilding, has3D, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D }: Props) {
   const [section, setSection] = useState<AppSection | 'ask' | 'help'>('explore')
-  const [showWelcome, setShowWelcome] = useState(true)
   const placeholder = section === 'explore' ? null : placeholderCopy[section]
   const items = section === 'explore' ? [] : previewItems[section] ?? []
 
@@ -58,7 +64,7 @@ export function AppShell({ children, buildings, loading, selectedType, onSelectT
 
   const openSection = (next: AppSection | 'ask' | 'help') => {
     setSection(next)
-    if (next !== 'explore') setShowWelcome(false)
+    if (next !== 'explore') onDismissWelcome()
   }
 
   return (
@@ -70,6 +76,10 @@ export function AppShell({ children, buildings, loading, selectedType, onSelectT
           onAsk={() => openSection('ask')} />
       </header>
       <div className="app-map-layer" inert={placeholder !== null}>{children}</div>
+      {!placeholder && selectedBuilding && (
+        <BuildingPanel building={selectedBuilding} has3D={has3D}
+          onClose={onCloseBuilding} onOpen3D={onOpen3D} />
+      )}
       {placeholder ? (
         <>
           <button type="button" className="app-placeholder-scrim" aria-label={`Close ${placeholder.title}`}
@@ -93,11 +103,11 @@ export function AppShell({ children, buildings, loading, selectedType, onSelectT
             ) : null}
           </section>
         </>
-      ) : showWelcome ? (
+      ) : showWelcome && !selectedBuilding ? (
         <div className="app-welcome" role="status">
           <img src={kiwiMascot} alt="" />
           <p><strong>Nice to meet you</strong><span>Take your time and look around.</span></p>
-          <button type="button" aria-label="Dismiss welcome message" onClick={() => setShowWelcome(false)}>
+          <button type="button" aria-label="Dismiss welcome message" onClick={onDismissWelcome}>
             <Icon name="close" size={20} />
           </button>
         </div>
