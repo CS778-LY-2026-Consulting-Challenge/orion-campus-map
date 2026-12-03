@@ -1,9 +1,16 @@
 // The 3D view's geometry for one building: GeoJSON for MapLibre's
 // fill-extrusion layers, and each room's plan for picking and labels.
 //
-// Every feature carries `f` (the floor's position from the bottom) and `b` and
-// `h` (base and top in metres above its floor). The view adds each floor's
-// height on top, so floors can move apart without new data.
+// Every feature carries `f` (the floor's position from the bottom), `b` and `h`
+// (base and top in metres above its floor), `layer` (which of a floor's map
+// layers draws it) and `part` (what it is, for colouring the selection). The
+// view adds each floor's height on top, so floors can move apart without new
+// data.
+//
+// All of it is one GeoJSON source, and each wall or band is one shape with a
+// hole rather than one block per edge. MapLibre rebuilds a source's tiles every
+// time the zoom crosses a whole level, so less data there means less stutter
+// when zooming and switching floors (#124).
 import type { Feature, FeatureCollection, Polygon } from 'geojson'
 import type { BuildingData, Room, RoomKind, Shape } from '../../shared/types'
 import type { Frame, XY } from './frame'
@@ -52,18 +59,19 @@ export type RoomPlan = {
   kind: RoomKind
 }
 
+/** The map layers each floor is drawn with: opaque parts, the outline band, and the glass skin. */
+export const LAYERS = ['solid', 'edge', 'facade'] as const
+export type Layer = (typeof LAYERS)[number]
+export type Part = 'slab' | 'tile' | 'wall' | 'edge' | 'facade'
+
 export type Scene = {
-  slabs: FeatureCollection
-  edges: FeatureCollection
-  tiles: FeatureCollection
-  walls: FeatureCollection
-  facades: FeatureCollection
+  features: FeatureCollection
   /** Each floor's outline, by position from the bottom. */
   outlines: XY[][][][]
   rooms: RoomPlan[]
 }
 
-type Props = { f: number; b: number; h: number; c: string; rid?: string }
+type Props = { f: number; layer: Layer; part: Part; b: number; h: number; c: string; rid?: string }
 
 export function buildScene(data: BuildingData, frame: Frame): Scene {
   const floors = [...data.floors].sort((a, b) => a.order - b.order)
@@ -85,20 +93,27 @@ export function buildScene(data: BuildingData, frame: Frame): Scene {
     geometry: { type: 'Polygon', coordinates: rings.map((ring) => ring.map(frame.toMap)) },
     properties: props,
   })
-  const strips = (rings: XY[][], t: number, props: Props) =>
-    rings.flatMap((ring) => edgeQuads(ring, t)).map((quad) => feature([quad], props))
+  const bands = (rings: XY[][], t: number, props: Props) =>
+    rings.flatMap((ring) => {
+      const shape = band(ring, t)
+      return shape ? [feature(shape, props)] : []
+    })
 
   return {
-    slabs: collection(outlines.flatMap((polys, f) => polys.map((rings) => feature(rings, { f, b: 0, h: SLAB, c: COLOURS.slab })))),
-    edges: collection(outlines.flatMap((polys, f) => polys.flatMap((rings) => strips(rings, EDGE_T, { f, b: 0, h: SLAB + 0.06, c: COLOURS.edge })))),
-    tiles: collection(rooms.flatMap((r) => r.polygons.map((rings) => feature(rings, { f: r.f, b: SLAB, h: SLAB + TILE_H, c: ROOM_COLOURS[r.kind], rid: r.id })))),
-    // White walls with a dark top edge, so the plan reads from above.
-    walls: collection(rooms.flatMap((r) => r.polygons.flatMap((rings) => [
-      ...strips(rings, WALL_T, { f: r.f, b: SLAB, h: SLAB + WALL_H - WALL_TOP_H, c: COLOURS.wall, rid: r.id }),
-      ...strips(rings, WALL_T, { f: r.f, b: SLAB + WALL_H - WALL_TOP_H, h: SLAB + WALL_H, c: COLOURS.wallTop, rid: r.id }),
-    ]))),
-    // A glass skin around each floor: the building's outline.
-    facades: collection(outlines.flatMap((polys, f) => polys.flatMap((rings) => strips([rings[0]], 0.12, { f, b: SLAB, h: STOREY, c: COLOURS.glass })))),
+    features: collection([
+      ...outlines.flatMap((polys, f) => polys.flatMap((rings) => [
+        feature(rings, { f, layer: 'solid', part: 'slab', b: 0, h: SLAB, c: COLOURS.slab }),
+        ...bands(rings, EDGE_T, { f, layer: 'edge', part: 'edge', b: 0, h: SLAB + 0.06, c: COLOURS.edge }),
+        // A glass skin around each floor: the building's outline.
+        ...bands([rings[0]], 0.12, { f, layer: 'facade', part: 'facade', b: SLAB, h: STOREY, c: COLOURS.glass }),
+      ])),
+      ...rooms.flatMap((r) => r.polygons.flatMap((rings) => [
+        feature(rings, { f: r.f, layer: 'solid', part: 'tile', b: SLAB, h: SLAB + TILE_H, c: ROOM_COLOURS[r.kind], rid: r.id }),
+        // White walls with a dark top edge, so the plan reads from above.
+        ...bands(rings, WALL_T, { f: r.f, layer: 'solid', part: 'wall', b: SLAB, h: SLAB + WALL_H - WALL_TOP_H, c: COLOURS.wall, rid: r.id }),
+        ...bands(rings, WALL_T, { f: r.f, layer: 'solid', part: 'wall', b: SLAB + WALL_H - WALL_TOP_H, h: SLAB + WALL_H, c: COLOURS.wallTop, rid: r.id }),
+      ])),
+    ]),
     outlines,
     rooms,
   }
@@ -120,19 +135,34 @@ function square([x, y]: XY, size: number): XY[] {
   return [[x - s, y - s], [x + s, y - s], [x + s, y + s], [x - s, y + s], [x - s, y - s]]
 }
 
-/** A thin closed quad along each edge of a ring, `t` metres thick, centred on the edge. */
-export function edgeQuads(ring: XY[], t: number): XY[][] {
-  const quads: XY[][] = []
-  for (let i = 0; i + 1 < ring.length; i++) {
-    const [ax, ay] = ring[i]
-    const [bx, by] = ring[i + 1]
-    const len = Math.hypot(bx - ax, by - ay)
-    if (len < 0.05) continue
-    const nx = (-(by - ay) / len) * (t / 2)
-    const ny = ((bx - ax) / len) * (t / 2)
-    quads.push([[ax + nx, ay + ny], [bx + nx, by + ny], [bx - nx, by - ny], [ax - nx, ay - ny], [ax + nx, ay + ny]])
+/**
+ * A closed band `t` metres wide, centred on a ring, as a polygon with a hole:
+ * the outer side, then the inner side wound the other way. Corners are
+ * mitred, and very sharp ones are cut short. Null for a ring too small to draw.
+ */
+export function band(ring: XY[], t: number): XY[][] | null {
+  // Without the closing point and points less than 5 cm apart.
+  const pts = ring.slice(0, -1).filter((p, i, all) => Math.hypot(p[0] - all[(i + 1) % all.length][0], p[1] - all[(i + 1) % all.length][1]) >= 0.05)
+  if (pts.length < 3) return null
+  const left: XY[] = []
+  const right: XY[] = []
+  const normal = (a: XY, b: XY): XY => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+    return [-(b[1] - a[1]) / len, (b[0] - a[0]) / len]
   }
-  return quads
+  pts.forEach((p, i) => {
+    const n1 = normal(pts[(i - 1 + pts.length) % pts.length], p)
+    const n2 = normal(p, pts[(i + 1) % pts.length])
+    const sum = Math.hypot(n1[0] + n2[0], n1[1] + n2[1])
+    // Along the corner's bisector; straight back along the normal where the ring doubles back.
+    const m: XY = sum < 1e-6 ? n1 : [(n1[0] + n2[0]) / sum, (n1[1] + n2[1]) / sum]
+    const len = Math.min(t / 2 / Math.max(m[0] * n1[0] + m[1] * n1[1], 1e-6), 2 * t)
+    left.push([p[0] + m[0] * len, p[1] + m[1] * len])
+    right.push([p[0] - m[0] * len, p[1] - m[1] * len])
+  })
+  const close = (r: XY[]): XY[] => [...r, r[0]]
+  const [outer, inner] = ringArea(close(left)) >= ringArea(close(right)) ? [left, right] : [right, left]
+  return [close(outer), close(inner).reverse()]
 }
 
 function ringArea(ring: XY[]) {

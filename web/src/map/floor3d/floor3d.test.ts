@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BuildingData, Room, Shape } from '../../shared/types'
 import { makeFrame, tileCentre, type XY } from './frame'
-import { SLAB, STOREY, buildScene, edgeQuads, roomAt, roomLabel } from './scene'
+import { SLAB, STOREY, band, buildScene, roomAt, roomLabel } from './scene'
 import { BASE, GHOST, floorForKey, floorPoses, floorUnder, type Projector } from './stack'
 
 // A made-up 40 m by 20 m building near Auckland, not University data.
@@ -66,18 +66,19 @@ describe('tileCentre', () => {
 describe('buildScene', () => {
   const frame = makeFrame(data.building.shape)
   const scene = buildScene(data, frame)
+  const part = (name: string) => scene.features.features.filter((f) => f.properties?.part === name)
 
   it('numbers floors from the bottom by their order', () => {
     expect(scene.rooms.find((r) => r.id === '900-1/900-101')?.f).toBe(0)
     expect(scene.rooms.find((r) => r.id === '900-2/900-201')?.f).toBe(1)
-    expect(scene.slabs.features.map((f) => f.properties?.f)).toEqual([0, 1])
+    expect(part('slab').map((f) => f.properties?.f)).toEqual([0, 1])
   })
 
   it('draws a room with only a point as a small square so it can be seen and picked', () => {
     const lift = scene.rooms.find((r) => r.id === '900-2/900-202')
     expect(lift?.polygons).toHaveLength(1)
     expect(lift?.area).toBeCloseTo(1.6 * 1.6, 3)
-    expect(scene.tiles.features.filter((f) => f.properties?.rid === '900-2/900-202')).toHaveLength(1)
+    expect(part('tile').filter((f) => f.properties?.rid === '900-2/900-202')).toHaveLength(1)
   })
 
   it('fails loudly for a room on a floor the building does not have', () => {
@@ -87,10 +88,20 @@ describe('buildScene', () => {
 
   it('gives every room a floor tile and walls tagged with its ID', () => {
     for (const r of data.rooms) {
-      expect(scene.tiles.features.some((f) => f.properties?.rid === r.id)).toBe(true)
-      expect(scene.walls.features.some((f) => f.properties?.rid === r.id)).toBe(true)
+      expect(part('tile').some((f) => f.properties?.rid === r.id)).toBe(true)
+      expect(part('wall').some((f) => f.properties?.rid === r.id)).toBe(true)
     }
-    for (const f of scene.walls.features) expect(f.properties?.b).toBeGreaterThanOrEqual(SLAB)
+    for (const f of part('wall')) expect(f.properties?.b).toBeGreaterThanOrEqual(SLAB)
+  })
+
+  it('draws each room outline as one wall and one wall top, not one block per edge', () => {
+    // Room 900-101 is one rectangle: four edges, two shapes.
+    expect(part('wall').filter((f) => f.properties?.rid === '900-1/900-101')).toHaveLength(2)
+  })
+
+  it('puts every part in one of the floor layers', () => {
+    const layers = new Set(scene.features.features.map((f) => f.properties?.layer))
+    expect([...layers].sort()).toEqual(['edge', 'facade', 'solid'])
   })
 })
 
@@ -117,13 +128,31 @@ describe('roomAt', () => {
   })
 })
 
-describe('edgeQuads', () => {
-  it('makes one closed strip per edge, the given thickness wide', () => {
-    const quads = edgeQuads([[0, 0], [10, 0], [10, 5], [0, 0]], 0.2)
-    expect(quads).toHaveLength(3)
-    const [a, , , d, e] = quads[0]
-    expect(e).toEqual(a)
-    expect(Math.hypot(a[0] - d[0], a[1] - d[1])).toBeCloseTo(0.2, 6)
+describe('band', () => {
+  const area = (ring: XY[]) => Math.abs(ring.slice(0, -1).reduce((sum, [x, y], k) => sum + x * ring[k + 1][1] - ring[k + 1][0] * y, 0)) / 2
+  const winding = (ring: XY[]) => Math.sign(ring.slice(0, -1).reduce((sum, [x, y], k) => sum + x * ring[k + 1][1] - ring[k + 1][0] * y, 0))
+  const square: XY[] = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]
+
+  it('makes a closed band the given width around a ring, as a shape with a hole', () => {
+    const shape = band(square, 0.2)
+    expect(shape).toHaveLength(2)
+    const [outer, inner] = shape ?? []
+    expect(outer.at(-1)).toEqual(outer[0])
+    expect(area(outer)).toBeCloseTo(10.2 * 10.2, 6)
+    expect(area(inner)).toBeCloseTo(9.8 * 9.8, 6)
+    // The hole winds the other way, so the map draws it as a hole.
+    expect(winding(inner)).toBe(-winding(outer))
+  })
+
+  it('works whichever way the ring winds and skips repeated points', () => {
+    const reversed = [...square].reverse()
+    const withRepeat: XY[] = [[0, 0], [10, 0], [10, 0.01], [10, 10], [0, 10], [0, 0]]
+    expect(area(band(reversed, 0.2)?.[0] ?? [])).toBeCloseTo(10.2 * 10.2, 6)
+    expect(band(withRepeat, 0.2)?.[0]).toHaveLength(5)
+  })
+
+  it('draws nothing for a ring too small to have three corners', () => {
+    expect(band([[0, 0], [1, 0], [0, 0]], 0.2)).toBeNull()
   })
 })
 

@@ -20,14 +20,13 @@ import './building3d.css'
 import { planPointAt, projector } from './camera'
 import { FloorSwitcher } from './FloorSwitcher'
 import { TILE_ZOOM, makeFrame, type XY } from './frame'
-import { SLAB, STOREY, buildScene, inPolygon, roomAt } from './scene'
+import { LAYERS, SLAB, STOREY, buildScene, inPolygon, roomAt } from './scene'
 import { BASE, floorForKey, floorPoses, floorUnder, type FloorPose } from './stack'
 
 const ACCENT = '#ff7a45'
 const BACKGROUND = '#e9eef3'
 const OVERVIEW = { pitch: 58, bearing: -32 }
 const INSIDE = { pitch: 50, bearing: -24 }
-const PARTS = ['slab', 'edge', 'tile', 'wall', 'facade'] as const
 const SELECTED = ['boolean', ['feature-state', 'selected'], false] as maplibregl.ExpressionSpecification
 const HOVER = ['boolean', ['feature-state', 'hover'], false] as maplibregl.ExpressionSpecification
 const COLLAPSE_DELAY = 200 // ms on an empty area before the building closes up
@@ -43,7 +42,19 @@ const STYLE: maplibregl.StyleSpecification = {
 const padding = (el: HTMLElement) =>
   el.clientWidth < 600 ? { top: 120, bottom: 30, left: 10, right: 76 } : { top: 100, bottom: 40, left: 40, right: 220 }
 
-const plus = (e: maplibregl.ExpressionSpecification | number, o: number): maplibregl.ExpressionSpecification => ['+', e, o]
+// Each floor's parts sit `o` metres up; the selected room's tile lifts a little.
+const SELECTED_TILE = ['all', SELECTED, ['==', ['get', 'part'], 'tile']] as maplibregl.ExpressionSpecification
+const heights = (o: number) => ({
+  'fill-extrusion-base': ['+', ['get', 'b'], o] as maplibregl.ExpressionSpecification,
+  'fill-extrusion-height': ['+', ['get', 'h'], o, ['case', SELECTED_TILE, 0.3, 0]] as maplibregl.ExpressionSpecification,
+})
+// The selected room's tile and walls stand out; a hovered tile is lightly tinted.
+const COLOUR = ['case',
+  SELECTED, ['match', ['get', 'part'], 'tile', ACCENT, 'wall', '#ff9a6b', ['get', 'c']],
+  HOVER, ['match', ['get', 'part'], 'tile', '#ffd9c4', ['get', 'c']],
+  ['get', 'c'],
+] as maplibregl.ExpressionSpecification
+const EDGE = '#8aa0b8'
 
 type Camera = { center: maplibregl.LngLatLike; zoom: number; pitch: number; bearing: number; elevation: number }
 type Marker = { key: string; f: number; xy: XY; lift: number; text: string; facilityId?: string; highlighted?: boolean; area: number }
@@ -94,6 +105,8 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
       ...OVERVIEW,
       maxPitch: 80,
       attributionControl: false,
+      // Phones with 3x screens draw 2.25 times the pixels for little visible gain.
+      pixelRatio: Math.min(window.devicePixelRatio, 2),
       // Drag rotates (below); the map is never panned away from the building.
       dragPan: false,
       keyboard: false,
@@ -103,21 +116,18 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
     m.on('load', () => {
       m.setCenterClampedToGround(false)
       m.setLight({ anchor: 'map', color: '#ffffff', intensity: 0.3, position: [1.3, 210, 36] })
-      const data = { slab: scene.slabs, edge: scene.edges, tile: scene.tiles, wall: scene.walls, facade: scene.facades }
-      for (const part of PARTS) m.addSource(part, { type: 'geojson', data: data[part], maxzoom: TILE_ZOOM, promoteId: 'rid' })
+      // One source; each floor is three layers (opaque parts, outline band, glass skin).
+      m.addSource('scene', { type: 'geojson', data: scene.features, maxzoom: TILE_ZOOM, promoteId: 'rid' })
       for (let f = 0; f < count; f++) {
-        const o = poses.current[f].o
-        const filter: maplibregl.FilterSpecification = ['==', ['get', 'f'], f]
-        const at = { 'fill-extrusion-base': plus(['get', 'b'], o), 'fill-extrusion-height': plus(['get', 'h'], o) }
-        m.addLayer({ id: `slab-${f}`, type: 'fill-extrusion', source: 'slab', filter, paint: { ...at, 'fill-extrusion-color': ['get', 'c'] } })
-        m.addLayer({ id: `edge-${f}`, type: 'fill-extrusion', source: 'edge', filter, paint: { ...at, 'fill-extrusion-color': '#8aa0b8' } })
-        m.addLayer({ id: `tile-${f}`, type: 'fill-extrusion', source: 'tile', filter, paint: { ...at, 'fill-extrusion-color': ['case', SELECTED, ACCENT, HOVER, '#ffd9c4', ['get', 'c']] } })
-        m.addLayer({ id: `wall-${f}`, type: 'fill-extrusion', source: 'wall', filter, paint: { ...at, 'fill-extrusion-color': ['case', SELECTED, '#ff9a6b', ['get', 'c']], 'fill-extrusion-vertical-gradient': true } })
-        m.addLayer({ id: `facade-${f}`, type: 'fill-extrusion', source: 'facade', filter, paint: { ...at, 'fill-extrusion-color': ['get', 'c'] } })
+        for (const layer of LAYERS) {
+          m.addLayer({ id: `${layer}-${f}`, type: 'fill-extrusion', source: 'scene',
+            filter: ['all', ['==', ['get', 'f'], f], ['==', ['get', 'layer'], layer]],
+            paint: { ...heights(poses.current[f].o), 'fill-extrusion-color': COLOUR } })
+        }
       }
       // A roof over the whole building, shown only when the floors are together.
       const roofAt = BASE + count * STOREY
-      m.addLayer({ id: 'roof', type: 'fill-extrusion', source: 'slab', filter: ['==', ['get', 'f'], count - 1],
+      m.addLayer({ id: 'roof', type: 'fill-extrusion', source: 'scene', filter: ['all', ['==', ['get', 'f'], count - 1], ['==', ['get', 'part'], 'slab']],
         paint: { 'fill-extrusion-base': roofAt - 0.25, 'fill-extrusion-height': roofAt, 'fill-extrusion-color': '#d3dbe4', 'fill-extrusion-opacity': 1 } })
       // Zoom around the centre: MapLibre's pointer anchor is on the ground, far below the building.
       m.scrollZoom.enable({ around: 'center' })
@@ -197,17 +207,17 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
     const apply = (f: number) => {
       const { o, a } = poses.current[f]
       const on = f === focus
-      for (const part of PARTS) {
-        const id = `${part}-${f}`
-        map.setPaintProperty(id, 'fill-extrusion-base', plus(['get', 'b'], o))
-        // The selected room's tile lifts a little.
-        map.setPaintProperty(id, 'fill-extrusion-height', part === 'tile' ? ['+', ['get', 'h'], o, ['case', SELECTED, 0.3, 0]] : plus(['get', 'h'], o))
+      const h = heights(o)
+      for (const layer of LAYERS) {
+        const id = `${layer}-${f}`
+        map.setPaintProperty(id, 'fill-extrusion-base', h['fill-extrusion-base'])
+        map.setPaintProperty(id, 'fill-extrusion-height', h['fill-extrusion-height'])
         map.setLayoutProperty(id, 'visibility', a > 0.01 ? 'visible' : 'none')
       }
-      for (const part of ['slab', 'tile', 'wall'] as const) map.setPaintProperty(`${part}-${f}`, 'fill-extrusion-opacity', a)
+      map.setPaintProperty(`solid-${f}`, 'fill-extrusion-opacity', a)
       map.setPaintProperty(`facade-${f}`, 'fill-extrusion-opacity', on ? (inside ? 0.12 : 0.22) : a * 0.5)
       map.setPaintProperty(`edge-${f}`, 'fill-extrusion-opacity', on ? a : Math.min(0.5, a * 3.5))
-      map.setPaintProperty(`edge-${f}`, 'fill-extrusion-color', on ? ACCENT : '#8aa0b8')
+      map.setPaintProperty(`edge-${f}`, 'fill-extrusion-color', on ? ACCENT : EDGE)
     }
     const step = () => {
       let moving = false
@@ -238,8 +248,7 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
     if (room === shownRoom.current) return
     for (const [id, on] of [[shownRoom.current, false], [room, true]] as const) {
       if (id === null) continue
-      map.setFeatureState({ source: 'tile', id }, { selected: on })
-      map.setFeatureState({ source: 'wall', id }, { selected: on })
+      map.setFeatureState({ source: 'scene', id }, { selected: on })
     }
     shownRoom.current = room
   }, [map, selected])
@@ -314,9 +323,9 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
     let hovered: string | null = null
     const hover = (id: string | null) => {
       if (id === hovered) return
-      if (hovered !== null) map.setFeatureState({ source: 'tile', id: hovered }, { hover: false })
+      if (hovered !== null) map.setFeatureState({ source: 'scene', id: hovered }, { hover: false })
       hovered = id
-      if (id !== null) map.setFeatureState({ source: 'tile', id }, { hover: true })
+      if (id !== null) map.setFeatureState({ source: 'scene', id }, { hover: true })
       map.getCanvas().style.cursor = id === null ? '' : 'pointer'
     }
     const floorAt = (pt: maplibregl.Point, f: number | null) => floorUnder(projector(map, frame), pt, frame.bounds, count, f)
@@ -439,15 +448,23 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
   const markerEls = useRef(new Map<string, HTMLElement>())
   useEffect(() => {
     if (!map) return
+    // Label sizes do not change, so each is measured once. Reading a size right
+    // after moving another label makes the browser lay the page out again, once
+    // per label per frame.
+    const sizes = new Map<string, { w: number; h: number }>()
     const place = () => {
+      // All reads first, then all writes.
+      const els = markers.flatMap((mk) => {
+        const el = markerEls.current.get(mk.key)
+        if (!el) return []
+        const size = sizes.get(mk.key) ?? { w: el.offsetWidth / 2, h: el.offsetHeight / 2 }
+        sizes.set(mk.key, size)
+        return [{ mk, el, size }]
+      })
       const project = projector(map, frame)
       const placed: { l: number; t: number; r: number; b: number }[] = []
-      for (const mk of markers) {
-        const el = markerEls.current.get(mk.key)
-        if (!el) continue
+      for (const { mk, el, size: { w, h } } of els) {
         const p = project(mk.xy, poses.current[mk.f].o + mk.lift)
-        const w = el.offsetWidth / 2
-        const h = el.offsetHeight / 2
         const box = { l: p.x - w, t: p.y - h, r: p.x + w, b: p.y + h }
         const clash = !mk.facilityId && placed.some((q) => box.l < q.r && box.r > q.l && box.t < q.b && box.b > q.t)
         el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`
