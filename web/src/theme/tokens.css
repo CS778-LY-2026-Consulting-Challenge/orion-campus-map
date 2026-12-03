@@ -1,0 +1,280 @@
+/* Orion design tokens (#207), shared by the app and the map modules.
+   Source: the Orion Kindness style guide (#110), UI parts (#111) and 3D floor view (#112).
+   Style guide: https://claude.ai/artifact/9KRfFfFYPmr35itdtg9qdT
+   Values only: no component styles. MapLibre paint properties cannot read var();
+   read a value with getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(). */
+@import url("https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@600;700;800&display=swap");
+
+:root {
+  /* ── #110 colours, type, spacing, radius, sizes, shadows ── */
+  /* Colour */
+  --brand-plum: #351942;
+  --surface-sheet: #FEFDF8;
+  --surface-raised: #FFFFFF;
+  --surface-kiwi: #F0EBFF;
+  --scrim: rgba(58, 42, 42, 0.30);
+  --ink: #3A2A2A;
+  --ink-muted: #6B5B5B;
+  --on-primary: #FFFFFF;
+  --primary: #1F7A4E;
+  --primary-edge: #144F2F;
+  --secondary: #FFD9B8;
+  --secondary-edge: #E8B88A;
+  --on-secondary: #6A3A0C;
+  --thanks: #FF90A3;
+  --thanks-edge: #D96C83;
+  --on-thanks: #4A0F21;
+  --disabled: #ECE7E1;
+  --disabled-edge: #D8CFC6;
+  --on-disabled: #6B5B5B;
+  --accent-star: #FED24D;
+  --accent-star-soft: #FEE08A;
+  --favourite-bg: #FFE8EE;
+  --category-study: #D7ECFF;
+  --category-microwave: #FFE1C7;
+  --category-water: #D2F3E0;
+  --category-toilet: #E8E4F8;
+  --chip-selected-border: #3A2A2A;
+  --map-ground: #EEEAE1;
+  --map-road: #FEE3B6;
+  --map-park: #CDE8B5;
+  --map-water: #ABD3DF;
+  --map-building: #EBE4F6;
+  --map-building-side: #D7CEE9;
+  --map-building-selected: #F2E8FF;
+  --map-you: #3B82F6;
+  --state-working: #4CC38B;
+  --state-working-chip: #C9F0D3;
+  --state-working-ink: #0F3F27;
+  --state-working-card: #E3F7EA;
+  --state-not-working: #FF7A6B;
+  --state-not-working-ink: #4A0D08;
+  --state-not-working-card: #FFE4DD;
+  --state-not-working-halo: #F6C1CB;
+  --state-uncertain: #FFC83D;
+  --state-uncertain-chip: var(--accent-star);
+  --state-uncertain-ink: #4D3300;
+  --state-uncertain-card: #FEF0BF;
+  --state-uncertain-halo: #F7DDBC;
+  --state-unknown: #B8B5C8;
+  --state-unknown-chip: #E4E1EC;
+  --state-unknown-ink: #3F3A52;
+  --state-unknown-card: #F3F1F6;
+  --presence-present-chip: #EFE7FB;
+  --presence-absent-chip: var(--disabled);
+  --presence-absent-ink: #5E4F4F;
+  --thanks-chip: #FED3DC;
+  --thanks-chip-ink: #6E162F;
+
+  /* Font families */
+  --font-display: "Fredoka", "Baloo 2", ui-rounded, system-ui, sans-serif;
+  --font-body: "Nunito", ui-rounded, system-ui, sans-serif;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Radius */
+  --radius-sm: 12px;
+  --radius-md: 20px;
+  --radius-lg: 28px;
+  --radius-pill: 999px;
+
+  /* Size */
+  --tap-min: 44px;
+  --button-height: 56px;
+  --chip-height: 40px;
+  --state-dot: 24px;
+  --edge-depth: 4px;
+
+  /* Shadow */
+  --shadow-float: 0 4px 16px rgba(58, 42, 42, 0.12);
+  --shadow-sheet: 0 -6px 24px rgba(58, 42, 42, 0.10);
+
+  /* ── #111 icons, buttons, panels and map markers ── */
+  /* Icons */
+  --icon-grid: 24px;            /* every icon is drawn on a 24px grid */
+  --icon-stroke: 2.2px;         /* rounded caps and joins */
+  --icon-sm: 18px;              /* inside chips and buttons */
+  --icon-md: 22px;              /* icon buttons, nav */
+  --icon-lg: 28px;              /* floating add button */
+  --icon-tile: 48px;            /* facility icon on its category tile */
+  --icon-tile-radius: var(--radius-sm);
+
+  /* Extra colours used by the parts (not in #110) */
+  --favourite-ink: #8C2A45;     /* heart outline on favourite-bg, 7.1:1 */
+  --favourite-fill: #D96C83;    /* filled heart when saved */
+  --accent-star-edge: #D9A92A;  /* bottom edge under the floating add button */
+  --building-selected-outline: #7B5CB8; /* dashed outline of the selected building, 4.4:1 on map-building-selected */
+  --map-you-halo: rgba(59, 130, 246, 0.22);
+  --divider: #E4DED6;           /* thin line between logo and search field */
+  --sheet-handle: #DDD6CC;
+  --panel-bg: #F4F1EA;          /* canvas behind floating panels in specs */
+
+  /* Buttons */
+  --btn-height: var(--button-height);   /* 56px */
+  --btn-height-sm: 44px;                /* Let's go in Kiwi's bubble */
+  --btn-radius: var(--radius-md);
+  --btn-padding-x: var(--space-5);
+  --btn-edge: var(--edge-depth);        /* 4px darker bottom edge */
+  --icon-btn: 48px;                     /* search, save */
+  --icon-btn-sm: 44px;                  /* close, back */
+  --fab: 64px;                          /* floating add (+) */
+  --focus-ring-gap: 3px;
+  --focus-ring-width: 3px;
+  --focus-ring-color: var(--brand-plum);
+
+  /* Panels */
+  --searchbar-height: 60px;
+  --searchbar-radius: var(--radius-lg);
+  --sheet-radius: var(--radius-lg);
+  --sheet-padding: 12px var(--space-5) var(--space-6);
+  --sheet-handle-w: 44px;
+  --sheet-handle-h: 5px;
+  --card-icon: 56px;                    /* round icon at the top of a facility card */
+  --bubble-radius: var(--radius-md);
+  --toast-radius: var(--radius-md);
+  --modal-radius: var(--radius-lg);
+  --modal-mascot: 92px;                 /* Kiwi above the Good news modal */
+  --kiwi-map: 88px;                     /* Kiwi greeting on the map */
+  --kiwi-inline: 48px;                  /* Kiwi beside a line inside a card */
+  --kiwi-toast: 44px;
+  --nav-height: 72px;
+  --nav-radius: var(--radius-lg);
+  --nav-padding: var(--space-2);
+
+  /* Map markers */
+  --pin-width: 44px;
+  --pin-height: 52px;
+  --pin-tap: 48px;                      /* tap area around a pin */
+  --pin-head: 22px;                     /* white circle holding the facility icon */
+  --pin-outline: 1.5px;                 /* ink outline so pins reach 3:1 on the map */
+  --pin-outline-color: var(--ink);
+  --pin-dot: 17px;                      /* state dot on the pin's top-right */
+  --pin-selected-width: 72px;           /* selected pin turns ink and grows */
+  --pin-selected-fill: var(--ink);
+  --pin-halo-w: 90px;
+  --pin-halo-h: 30px;
+  --you-dot: 18px;
+  --you-dot-border: 3px;
+  --you-halo: 44px;
+  --building-selected-dash: 8px 6px;
+  --building-selected-stroke: 3px;
+
+  /* ── #112 3D floor view ── */
+  /* Building shell */
+  --building-glass: #F4EEFF;            /* facade glass (fill) */
+  --building-glass-opacity: 0.75;       /* building view */
+  --building-glass-stroke: #9F8BC9;     /* facade outline */
+  --building-mullion: #C2B0E6;          /* vertical window lines, every 0.5 m-unit */
+  --building-floor: #F7F4EE;            /* floor surface of an open floor */
+  --building-slab-left: #B9A4E6;        /* slab edge, left face */
+  --building-slab-right: #A891DC;       /* slab edge, right face */
+  --building-roof-opacity: 0.6;         /* rooms show faintly through the roof */
+  --entrance-canopy: #1F7A4E;           /* = primary */
+  --entrance-post: #144F2F;             /* = primary-edge */
+
+  /* Open floor (cut-away) */
+  --floor-active-edge: #1F7A4E;         /* = primary, the green rail number matches it */
+  --floor-active-edge-width: 3px;
+  --floor-parapet-height: 0.22;         /* front walls cut down to this share of a storey */
+  --floor-back-glass-opacity: 0.5;      /* back facade seen from inside */
+  --floor-below-fill: #F1EEF4;          /* floors under the open one stay as glass */
+  --floor-below-opacity: 0.55;
+  --floor-above-stroke: #9D93B2;        /* floors above: dashed outline only */
+  --floor-above-opacity: 0.45;
+  --floor-above-dash: 4px 4px;
+
+  /* Rooms */
+  --room-study: #D2F3E0;                /* study commons */
+  --room-booths: #D7ECFF;               /* study booths (= category-study) */
+  --room-seminar: #FFE1C7;              /* seminar rooms (= category-microwave tint) */
+  --room-kitchen: #FEF0BF;              /* kitchen (= state-uncertain-card tint) */
+  --room-meeting: #EBE4F6;              /* group and meeting rooms (= map-building) */
+  --room-toilet: #E8E4F8;               /* WC (= category-toilet) */
+  --room-core: #ECE7E1;                 /* lift and stairs (= disabled) */
+  --room-wall: #FFFFFF;
+  --room-wall-back-opacity: 0.85;
+  --room-wall-front-opacity: 0.55;
+  --room-wall-stroke: #B7ADC9;
+  --room-wall-height: 0.45;             /* share of a storey */
+  --room-dimmed: #F3F0F5;               /* other rooms while one is selected, or under the floor sheet */
+  --room-selected: #B9A4E6;
+  --room-selected-stroke: var(--ink);
+  --room-selected-stroke-width: 2px;
+  --room-selected-raise: 1.6;           /* selected room walls grow 1.6x */
+  --furniture: #FFFFFF;
+  --furniture-dimmed: #C9BFDA;
+  --furniture-stroke: #A89DBB;
+
+  /* Around the building */
+  --ground: #EEEAE1;                    /* = map-ground */
+  --road: #FEE3B6;                      /* = map-road */
+  --park: #CDE8B5;                      /* = map-park */
+  --park-edge: #B5D69A;
+  --pond: #ABD3DF;                      /* = map-water */
+  --pond-edge: #8FC1D1;
+  --tree: #A8D18D;
+  --tree-edge: #7FB563;
+  --tree-shadow: rgba(58, 42, 42, 0.08);
+  --footpath: #F7F4EE;
+  --footpath-edge: #DDD6CC;
+  --neighbour-top: #EBE4F6;             /* = map-building */
+  --neighbour-left: #D7CEE9;            /* = map-building-side */
+  --neighbour-right: #CFC5E3;
+  --neighbour-stroke: #B9A4E6;
+
+  /* Facility lights (state on each object) */
+  --light-size: 20px;                   /* circle, glyph inside in ink */
+  --light-stem: 16px;                   /* ink line from the object up to the light */
+  --light-stem-width: 1.5px;
+  --light-outline: 1.5px;
+  /* fills use the #110 state colours: --state-working, --state-not-working, --state-uncertain, --state-unknown */
+
+  /* Room labels */
+  --label-bg: #FFFFFF;
+  --label-stroke: rgba(58, 42, 42, 0.15);
+  --label-name-size: 12px;
+  --label-name-weight: 800;
+  --label-code-size: 10px;
+  --label-code-weight: 700;
+  --label-code-color: var(--ink-muted);
+  --label-height: 34px;                 /* name + code; 22px for name only */
+  --label-selected-bg: var(--brand-plum);
+  --label-selected-code: #E9E0FA;
+  --label-min-room-area: 6;             /* only rooms at least this many square m-units get a label at normal zoom */
+
+  /* Floor rail and map controls */
+  --rail-width: 52px;
+  --rail-button: 44px;
+  --rail-current-bg: var(--primary);
+  --rail-current-fg: var(--on-primary);
+  --rail-layers-bg: var(--surface-kiwi);
+  --controls-button: 44px;              /* zoom in, zoom out, turn, face north, in one row */
+  --compass-north: var(--state-not-working);
+  --compass-south: var(--state-unknown);
+
+  /* Floor switch sheet */
+  --floor-row-height: 52px;
+  --floor-row-current: #E3F7EA;         /* = state-working-card */
+  --floor-row-target: #F0EBFF;          /* = surface-kiwi */
+  --floor-row-target-border: 2px solid var(--ink);
+  --floor-number: 36px;
+
+  /* Moving between floors (3b) */
+  --floor-move-duration: 450ms;
+  --floor-move-easing: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --floor-lift: 32px;                   /* floors above the open one lift by 32px ... */
+  --floor-lift-step: 14px;              /* ... plus 14px for each floor further up */
+  --floor-lifted-opacity: 0.18;
+  --floor-glass-fade: 350ms;            /* the open floor's glass fades out, rooms fade in */
+
+  /* Rotate and zoom */
+  --rotate-step: 30deg;                 /* the turn button rotates by this much */
+  --gesture-coach-once: 1;              /* Kiwi explains twist and pinch on the first visit only */
+}

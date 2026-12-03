@@ -7,6 +7,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FeatureCollection } from 'geojson'
 import type { Campus, CampusBuilding } from '../adapter'
+import '../../theme/tokens.css'
 import './campus.css'
 import type { CampusView } from './view'
 
