@@ -7,6 +7,7 @@
 // memory; nothing is stored or copied into the repository.
 import { z } from 'zod'
 import type { Building, BuildingData, Floor, LngLat, Room, RoomKind, Shape } from '../shared/types'
+import { readSaved, save } from './saved'
 
 const SYNC_URL = 'https://api.mapsindoors.com/sync'
 const SOLUTION = 'solutionId=auckland&v=5'
@@ -90,21 +91,70 @@ export type CampusMapData = { buildings: CampusBuilding[]; campuses: Campus[] }
 const buildingList = z.array(z.object({ administrativeId: z.string().nullable() }).loose())
 const locationList = z.array(z.object({ properties: z.object({ building: z.string().nullable() }).loose() }).loose())
 
+// Loads are shared while the page is open (#124): opening the same building
+// twice, or the 3D view after the outdoor map, downloads nothing again. Saved
+// copies (see saved.ts) are keyed with a version, so data saved by an older
+// version of the app is not read.
+const SAVED = 'v1'
+const loaded = new Map<string, Promise<unknown>>()
+function once<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const known = loaded.get(key)
+  if (known) return known as Promise<T>
+  // A failed or cancelled load is forgotten, so the next attempt tries again.
+  const loading = load().catch((error: unknown) => {
+    loaded.delete(key)
+    throw error
+  })
+  loaded.set(key, loading)
+  return loading
+}
+
+// Shared loads are not cancelled when one caller stops waiting: another caller
+// may still want the result. The signal only stops this caller's wait.
+function until<T>(loading: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return loading
+  return new Promise<T>((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason)
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+    loading.then(resolve, reject)
+  })
+}
+
 /** Loads one building's floors and rooms, for example `loadBuilding('315')` for Kate Edger. */
-export async function loadBuilding(code: string, signal?: AbortSignal): Promise<BuildingData> {
-  const buildings = await getJson(`${SYNC_URL}/buildings?${SOLUTION}`, signal)
-  const building = findBuilding(buildings, code)
-  const locations = await getJson(`${SYNC_URL}/locations?${SOLUTION}&venueId=${encodeURIComponent(building.venueId)}`, signal)
-  return toBuildingData(building, locations, code)
+export function loadBuilding(code: string, signal?: AbortSignal): Promise<BuildingData> {
+  return until(once(`building:${code}`, async () => {
+    const key = `building:${code}:${SAVED}`
+    const saved = check(z.object({ building: z.unknown(), locations: z.unknown() }).nullable(), await readSaved(key), `the saved copy of building ${code}`)
+    if (saved) return toBuildingData(findBuilding([saved.building], code), saved.locations, code)
+    const buildings = await buildingListJson()
+    const building = findBuilding(buildings, code)
+    const locations = await getJson(`${SYNC_URL}/locations?${SOLUTION}&venueId=${encodeURIComponent(building.venueId)}`)
+    const data = toBuildingData(building, locations, code)
+    // Save only this building's records: a few hundred of the campus's thousands.
+    void save(key, { building: check(buildingList, buildings, 'the building list').find((b) => b.administrativeId === code), locations: ownLocations(locations, code) })
+    return data
+  }), signal)
+}
+
+function buildingListJson() {
+  return once('building-list', () => getJson(`${SYNC_URL}/buildings?${SOLUTION}`))
+}
+
+function ownLocations(rawLocations: unknown, code: string) {
+  return check(locationList, rawLocations, 'the location list').filter((l) => l.properties.building === code)
 }
 
 /** Loads every University building and campus for the outdoor map, leaving out childcare centres. */
-export async function loadCampusMap(signal?: AbortSignal): Promise<CampusMapData> {
-  const [buildings, campuses] = await Promise.all([
-    getJson(`${SYNC_URL}/buildings?${SOLUTION}`, signal),
-    getJson(`${SYNC_URL}/venues?${SOLUTION}`, signal),
-  ])
-  return toCampusMap(buildings, campuses)
+export function loadCampusMap(signal?: AbortSignal): Promise<CampusMapData> {
+  return until(once('campus-map', async () => {
+    const key = `campus-map:${SAVED}`
+    const saved = check(z.object({ buildings: z.unknown(), campuses: z.unknown() }).nullable(), await readSaved(key), 'the saved copy of the campus map')
+    if (saved) return toCampusMap(saved.buildings, saved.campuses)
+    const [buildings, campuses] = await Promise.all([buildingListJson(), getJson(`${SYNC_URL}/venues?${SOLUTION}`)])
+    const data = toCampusMap(buildings, campuses)
+    void save(key, { buildings, campuses })
+    return data
+  }), signal)
 }
 
 /** Checks the source's building and campus lists and converts them for the outdoor map. */
@@ -136,8 +186,8 @@ function median(values: number[]) {
   return Number.isInteger(mid) ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[Math.floor(mid)]
 }
 
-async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
-  const response = await fetch(url, { signal })
+async function getJson(url: string): Promise<unknown> {
+  const response = await fetch(url)
   if (!response.ok) throw new MapDataError(`Map data request failed: ${response.status} for ${url}`)
   return response.json()
 }
@@ -154,8 +204,7 @@ export function findBuilding(buildings: unknown, code: string): z.infer<typeof s
 
 /** Checks the building's locations and converts everything to the shared types. */
 export function toBuildingData(building: z.infer<typeof sourceBuilding>, rawLocations: unknown, code: string): BuildingData {
-  const mine = check(locationList, rawLocations, 'the location list').filter((l) => l.properties.building === code)
-  const locations = check(z.array(sourceLocation), mine, `the locations of building ${code}`)
+  const locations = check(z.array(sourceLocation), ownLocations(rawLocations, code), `the locations of building ${code}`)
 
   // A floor with any student accommodation is hidden whole, with its rooms,
   // for residents' privacy (#77).

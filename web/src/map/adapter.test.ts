@@ -1,5 +1,15 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import { MapDataError, findBuilding, loadBuilding, loadCampusMap, toBuildingData, toCampusMap } from './adapter'
+import { IDBFactory } from 'fake-indexeddb'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { MapDataError, findBuilding, toBuildingData, toCampusMap } from './adapter'
+
+// Loading shares results while the page is open and saves copies on the
+// device, so each test starts as a fresh page with an empty device store.
+beforeEach(() => {
+  vi.resetModules()
+  vi.stubGlobal('indexedDB', new IDBFactory())
+})
+// A fresh copy of the adapter, as after a page reload.
+const fresh = () => import('./adapter')
 
 // Made-up data in the MapsIndoors format. No University data is stored here.
 const square = (x: number, y: number) => [[[x, y], [x + 0.0001, y], [x + 0.0001, y + 0.0001], [x, y + 0.0001], [x, y]]]
@@ -138,6 +148,7 @@ it('loads a building from the map source, one campus at a time', async () => {
     .mockResolvedValueOnce(Response.json(locations))
   vi.stubGlobal('fetch', fetch)
 
+  const { loadBuilding } = await fresh()
   const data = await loadBuilding('900')
 
   expect(data.rooms).toHaveLength(3)
@@ -148,6 +159,7 @@ it('loads a building from the map source, one campus at a time', async () => {
 it('reports a failed request', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 503 })))
 
+  const { loadBuilding } = await fresh()
   await expect(loadBuilding('900')).rejects.toThrow('Map data request failed: 503')
 })
 
@@ -195,6 +207,7 @@ it('loads the buildings and campuses from the map source', async () => {
   const fetch = vi.fn((url: string) => Promise.resolve(Response.json(url.includes('/venues') ? [venue('venue-1', 'Test Campus')] : [listed('900', 'B900 Test Hall')])))
   vi.stubGlobal('fetch', fetch)
 
+  const { loadCampusMap } = await fresh()
   const data = await loadCampusMap()
   expect(data.buildings.map((b) => b.code)).toEqual(['900'])
   expect(data.campuses.map((c) => c.name)).toEqual(['Test Campus'])
@@ -202,4 +215,71 @@ it('loads the buildings and campuses from the map source', async () => {
     expect.stringMatching(/\/sync\/buildings\?solutionId=auckland/),
     expect.stringMatching(/\/sync\/venues\?solutionId=auckland/),
   ])
+})
+
+// Loading a building: shared while the page is open, then saved on the device for a day (#124).
+const sources = () => vi.fn((url: string) => Promise.resolve(Response.json(url.includes('/locations') ? locations : [otherBuilding, building])))
+const tick = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+it('downloads a building once while the page is open', async () => {
+  const fetch = sources()
+  vi.stubGlobal('fetch', fetch)
+  const { loadBuilding } = await fresh()
+
+  const [first, second] = await Promise.all([loadBuilding('900'), loadBuilding('900')])
+  await loadBuilding('900')
+
+  expect(second).toBe(first)
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+it('opens a building from the copy saved on the device, without downloading', async () => {
+  vi.stubGlobal('fetch', sources())
+  const first = await (await fresh()).loadBuilding('900')
+  await tick()
+
+  vi.resetModules()
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  const again = await (await fresh()).loadBuilding('900')
+
+  expect(fetch).not.toHaveBeenCalled()
+  expect(again).toEqual(first)
+})
+
+it('downloads again once the saved copy is a day old', async () => {
+  vi.stubGlobal('fetch', sources())
+  await (await fresh()).loadBuilding('900')
+  await tick()
+
+  vi.resetModules()
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 25 * 60 * 60 * 1000)
+  const fetch = sources()
+  vi.stubGlobal('fetch', fetch)
+  await (await fresh()).loadBuilding('900')
+
+  expect(fetch).toHaveBeenCalledTimes(2)
+  vi.restoreAllMocks()
+})
+
+it('downloads as before where the browser cannot save', async () => {
+  vi.stubGlobal('indexedDB', undefined)
+  const fetch = sources()
+  vi.stubGlobal('fetch', fetch)
+
+  const data = await (await fresh()).loadBuilding('900')
+
+  expect(data.rooms).toHaveLength(3)
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+it('lets a caller stop waiting without cancelling the shared download', async () => {
+  vi.stubGlobal('fetch', sources())
+  const { loadBuilding } = await fresh()
+  const controller = new AbortController()
+
+  const stopped = loadBuilding('900', controller.signal)
+  controller.abort()
+  await expect(stopped).rejects.toThrow()
+  expect((await loadBuilding('900')).rooms).toHaveLength(3)
 })
