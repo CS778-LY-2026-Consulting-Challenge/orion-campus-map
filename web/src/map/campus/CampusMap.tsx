@@ -1,10 +1,10 @@
 // The outdoor campus map (#125): every University building on an OpenStreetMap
-// base map. Tapping a building shows its name and building code. Zoomed out,
-// where buildings are too small to see, each campus is named instead.
-// The app owns selected-building details and the 3D entry point (#209).
+// base map. Tapping a building selects it in the app, which shows its details
+// and the 3D entry point (#209). Zoomed out, where buildings are too small to
+// see, each campus is named instead.
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import type { FeatureCollection } from 'geojson'
 import type { Campus, CampusBuilding } from '../adapter'
 import '../../theme/tokens.css'
@@ -25,6 +25,7 @@ const BUILDING_CODES_FROM = 14.5
 const CAMPUS_COLOUR = '#4b2fa6' // white text on it: about 9:1
 
 type Props = {
+  ref?: Ref<CampusMapHandle>
   buildings: CampusBuilding[]
   campuses: Campus[]
   /** Where the map opens. */
@@ -35,17 +36,17 @@ type Props = {
 
 export type CampusMapHandle = { getView: () => CampusView }
 
-export const CampusMap = forwardRef<CampusMapHandle, Props>(function CampusMap({ buildings, campuses, view, selectedCode, onSelectBuilding }, ref) {
+export function CampusMap({ ref, buildings, campuses, view, selectedCode, onSelectBuilding }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<maplibregl.Map | null>(null)
 
   useImperativeHandle(ref, () => ({
     getView: () => {
-      if (!map) return { ...view, selectedCode }
+      if (!map) return view
       const { lng, lat } = map.getCenter()
-      return { center: [lng, lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(), selectedCode }
+      return { center: [lng, lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() }
     },
-  }), [map, selectedCode, view])
+  }), [map, view])
 
   useEffect(() => {
     if (!container.current) return
@@ -146,7 +147,7 @@ export const CampusMap = forwardRef<CampusMapHandle, Props>(function CampusMap({
       <div ref={container} className="campus-map" />
     </div>
   )
-})
+}
 
 function outlines(buildings: CampusBuilding[]): FeatureCollection {
   return {

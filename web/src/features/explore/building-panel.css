@@ -43,6 +43,10 @@
   color: var(--brand-plum);
   font: 600 25px/1.12 var(--font-display);
 }
+.app-building-heading h2:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-gap);
+}
 
 .app-building-close {
   display: grid;

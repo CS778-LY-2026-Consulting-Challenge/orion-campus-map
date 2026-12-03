@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppShell } from './app/AppShell'
 import { loadBuilding, loadCampusMap, type CampusMapData } from './map/adapter'
 import { CampusMap, type CampusMapHandle } from './map/campus/CampusMap'
@@ -16,7 +16,7 @@ function App() {
   const [campusError, setCampusError] = useState(false)
   // Where the outdoor map was, so back from 3D returns to the same place (#126).
   const [view, setView] = useState<CampusView>(START_VIEW)
-  const mapRef = useRef<CampusMapHandle>(null)
+  const mapRef = useRef<CampusMapHandle>(null!)
   const [selectedBuildingCode, setSelectedBuildingCode] = useState<string | null>(null)
   const [showWelcome, setShowWelcome] = useState(true)
   // The building open in 3D, if any.
@@ -27,6 +27,10 @@ function App() {
   const highlightedFacilityIds = selectedType === null ? []
     : facilities.filter((facility) => facility.type === selectedType).map((facility) => facility.id)
   const selectedBuilding = campus?.buildings.find((item) => item.code === selectedBuildingCode) ?? null
+  const selectBuilding = useCallback((code: string | null) => {
+    setSelectedBuildingCode(code)
+    if (code !== null) setShowWelcome(false)
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -59,7 +63,7 @@ function App() {
           {buildingError
             ? <p role="alert">The building could not be loaded. Check your connection and try again.</p>
             : <p role="status">Loading the building…</p>}
-          <button type="button" className="app-back" onClick={close3D}>Back to the campus map</button>
+          <button type="button" className="app-back" autoFocus onClick={close3D}>Back to the campus map</button>
         </div>
       )
     }
@@ -83,10 +87,9 @@ function App() {
       selectedBuilding={selectedBuilding} has3D={selectedBuildingCode !== null && WITH_3D.includes(selectedBuildingCode)}
       showWelcome={showWelcome} onDismissWelcome={() => setShowWelcome(false)}
       onCloseBuilding={() => setSelectedBuildingCode(null)}
-      onOpen3D={() => {
-        if (!selectedBuildingCode) return
-        setView(mapRef.current?.getView() ?? { ...view, selectedCode: selectedBuildingCode })
-        setOpen(selectedBuildingCode)
+      onOpen3D={(code) => {
+        setView(mapRef.current.getView())
+        setOpen(code)
       }}>
       {campusError ? (
         <p role="alert" className="app-message">The campus map could not be loaded. Check your connection and reload the page.</p>
@@ -99,10 +102,7 @@ function App() {
           campuses={campus.campuses}
           view={view}
           selectedCode={selectedBuildingCode}
-          onSelectBuilding={(code) => {
-            setSelectedBuildingCode(code)
-            if (code !== null) setShowWelcome(false)
-          }}
+          onSelectBuilding={selectBuilding}
         />
       )}
     </AppShell>

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { CampusBuilding } from '../map/adapter'
 import { Icon, kiwiMascot, type IconName } from '../shared/brand'
 import type { FacilityType } from '../shared/types'
@@ -45,11 +45,12 @@ type Props = {
   showWelcome: boolean
   onDismissWelcome: () => void
   onCloseBuilding: () => void
-  onOpen3D: () => void
+  onOpen3D: (code: string) => void
 }
 
 export function AppShell({ children, buildings, loading, selectedType, onSelectType, selectedBuilding, has3D, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D }: Props) {
   const [section, setSection] = useState<AppSection | 'ask' | 'help'>('explore')
+  const searchRef = useRef<HTMLInputElement>(null)
   const placeholder = section === 'explore' ? null : placeholderCopy[section]
   const items = section === 'explore' ? [] : previewItems[section] ?? []
 
@@ -71,14 +72,18 @@ export function AppShell({ children, buildings, loading, selectedType, onSelectT
     <main className="app-shell">
       <DesktopSidebar active={section} onSelect={openSection} />
       <header className="app-explore-header" inert={placeholder !== null}>
-        <SearchBar buildings={buildings} loading={loading} onOpenMe={() => openSection('me')} />
+        <SearchBar ref={searchRef} buildings={buildings} loading={loading} onOpenMe={() => openSection('me')} />
         <FacilityTypeChips selected={selectedType} onSelect={onSelectType}
           onAsk={() => openSection('ask')} />
       </header>
       <div className="app-map-layer" inert={placeholder !== null}>{children}</div>
+      <div className="app-selection-status" role="status" aria-atomic="true">
+        {selectedBuilding ? `Selected ${selectedBuilding.name}, building ${selectedBuilding.code}` : ''}
+      </div>
       {!placeholder && selectedBuilding && (
         <BuildingPanel building={selectedBuilding} has3D={has3D}
-          onClose={onCloseBuilding} onOpen3D={onOpen3D} />
+          onClose={() => { searchRef.current?.focus(); onCloseBuilding() }}
+          onOpen3D={() => onOpen3D(selectedBuilding.code)} />
       )}
       {placeholder ? (
         <>
@@ -106,7 +111,7 @@ export function AppShell({ children, buildings, loading, selectedType, onSelectT
       ) : showWelcome && !selectedBuilding ? (
         <div className="app-welcome" role="status">
           <img src={kiwiMascot} alt="" />
-          <p><strong>Nice to meet you</strong><span>Take your time and look around.</span></p>
+          <p><strong>Nice to meet you</strong><span>Take your time and look around. Tap a building to see its details.</span></p>
           <button type="button" aria-label="Dismiss welcome message" onClick={onDismissWelcome}>
             <Icon name="close" size={20} />
           </button>

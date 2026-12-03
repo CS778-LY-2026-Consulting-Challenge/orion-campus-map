@@ -6,6 +6,15 @@
   font-family: var(--font-body);
 }
 
+.app-selection-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .app-map-layer { position: absolute; inset: 0; background: var(--map-ground); --map-controls-top: 150px; }
 .app-shell button, .app-shell input { font: inherit; }
 .app-shell button { cursor: pointer; }
