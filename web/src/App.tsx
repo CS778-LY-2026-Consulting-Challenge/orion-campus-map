@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
+import { AppShell } from './app/AppShell'
 import { loadBuilding, loadCampusMap, type CampusMapData } from './map/adapter'
 import { CampusMap } from './map/campus/CampusMap'
 import { START_VIEW, type CampusView } from './map/campus/view'
 import { Building3D } from './map/floor3d/Building3D'
-import type { BuildingData } from './shared/types'
+import type { BuildingData, Facility, FacilityType } from './shared/types'
 
 // The pilot building, Kate Edger Information Commons (#79): the only building
 // with a 3D view in the MVP.
 const WITH_3D = ['315']
+const facilities: Facility[] = [] // #133 supplies validated seed facilities after #202.
 
 function App() {
   const [campus, setCampus] = useState<CampusMapData | null>(null)
@@ -18,6 +20,9 @@ function App() {
   const [open, setOpen] = useState<string | null>(null)
   const [building, setBuilding] = useState<BuildingData | null>(null)
   const [buildingError, setBuildingError] = useState(false)
+  const [selectedType, setSelectedType] = useState<FacilityType | null>(null)
+  const highlightedFacilityIds = selectedType === null ? []
+    : facilities.filter((facility) => facility.type === selectedType).map((facility) => facility.id)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -57,8 +62,8 @@ function App() {
     return (
       <Building3D
         building={building}
-        facilities={[]}
-        highlightedFacilityIds={[]}
+        facilities={facilities}
+        highlightedFacilityIds={highlightedFacilityIds}
         // Room and facility cards (#124) and adding facilities (#168) come next.
         onSelect={() => {}}
         pickingLocation={false}
@@ -68,19 +73,26 @@ function App() {
     )
   }
 
-  if (campusError) return <p role="alert" className="app-message">The campus map could not be loaded. Check your connection and reload the page.</p>
-  if (!campus) return <p role="status" className="app-message">Loading the campus map…</p>
   return (
-    <CampusMap
-      buildings={campus.buildings}
-      campuses={campus.campuses}
-      view={view}
-      with3D={WITH_3D}
-      onOpen3D={(code, from) => {
-        setView(from)
-        setOpen(code)
-      }}
-    />
+    <AppShell buildings={campus?.buildings ?? []} loading={!campus && !campusError}
+      selectedType={selectedType} onSelectType={setSelectedType}>
+      {campusError ? (
+        <p role="alert" className="app-message">The campus map could not be loaded. Check your connection and reload the page.</p>
+      ) : !campus ? (
+        <p role="status" className="app-message">Loading the campus map…</p>
+      ) : (
+        <CampusMap
+          buildings={campus.buildings}
+          campuses={campus.campuses}
+          view={view}
+          with3D={WITH_3D}
+          onOpen3D={(code, from) => {
+            setView(from)
+            setOpen(code)
+          }}
+        />
+      )}
+    </AppShell>
   )
 }
 
