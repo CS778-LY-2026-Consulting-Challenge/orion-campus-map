@@ -114,18 +114,13 @@ export function CampusMap({ buildings, campuses, view, with3D, onOpen3D }: Props
     }
     const enter = pointer(true)
     const leave = pointer(false)
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelectedCode(null)
-    }
     map.on('click', onClick)
     map.on('mouseenter', 'building-fill', enter)
     map.on('mouseleave', 'building-fill', leave)
-    window.addEventListener('keydown', onKey)
     return () => {
       map.off('click', onClick)
       map.off('mouseenter', 'building-fill', enter)
       map.off('mouseleave', 'building-fill', leave)
-      window.removeEventListener('keydown', onKey)
     }
   }, [map])
 
@@ -146,7 +141,9 @@ export function CampusMap({ buildings, campuses, view, with3D, onOpen3D }: Props
   }
 
   return (
-    <div className="campus">
+    <div className="campus" onKeyDown={(event) => {
+      if (event.key === 'Escape') setSelectedCode(null)
+    }}>
       <div ref={container} className="campus-map" />
       <aside className="campus-panel" aria-live="polite">
         {selected ? (
