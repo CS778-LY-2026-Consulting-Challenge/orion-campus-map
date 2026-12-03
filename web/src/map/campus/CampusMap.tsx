@@ -11,12 +11,11 @@ import '../../theme/tokens.css'
 import './campus.css'
 import type { CampusView } from './view'
 import { addLandscapeDetails } from './landscape'
+import { buildingAtPoint } from './selection'
 
 // OpenFreeMap: OpenStreetMap tiles with no key or usage limit, free for public
 // and commercial use with the credit it adds to the map (#77, S1-AC01).
 const BASE_STYLE = 'https://tiles.openfreemap.org/styles/positron'
-// A tap this close to a small building still selects it.
-const TAP_SLOP = 8
 // Which labels show at which zoom. From about zoom 8 every campus and research
 // station fits on one screen, but their buildings are too small to see, so
 // each campus is named. From zoom 14.5 the buildings are big enough to label,
@@ -84,6 +83,7 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, onSele
       }
       addLandscapeDetails(m, colour)
       m.addImage('building-tag', tag(colour('--surface-sheet'), colour('--label-stroke')), { pixelRatio: 2, stretchX: [[12, 28]], stretchY: [[12, 20]], content: [12, 4, 28, 28] })
+      m.addImage('building-tag-selected', tag(colour('--surface-sheet'), colour('--brand-plum')), { pixelRatio: 2, stretchX: [[12, 28]], stretchY: [[12, 20]], content: [12, 4, 28, 28] })
       m.addSource('buildings', { type: 'geojson', data: outlines(buildings), promoteId: 'code' })
       m.addSource('building-points', { type: 'geojson', data: points(buildings) })
       m.addSource('campuses', { type: 'geojson', data: campusPoints(campuses) })
@@ -146,9 +146,7 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, onSele
   useEffect(() => {
     if (!map) return
     const onClick = (e: maplibregl.MapMouseEvent) => {
-      const { x, y } = e.point
-      const hit = map.queryRenderedFeatures([[x - TAP_SLOP, y - TAP_SLOP], [x + TAP_SLOP, y + TAP_SLOP]], { layers: ['building-fill'] })[0]
-      onSelectBuilding(hit ? String(hit.properties.code) : null)
+      onSelectBuilding(buildingAtPoint(map, e.point))
     }
     const pointer = (on: boolean) => () => {
       map.getCanvas().style.cursor = on ? 'pointer' : ''
@@ -156,12 +154,12 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, onSele
     const enter = pointer(true)
     const leave = pointer(false)
     map.on('click', onClick)
-    map.on('mouseenter', 'building-fill', enter)
-    map.on('mouseleave', 'building-fill', leave)
+    map.on('mouseenter', ['building-fill', 'building-label'], enter)
+    map.on('mouseleave', ['building-fill', 'building-label'], leave)
     return () => {
       map.off('click', onClick)
-      map.off('mouseenter', 'building-fill', enter)
-      map.off('mouseleave', 'building-fill', leave)
+      map.off('mouseenter', ['building-fill', 'building-label'], enter)
+      map.off('mouseleave', ['building-fill', 'building-label'], leave)
     }
   }, [map, onSelectBuilding])
 
@@ -172,6 +170,11 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, onSele
     if (!map) return
     if (highlighted.current !== null) map.setFeatureState({ source: 'buildings', id: highlighted.current }, { selected: false })
     if (selectedCode !== null) map.setFeatureState({ source: 'buildings', id: selectedCode }, { selected: true })
+    const selected: maplibregl.ExpressionSpecification = ['==', ['get', 'code'], selectedCode]
+    map.setLayoutProperty('building-label', 'icon-image', ['case', selected, 'building-tag-selected', 'building-tag'])
+    const tokens = getComputedStyle(document.documentElement)
+    map.setPaintProperty('building-label', 'text-color', ['case', selected,
+      tokens.getPropertyValue('--brand-plum').trim(), tokens.getPropertyValue('--ink').trim()])
     highlighted.current = selectedCode
   }, [map, selectedCode])
 

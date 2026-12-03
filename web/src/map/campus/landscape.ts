@@ -17,7 +17,7 @@ export function addLandscapeDetails(map: Map, colour: (name: string) => string) 
         'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.4, 17, 1.2],
         'line-opacity': 0.7,
       },
-    }, 'water')
+    }, layers.find((layer) => layer.id === 'water')?.id ?? layers[layers.indexOf(park) + 1]?.id)
   }
   if (wood?.type === 'fill') {
     map.setPaintProperty(wood.id, 'fill-color', colour('--tree'))
@@ -67,7 +67,7 @@ export function addLandscapeDetails(map: Map, colour: (name: string) => string) 
         'line-width': ['interpolate', ['linear'], ['zoom'], 15, 0.7, 19, 1.2],
         'line-dasharray': [1, 3],
       },
-    }, 'highway_minor')
+    }, minor?.id ?? layers[layers.indexOf(path) + 1]?.id)
   }
   for (const layer of layers) {
     if (layer.type === 'symbol' && 'source-layer' in layer && layer['source-layer'] === 'transportation_name' && layer.id.startsWith('highway-name')) {
