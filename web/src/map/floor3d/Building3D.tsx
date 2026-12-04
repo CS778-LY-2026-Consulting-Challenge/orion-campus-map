@@ -60,11 +60,12 @@ type Camera = { center: maplibregl.LngLatLike; zoom: number; pitch: number; bear
 type Marker = { key: string; f: number; xy: XY; lift: number; text: string; facilityId?: string; highlighted?: boolean; area: number }
 
 type Props = CampusMapProps & {
+  selected: MapSelection
   /** Leave the 3D view for the outdoor map (#126). */
   onClose: () => void
 }
 
-export function Building3D({ building, facilities, onSelect, highlightedFacilityIds, onClose }: Props) {
+export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, onClose }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const count = floors.length
   const entrance = useMemo(() => {
@@ -84,10 +85,9 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
   const [focus, setFocus] = useState<number | null>(entrance)
   const [inside, setInside] = useState(true)
   const [flat, setFlat] = useState(false)
-  const [selected, setSelected] = useState<MapSelection>(null)
-  const live = useRef({ focus, inside, flat, selected })
+  const live = useRef({ focus, inside, flat })
   useLayoutEffect(() => {
-    live.current = { focus, inside, flat, selected }
+    live.current = { focus, inside, flat }
   })
   // Floors start together, then come apart as the view opens on the entrance floor.
   const poses = useRef<FloorPose[]>(floorPoses(count, null, false, false))
@@ -255,20 +255,14 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
     shownRoom.current = room
   }, [map, selected])
 
-  const select = (next: MapSelection) => {
-    const now = live.current.selected
-    if (now?.kind === next?.kind && now?.id === next?.id) return
-    setSelected(next)
-    onSelect(next)
-  }
   const enter = (f: number) => {
-    select(null)
+    onSelect(null)
     setFocus(f)
     setInside(true)
     moveTo(live.current.flat ? planCam(f) : insideCam(f), 900)
   }
   const back = () => {
-    select(null)
+    onSelect(null)
     setInside(false)
     setFlat(false)
     setFocus(null)
@@ -283,9 +277,9 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
     moveTo(flat ? insideCam(focus) : planCam(focus), 700)
   }
   // The map's event handlers are added once and call the latest versions.
-  const actions = useRef({ enter, back, preview, select, onClose })
+  const actions = useRef({ enter, back, preview, onSelect, onClose })
   useLayoutEffect(() => {
-    actions.current = { enter, back, preview, select, onClose }
+    actions.current = { enter, back, preview, onSelect, onClose }
   })
 
   // ------------------------------------------------------------ pointer and keys
@@ -378,7 +372,7 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
       }
       const room = roomUnder(e.point, f)
       if (room) {
-        actions.current.select({ kind: 'room', id: room.id })
+        actions.current.onSelect({ kind: 'room', id: room.id })
         return
       }
       // A click on any floor in view clears the selection; empty space goes back.
@@ -387,7 +381,7 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
         const p = planPointAt(map, frame, e.point, pose.o + SLAB)
         return p !== null && scene.outlines[i].some((poly) => inPolygon(p, poly))
       })
-      if (onFloor) actions.current.select(null)
+      if (onFloor) actions.current.onSelect(null)
       else actions.current.back()
     }
 
@@ -503,7 +497,7 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
           return (
             <button key={mk.key} ref={ref} type="button" aria-label={mk.text} aria-pressed={on} title={mk.text}
               className={`b3d-facility${mk.highlighted ? ' is-highlighted' : ''}${on ? ' is-selected' : ''}`}
-              onClick={() => select({ kind: 'facility', id })} />
+              onClick={() => onSelect({ kind: 'facility', id })} />
           )
         })}
       </div>
