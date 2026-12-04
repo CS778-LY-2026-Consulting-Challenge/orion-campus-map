@@ -27,16 +27,13 @@ jobs:
       - name: Install web dependencies
         working-directory: web
         run: npm ci --no-audit --no-fund
-      - name: Check web types
-        working-directory: web
-        run: npm run typecheck
       - name: Lint web code
         working-directory: web
         run: npm run lint
       - name: Test web code
         working-directory: web
         run: npm test
-      - name: Build web code
+      - name: Type check and build web code
         working-directory: web
         run: npm run build
       - name: Build API
