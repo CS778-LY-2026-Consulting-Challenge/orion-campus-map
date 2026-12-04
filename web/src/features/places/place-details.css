@@ -102,6 +102,11 @@
   .place-sheet { height: var(--place-sheet-height); }
   .indoor-view:has(> .place-sheet) .b3d-side {
     inset: auto 12px calc(var(--place-sheet-height) + var(--space-2));
+  }
+}
+
+@media (width < 760px), (orientation: landscape) and (height <= 420px) {
+  .indoor-view:has(> .place-sheet) .b3d-side {
     transform: none;
     flex-direction: row;
     align-items: center;
@@ -116,7 +121,7 @@
   .indoor-view:has(> .place-sheet) .b3d-flat { flex: none; min-height: var(--tap-min); }
 }
 
-@media (min-width: 760px) {
+@media (min-width: 760px), (orientation: landscape) and (height <= 420px) {
   .indoor-view { --place-sheet-width: 380px; --place-sheet-inset: 24px; }
   .indoor-view:has(> .place-sheet) {
     --b3d-controls-right: calc(var(--place-sheet-width) + var(--place-sheet-inset) + var(--space-3));
@@ -126,4 +131,29 @@
   .place-sheet-handle { display: none; }
   .place-sheet-scroll { flex: 0 1 auto; }
   .place-sheet.is-expanded .place-sheet-scroll { flex: 1; }
+}
+
+@media (orientation: landscape) and (height <= 420px) {
+  .indoor-view {
+    --place-sheet-inset: max(var(--space-3), env(safe-area-inset-right));
+    --place-sheet-width: min(380px, calc(50vw - var(--place-sheet-inset)));
+    --map-controls-left: max(var(--space-3), env(safe-area-inset-left));
+  }
+  .place-sheet,
+  .place-sheet.is-expanded {
+    inset: max(var(--space-2), env(safe-area-inset-top)) var(--place-sheet-inset)
+      max(var(--space-2), env(safe-area-inset-bottom)) auto;
+    height: auto;
+    max-height: none;
+    padding: var(--space-2) var(--space-3) var(--space-3);
+  }
+  .place-sheet h2 { font-size: 20px; }
+  .place-sheet-scroll { flex: 1; }
+  .place-states { grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr)); }
+  .indoor-view:has(> .place-sheet) .b3d-bar {
+    inset: max(var(--space-3), env(safe-area-inset-top)) var(--b3d-controls-right) auto var(--map-controls-left);
+  }
+  .indoor-view:has(> .place-sheet) .b3d-side {
+    inset: auto var(--b3d-controls-right) max(var(--space-3), env(safe-area-inset-bottom)) var(--map-controls-left);
+  }
 }
