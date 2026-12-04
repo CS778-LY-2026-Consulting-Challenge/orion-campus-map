@@ -6,7 +6,6 @@
   left: 0;
   display: flex;
   flex-direction: column;
-  height: min(380px, calc(100dvh - 24px));
   padding: var(--space-2) var(--space-5) calc(var(--space-3) + env(safe-area-inset-bottom));
   border: 1px solid var(--divider);
   border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
@@ -16,7 +15,6 @@
   font-family: var(--font-body);
 }
 
-.place-sheet.is-expanded { top: max(20px, env(safe-area-inset-top)); height: auto; }
 :where(.place-sheet) button { font: inherit; cursor: pointer; }
 .place-sheet button:focus-visible, .place-sheet h2:focus-visible, .place-sheet-scroll:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring-color);
@@ -91,6 +89,32 @@
 .place-facts dd { margin: 0; text-align: right; font-weight: 800; }
 .place-sheet-actions { display: flex; flex: none; justify-content: flex-end; padding-top: var(--space-2); border-top: 1px solid var(--divider); }
 .place-sheet-actions button { min-height: var(--tap-min); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-sm); background: var(--surface-kiwi); color: var(--primary); font-size: 12px; font-weight: 800; }
+
+@media (width < 760px) {
+  .indoor-view {
+    /* Leave room for the map header and controls even with the sheet expanded. */
+    --place-sheet-max-height: calc(100dvh - 144px - env(safe-area-inset-top));
+    --place-sheet-height: min(380px, var(--place-sheet-max-height));
+  }
+  .indoor-view:has(> .place-sheet.is-expanded) {
+    --place-sheet-height: var(--place-sheet-max-height);
+  }
+  .place-sheet { height: var(--place-sheet-height); }
+  .indoor-view:has(> .place-sheet) .b3d-side {
+    inset: auto 12px calc(var(--place-sheet-height) + var(--space-2));
+    transform: none;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+  }
+  .indoor-view:has(> .place-sheet) .b3d-floors {
+    min-width: 0;
+    flex-direction: row;
+    overflow-x: auto;
+  }
+  .indoor-view:has(> .place-sheet) .b3d-floor { min-width: 32px; min-height: var(--tap-min); }
+  .indoor-view:has(> .place-sheet) .b3d-flat { flex: none; min-height: var(--tap-min); }
+}
 
 @media (min-width: 760px) {
   .indoor-view { --place-sheet-width: 380px; --place-sheet-inset: 24px; }
