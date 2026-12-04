@@ -15,6 +15,7 @@
 .b3d-map {
   position: absolute;
   inset: 0;
+  touch-action: none;
   transition: opacity 0.4s;
 }
 
@@ -74,6 +75,7 @@
 
 .b3d-bar,
 .b3d-floors,
+.b3d-reset,
 .b3d-flat {
   background: rgba(255, 255, 255, 0.96);
   border: 1px solid var(--b3d-line);
@@ -163,15 +165,40 @@
 
 .b3d-floor[aria-pressed='true'] .b3d-dot { background: var(--b3d-ink); }
 
+.b3d-reset,
 .b3d-flat {
   width: 46px;
   height: 40px;
+  cursor: pointer;
+}
+
+.b3d-reset {
+  display: grid;
+  place-items: center;
+}
+
+.b3d-flat {
   border: none;
   background: var(--b3d-accent);
   color: var(--b3d-ink);
   font-weight: 900;
-  cursor: pointer;
 }
+
+.b3d-gestures {
+  position: absolute;
+  left: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  max-width: calc(100% - 24px);
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.96);
+  color: var(--b3d-ink);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.b3d-touch-gestures { display: none; }
 
 .b3d button:focus-visible {
   outline: 2px solid var(--b3d-accent);
@@ -180,6 +207,27 @@
 
 @media (max-width: 600px) {
   .b3d-side { top: 112px; transform: none; }
+}
+
+@media (pointer: coarse) {
+  .b3d-mouse-gestures { display: none; }
+  .b3d-touch-gestures { display: inline; }
+  .b3d-back, .b3d-floor, .b3d-reset, .b3d-flat { min-height: var(--tap-min); }
+  .b3d-back { min-width: var(--tap-min); }
+}
+
+@media (max-height: 520px) {
+  .b3d-side {
+    inset: auto 12px calc(12px + env(safe-area-inset-bottom));
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: center;
+    transform: none;
+  }
+  .b3d-floors { min-width: 0; flex-direction: row; overflow-x: auto; }
+  .b3d-floor { min-width: 32px; }
+  .b3d-reset, .b3d-flat { flex: none; }
+  .b3d-gestures { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

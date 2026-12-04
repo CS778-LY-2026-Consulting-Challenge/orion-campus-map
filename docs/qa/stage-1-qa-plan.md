@@ -89,12 +89,14 @@ S1-AC02. Build tickets: #122, #126.
 
 | ID | Steps | Expected result | iPhone | Android | Laptop |
 |---|---|---|---|---|---|
-| 3.1 | Tap building 315, then **View floors in 3D**. | "Loading the building…" shows, then the 3D view opens on the entrance floor. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| 3.1 | Tap building 315, then **View floors in 3D**. | On a slow load, Kiwi says "Just a moment…" over the campus map. The 3D view fades in on the entrance floor. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 3.2 | Move and zoom the outdoor map, open 315 in 3D, go back to all levels, then tap **Back to the campus map**. On the laptop, also try Esc twice. | The outdoor map returns at the same place. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 3.3 | Open the 3D view again, then use the browser's Back button or gesture. | The browser may leave the app; this is accepted (team decision, 4 December). Opening the app link again shows the campus map, with no blank or frozen screen. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 3.4 | Compare the entrance floor with the official indoor map. | You can recognise the floor and its main rooms†. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 3.5 | **Reload:** reload the page while in 3D. | The app loads again without a blank or frozen screen†. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 3.6 | **No network:** in a private window, open the campus map, turn off the network, then open 315 in 3D. | "The building could not be loaded. Check your connection and try again." shows, with **Back to the campus map**, which works. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| 3.7 | Double-click the pilot building outline or label. Then return to the campus map and double-click an area with no pilot building. | The pilot opens directly in 3D without zooming the outdoor map. Elsewhere double-click still zooms the map. | — | — | ☐ Pass ☐ Fail |
+| 3.8 | With a slow connection, open 315 and tap **Back to the campus map** while Kiwi is still waiting. | The overlay closes, the outdoor map stays in place, and the building does not open later. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 
 ### Story 4: rotate and zoom the building
 
@@ -102,11 +104,11 @@ S1-AC03, S1-AC08. Build tickets: #122, #124. Test 4.4 [moved to Stage 2](#moved-
 
 | ID | Steps | Expected result | iPhone | Android | Laptop |
 |---|---|---|---|---|---|
-| 4.1 | Phone: drag with one finger. Laptop: drag with the mouse. | The building rotates. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| 4.1 | Phone: drag with one finger, then twist with two fingers. Laptop: drag with the left button, then with the right button. | The first gesture pans the view. The second rotates it without opening the browser menu. Neither gesture selects a room. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 4.2 | Phone: pinch in and out. Laptop: use the mouse wheel or trackpad. | The view zooms in and out. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 4.3 | Rotate without stopping for 30 seconds, zooming in between. Add `?fps` to the address to see the frame rate, and write it in the failure log if it drops. | No visible freezing. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 4.5 | Drag and pinch inside the 3D view, including near its edges. | Only the 3D view moves. The web page does not scroll or zoom†. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | — |
-| 4.6 | **Extremes:** zoom fully in and out, and rotate as far as the view allows. | You can always get back to a usable view. The building is never lost†. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| 4.6 | **Extremes:** pan, zoom fully in and out, and rotate as far as the view allows. Then tap **Reset view**. | Reset returns to the default view of the current level or the whole building†. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 4.7 | Tap the floor plan button, then tap it again. | The view switches to a flat floor plan, then back to 3D†. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 
 ### Story 5: switch floors and know which floor you are on
