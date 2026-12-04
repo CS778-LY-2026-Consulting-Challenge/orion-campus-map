@@ -12,10 +12,15 @@
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
-.b3d-map {
+.b3d-surface {
   position: absolute;
   inset: 0;
   touch-action: none;
+}
+
+.b3d-map {
+  position: absolute;
+  inset: 0;
   transition: opacity 0.4s;
 }
 

@@ -83,6 +83,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const frame = useMemo(() => makeFrame(building.building.shape), [building])
   const scene = useMemo(() => buildScene(building, frame), [building, frame])
 
+  const gestureSurface = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
   const entryFocus = useRef<HTMLButtonElement>(null)
   const [map, setMap] = useState<maplibregl.Map | null>(null)
@@ -313,22 +314,22 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   })
 
   // ------------------------------------------------------------ pointer and keys
+  const suppressPointerClick = useRef(false)
   useEffect(() => {
-    if (!map) return
-    const canvas = map.getCanvasContainer()
+    const surface = gestureSurface.current
+    if (!map || !surface) return
     const level = (f: number) => poses.current[f].o + TILE_TOP
 
     // Let MapLibre handle two-finger gestures. A drag must never become a room tap.
     const pointers = new Set<number>()
     let drag: { id: number; x: number; y: number; rotate: boolean; moved: boolean } | null = null
-    let suppressClick = false
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0 && e.button !== 2) return
-      if (pointers.size === 0) suppressClick = false
+      if (pointers.size === 0) suppressPointerClick.current = false
       pointers.add(e.pointerId)
       if (pointers.size > 1) {
         drag = null
-        suppressClick = true
+        suppressPointerClick.current = true
         map.getCanvas().style.cursor = ''
         cancelAnimationFrame(cameraRaf.current)
         return
@@ -341,7 +342,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       const dy = e.clientY - drag.y
       if (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return
       if (!drag.moved) {
-        suppressClick = true
+        suppressPointerClick.current = true
         hover(null)
         cancelCollapse()
         clearTimeout(recheck)
@@ -417,7 +418,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     }
 
     const onClick = (e: maplibregl.MapMouseEvent) => {
-      if (suppressClick) return
+      if (suppressPointerClick.current) return
       const { inside: isInside, focus: f } = live.current
       if (!isInside || f === null) {
         cancelCollapse()
@@ -463,8 +464,8 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       }
     }
 
-    canvas.addEventListener('pointerdown', onDown)
-    canvas.addEventListener('contextmenu', onContextMenu)
+    surface.addEventListener('pointerdown', onDown)
+    surface.addEventListener('contextmenu', onContextMenu)
     window.addEventListener('pointermove', onDrag)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onUp)
@@ -477,8 +478,8 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       cancelAnimationFrame(cameraRaf.current)
       cancelCollapse()
       clearTimeout(recheck)
-      canvas.removeEventListener('pointerdown', onDown)
-      canvas.removeEventListener('contextmenu', onContextMenu)
+      surface.removeEventListener('pointerdown', onDown)
+      surface.removeEventListener('contextmenu', onContextMenu)
       window.removeEventListener('pointermove', onDrag)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)
@@ -549,22 +550,27 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const current = focus === null ? null : floors[focus]
   return (
     <div className="b3d" style={{ background: BACKGROUND }}>
-      <div ref={container} className="b3d-map" style={{ opacity: ready ? 1 : 0 }} />
-      <div className="b3d-markers">
-        {markers.map((mk) => {
-          const ref = (el: HTMLElement | null) => {
-            if (el) markerEls.current.set(mk.key, el)
-            else markerEls.current.delete(mk.key)
-          }
-          if (!mk.facilityId) return <div key={mk.key} ref={ref} className="b3d-label" aria-hidden="true">{mk.text}</div>
-          const id = mk.facilityId
-          const on = selected?.kind === 'facility' && selected.id === id
-          return (
-            <button key={mk.key} ref={ref} type="button" aria-label={mk.text} aria-pressed={on} title={mk.text}
-              className={`b3d-facility${mk.highlighted ? ' is-highlighted' : ''}${on ? ' is-selected' : ''}`}
-              onClick={() => onSelect({ kind: 'facility', id })} />
-          )
-        })}
+      <div ref={gestureSurface} className="b3d-surface">
+        <div ref={container} className="b3d-map" style={{ opacity: ready ? 1 : 0 }} />
+        <div className="b3d-markers">
+          {markers.map((mk) => {
+            const ref = (el: HTMLElement | null) => {
+              if (el) markerEls.current.set(mk.key, el)
+              else markerEls.current.delete(mk.key)
+            }
+            if (!mk.facilityId) return <div key={mk.key} ref={ref} className="b3d-label" aria-hidden="true">{mk.text}</div>
+            const id = mk.facilityId
+            const on = selected?.kind === 'facility' && selected.id === id
+            return (
+              <button key={mk.key} ref={ref} type="button" aria-label={mk.text} aria-pressed={on} title={mk.text}
+                className={`b3d-facility${mk.highlighted ? ' is-highlighted' : ''}${on ? ' is-selected' : ''}`}
+                onClick={(event) => {
+                  // Keyboard activation has no pointer click count.
+                  if (event.detail === 0 || !suppressPointerClick.current) onSelect({ kind: 'facility', id })
+                }} />
+            )
+          })}
+        </div>
       </div>
 
       <header className="b3d-bar">
