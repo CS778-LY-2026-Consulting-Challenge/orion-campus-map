@@ -68,10 +68,15 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, onSele
         if (layer.type === 'fill') {
           const token = sourceLayer === 'water' ? '--map-water'
             : sourceLayer === 'park' || layer.id === 'landcover_wood' ? '--map-park'
-            : sourceLayer === 'building' ? '--map-building'
+            : sourceLayer === 'building' ? '--map-context-building'
             : sourceLayer === 'landuse' ? '--map-ground'
             : sourceLayer === 'transportation' || sourceLayer === 'aeroway' ? '--map-road' : null
           if (token) m.setPaintProperty(layer.id, 'fill-color', colour(token))
+          // Light purple context buildings sit behind the deeper school-data outlines.
+          if (sourceLayer === 'building') {
+            m.setPaintProperty(layer.id, 'fill-opacity', 1)
+            m.setPaintProperty(layer.id, 'fill-outline-color', colour('--map-context-building-edge'))
+          }
         }
         if (layer.type === 'line') {
           if (sourceLayer === 'waterway') m.setPaintProperty(layer.id, 'line-color', colour('--map-water'))
@@ -81,23 +86,23 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, onSele
         }
       }
       addLandscapeDetails(m, colour)
-      m.addImage('building-tag', tag(colour('--surface-sheet'), colour('--label-stroke')), { pixelRatio: 2, stretchX: [[12, 28]], stretchY: [[12, 20]], content: [12, 4, 28, 28] })
-      m.addImage('building-tag-selected', tag(colour('--surface-sheet'), colour('--brand-plum')), { pixelRatio: 2, stretchX: [[12, 28]], stretchY: [[12, 20]], content: [12, 4, 28, 28] })
+      m.addImage('building-tag', tag(colour('--surface-sheet'), colour('--label-stroke')), { pixelRatio: 2, stretchX: [[16, 24]], stretchY: [[14, 18]], content: [16, 6, 24, 26] })
+      m.addImage('building-tag-selected', tag(colour('--surface-kiwi'), colour('--building-selected-outline')), { pixelRatio: 2, stretchX: [[16, 24]], stretchY: [[14, 18]], content: [16, 6, 24, 26] })
       m.addSource('buildings', { type: 'geojson', data: outlines(buildings), promoteId: 'code' })
       m.addSource('building-points', { type: 'geojson', data: points(buildings) })
       m.addSource('campuses', { type: 'geojson', data: campusPoints(campuses) })
       m.addLayer({
         id: 'building-fill', type: 'fill', source: 'buildings',
         paint: {
-          'fill-color': ['case', ['boolean', ['feature-state', 'selected'], false], colour('--map-building-selected'), colour('--map-building')],
+          'fill-color': ['case', ['boolean', ['feature-state', 'selected'], false], colour('--map-campus-building-selected'), colour('--map-campus-building')],
           'fill-opacity': 1,
         },
       })
-      m.addLayer({ id: 'building-line', type: 'line', source: 'buildings', paint: { 'line-color': colour('--map-building-side'), 'line-width': 1 } })
+      m.addLayer({ id: 'building-line', type: 'line', source: 'buildings', paint: { 'line-color': colour('--map-campus-building-edge'), 'line-width': 1 } })
       m.addLayer({
         id: 'building-selected-outline', type: 'line', source: 'buildings',
         paint: {
-          'line-color': colour('--building-selected-outline'),
+          'line-color': colour('--map-campus-building-selected-edge'),
           'line-width': parseFloat(colour('--building-selected-stroke')),
           'line-dasharray': [8 / 3, 2],
           'line-opacity': ['case', ['boolean', ['feature-state', 'selected'], false], 1, 0],
@@ -111,7 +116,7 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, onSele
           'text-font': ['Noto Sans Bold'],
           'text-size': 12,
           'text-max-width': 9,
-          'icon-image': 'building-tag', 'icon-text-fit': 'both', 'icon-text-fit-padding': [5, 10, 5, 10],
+          'icon-image': 'building-tag', 'icon-text-fit': 'both', 'icon-text-fit-padding': [5, 11, 5, 11],
           'text-allow-overlap': false, 'icon-allow-overlap': false,
         },
         paint: {
@@ -121,7 +126,7 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, onSele
         },
       })
       // Campus names on a solid tag, so they stand out from the base map's place names.
-      m.addImage('campus-tag', tag(colour('--brand-plum')), { pixelRatio: 2, stretchX: [[12, 28]], stretchY: [[12, 20]], content: [12, 4, 28, 28] })
+      m.addImage('campus-tag', tag(colour('--brand-plum')), { pixelRatio: 2, stretchX: [[16, 24]], stretchY: [[14, 18]], content: [16, 6, 24, 26] })
       const fade = ['interpolate', ['linear'], ['zoom'], CAMPUS_NAMES_FROM, 0, CAMPUS_NAMES_FROM + 0.5, 1, BUILDING_CODES_FROM, 1, BUILDING_CODES_FROM + 0.5, 0] as maplibregl.ExpressionSpecification
       m.addLayer({
         id: 'campus-label', type: 'symbol', source: 'campuses', minzoom: CAMPUS_NAMES_FROM, maxzoom: BUILDING_CODES_FROM + 0.5,
@@ -224,7 +229,7 @@ function tag(colour: string, stroke?: string): ImageData {
   if (!ctx) throw new Error('The browser cannot draw the campus name tags')
   ctx.fillStyle = colour
   ctx.beginPath()
-  ctx.roundRect(0, 0, 40, 32, 12)
+  ctx.roundRect(1, 1, 38, 30, 15)
   ctx.fill()
   if (stroke) {
     ctx.strokeStyle = stroke
