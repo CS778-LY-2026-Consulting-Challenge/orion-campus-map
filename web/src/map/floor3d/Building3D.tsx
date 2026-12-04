@@ -42,7 +42,7 @@ const STYLE: maplibregl.StyleSpecification = {
 
 // Keep the building clear of the top bar and the floor switcher.
 const padding = (el: HTMLElement) => {
-  if (el.clientHeight <= 520) return { top: 88, bottom: 76, left: 16, right: 16 }
+  if (el.clientHeight <= 560) return { top: 88, bottom: 76, left: 16, right: 16 }
   return el.clientWidth < 600 ? { top: 120, bottom: 30, left: 10, right: 76 } : { top: 100, bottom: 40, left: 40, right: 220 }
 }
 
@@ -64,13 +64,14 @@ type Camera = { center: maplibregl.LngLatLike; zoom: number; pitch: number; bear
 type Marker = { key: string; f: number; xy: XY; lift: number; text: string; facilityId?: string; highlighted?: boolean; area: number }
 
 type Props = CampusMapProps & {
+  selected: MapSelection
   /** The first 3D frame is ready to show. */
   onReady: () => void
   /** Leave the 3D view for the outdoor map (#126). */
   onClose: () => void
 }
 
-export function Building3D({ building, facilities, onSelect, highlightedFacilityIds, onReady, onClose }: Props) {
+export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, onReady, onClose }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const count = floors.length
   const entrance = useMemo(() => {
@@ -90,10 +91,9 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
   const [focus, setFocus] = useState<number | null>(entrance)
   const [inside, setInside] = useState(true)
   const [flat, setFlat] = useState(false)
-  const [selected, setSelected] = useState<MapSelection>(null)
-  const live = useRef({ focus, inside, flat, selected })
+  const live = useRef({ focus, inside, flat })
   useLayoutEffect(() => {
-    live.current = { focus, inside, flat, selected }
+    live.current = { focus, inside, flat }
   })
   // Floors start together, then come apart as the view opens on the entrance floor.
   const poses = useRef<FloorPose[]>(floorPoses(count, null, false, false))
@@ -197,12 +197,14 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
     map.setMinZoom(fitZoom.current - 1.5)
     map.setMaxZoom(fitZoom.current + 4)
     map.jumpTo({ ...overviewCam(), padding: padding(el) })
-    // Show the map once the first frame is drawn, so it does not flash white.
+    // Keep the loading overlay until a frame contains the building tiles.
     const showFirstFrame = () => {
+      if (!map.isSourceLoaded('scene')) return
+      map.off('render', showFirstFrame)
       setReady(true)
       onReady()
     }
-    map.once('render', showFirstFrame)
+    map.on('render', showFirstFrame)
     moveTo(insideCam(entrance), 1100)
     return () => { map.off('render', showFirstFrame) }
     // Runs once per map. The map is rebuilt when the building changes, so the
@@ -279,20 +281,14 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
     shownRoom.current = room
   }, [map, selected])
 
-  const select = (next: MapSelection) => {
-    const now = live.current.selected
-    if (now?.kind === next?.kind && now?.id === next?.id) return
-    setSelected(next)
-    onSelect(next)
-  }
   const enter = (f: number) => {
-    select(null)
+    onSelect(null)
     setFocus(f)
     setInside(true)
     moveTo(live.current.flat ? planCam(f) : insideCam(f), 900)
   }
   const back = () => {
-    select(null)
+    onSelect(null)
     setInside(false)
     setFlat(false)
     setFocus(null)
@@ -311,9 +307,9 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
     else moveTo(flat ? planCam(focus) : insideCam(focus), 450)
   }
   // The map's event handlers are added once and call the latest versions.
-  const actions = useRef({ enter, back, preview, select, onClose })
+  const actions = useRef({ enter, back, preview, onSelect, onClose })
   useLayoutEffect(() => {
-    actions.current = { enter, back, preview, select, onClose }
+    actions.current = { enter, back, preview, onSelect, onClose }
   })
 
   // ------------------------------------------------------------ pointer and keys
@@ -436,7 +432,7 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
       }
       const room = roomUnder(e.point, f)
       if (room) {
-        actions.current.select({ kind: 'room', id: room.id })
+        actions.current.onSelect({ kind: 'room', id: room.id })
         return
       }
       // A click on any floor in view clears the selection; empty space goes back.
@@ -445,7 +441,7 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
         const p = planPointAt(map, frame, e.point, pose.o + SLAB)
         return p !== null && scene.outlines[i].some((poly) => inPolygon(p, poly))
       })
-      if (onFloor) actions.current.select(null)
+      if (onFloor) actions.current.onSelect(null)
       else actions.current.back()
     }
 
@@ -566,7 +562,7 @@ export function Building3D({ building, facilities, onSelect, highlightedFacility
           return (
             <button key={mk.key} ref={ref} type="button" aria-label={mk.text} aria-pressed={on} title={mk.text}
               className={`b3d-facility${mk.highlighted ? ' is-highlighted' : ''}${on ? ' is-selected' : ''}`}
-              onClick={() => select({ kind: 'facility', id })} />
+              onClick={() => onSelect({ kind: 'facility', id })} />
           )
         })}
       </div>

@@ -115,7 +115,7 @@
 
 .b3d-side {
   position: absolute;
-  right: 12px;
+  right: var(--b3d-controls-right, 12px);
   top: 50%;
   transform: translateY(-50%);
   display: flex;
@@ -216,9 +216,9 @@
   .b3d-back { min-width: var(--tap-min); }
 }
 
-@media (max-height: 520px) {
+@media (max-height: 560px) {
   .b3d-side {
-    inset: auto 12px calc(12px + env(safe-area-inset-bottom));
+    inset: auto var(--b3d-controls-right, 12px) calc(12px + env(safe-area-inset-bottom)) 12px;
     flex-direction: row;
     justify-content: flex-end;
     align-items: center;

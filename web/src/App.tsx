@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppShell } from './app/AppShell'
 import { BuildingTransition } from './app/BuildingTransition'
 import { loadBuilding, loadCampusMap, type CampusMapData } from './map/adapter'
 import { CampusMap, type CampusMapHandle } from './map/campus/CampusMap'
 import { START_VIEW, type CampusView } from './map/campus/view'
 import { Building3D } from './map/floor3d/Building3D'
-import type { BuildingData, Facility, FacilityType } from './shared/types'
+import { demoFacilitiesFor } from './features/places/demoFacilities'
+import { resolvePlaceDetails, type PlaceDetails } from './features/places/placeDetails'
+import { PlaceDetailsSheet } from './features/places/PlaceDetailsSheet'
+import type { BuildingData, FacilityType, MapSelection } from './shared/types'
 
 // The pilot building, Kate Edger Information Commons (#79): the only building
 // with a 3D view in the MVP.
 const PILOT_BUILDING_CODE = '315'
-const facilities: Facility[] = [] // #133 supplies validated seed facilities after #202.
 
 function App() {
   const [campus, setCampus] = useState<CampusMapData | null>(null)
@@ -26,9 +28,11 @@ function App() {
   const [building, setBuilding] = useState<BuildingData | null>(null)
   const [buildingError, setBuildingError] = useState(false)
   const [entryStage, setEntryStage] = useState<'preparing' | 'revealing' | 'visible'>('preparing')
+  const [place, setPlace] = useState<{ details: PlaceDetails; showDetails: boolean } | null>(null)
   const [selectedType, setSelectedType] = useState<FacilityType | null>(null)
-  const highlightedFacilityIds = selectedType === null ? []
-    : facilities.filter((facility) => facility.type === selectedType).map((facility) => facility.id)
+  const facilities = useMemo(() => building ? demoFacilitiesFor(building) : [], [building])
+  const highlightedFacilityIds = useMemo(() => selectedType === null ? []
+    : facilities.filter((facility) => facility.type === selectedType).map((facility) => facility.id), [facilities, selectedType])
   const selectedBuilding = campus?.buildings.find((item) => item.code === selectedBuildingCode) ?? null
   const selectBuilding = useCallback((code: string | null) => {
     setSelectedBuildingCode(code)
@@ -74,7 +78,10 @@ function App() {
     setBuilding(null)
     setBuildingError(false)
     setEntryStage('preparing')
+    setPlace(null)
   }
+
+  const selected: MapSelection = place && { kind: place.details.kind, id: place.details.item.id }
 
   return (
     <>
@@ -106,7 +113,7 @@ function App() {
         </div>
       )}
       {open !== null && building && (
-        <div className="indoor-stage" data-entry-stage={entryStage} inert={entryStage === 'preparing'}
+        <div className="indoor-stage indoor-view" data-entry-stage={entryStage} inert={entryStage === 'preparing'}
           onAnimationEnd={(event) => {
             // Once the 3D map covers the old view, release the outdoor map's renderer.
             if (event.target === event.currentTarget && entryStage === 'revealing') setEntryStage('visible')
@@ -114,14 +121,21 @@ function App() {
           <Building3D
             building={building}
             facilities={facilities}
+            selected={selected}
             highlightedFacilityIds={highlightedFacilityIds}
-            // Room and facility cards (#124) and adding facilities (#168) come next.
-            onSelect={() => {}}
+            onSelect={(selection) => setPlace(selection === null ? null : {
+              details: resolvePlaceDetails(selection, building, facilities), showDetails: true,
+            })}
             pickingLocation={false}
             onPickLocation={() => {}}
             onReady={revealBuilding}
             onClose={close3D}
           />
+          {place?.showDetails && (
+            <PlaceDetailsSheet key={`${place.details.kind}:${place.details.item.id}`}
+              details={place.details} building={building.building}
+              onClose={() => setPlace({ ...place, showDetails: false })} />
+          )}
         </div>
       )}
       {open !== null && entryStage !== 'visible' && (
