@@ -14,6 +14,7 @@
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { CampusMapProps, MapSelection } from '../../shared/types'
 import { Icon } from '../../shared/brand'
 import '../../theme/tokens.css'
@@ -83,7 +84,6 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const frame = useMemo(() => makeFrame(building.building.shape), [building])
   const scene = useMemo(() => buildScene(building, frame), [building, frame])
 
-  const gestureSurface = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
   const entryFocus = useRef<HTMLButtonElement>(null)
   const [map, setMap] = useState<maplibregl.Map | null>(null)
@@ -316,8 +316,8 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   // ------------------------------------------------------------ pointer and keys
   const suppressPointerClick = useRef(false)
   useEffect(() => {
-    const surface = gestureSurface.current
-    if (!map || !surface) return
+    if (!map) return
+    const surface = map.getCanvasContainer()
     const level = (f: number) => poses.current[f].o + TILE_TOP
 
     // Let MapLibre handle two-finger gestures. A drag must never become a room tap.
@@ -419,6 +419,8 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
 
     const onClick = (e: maplibregl.MapMouseEvent) => {
       if (suppressPointerClick.current) return
+      const target = e.originalEvent.target
+      if (target instanceof Element && target.closest('.b3d-facility')) return
       const { inside: isInside, focus: f } = live.current
       if (!isInside || f === null) {
         cancelCollapse()
@@ -550,8 +552,9 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const current = focus === null ? null : floors[focus]
   return (
     <div className="b3d" style={{ background: BACKGROUND }}>
-      <div ref={gestureSurface} className="b3d-surface">
-        <div ref={container} className="b3d-map" style={{ opacity: ready ? 1 : 0 }} />
+      <div ref={container} className="b3d-map" style={{ opacity: ready ? 1 : 0 }} />
+      {/* MapLibre counts touches that start inside its canvas container. */}
+      {map && createPortal(
         <div className="b3d-markers">
           {markers.map((mk) => {
             const ref = (el: HTMLElement | null) => {
@@ -570,8 +573,9 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
                 }} />
             )
           })}
-        </div>
-      </div>
+        </div>,
+        map.getCanvasContainer(),
+      )}
 
       <header className="b3d-bar">
         {inside && current ? (
