@@ -68,10 +68,15 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, onSele
         if (layer.type === 'fill') {
           const token = sourceLayer === 'water' ? '--map-water'
             : sourceLayer === 'park' || layer.id === 'landcover_wood' ? '--map-park'
-            : sourceLayer === 'building' ? '--map-building'
+            : sourceLayer === 'building' ? '--map-context-building'
             : sourceLayer === 'landuse' ? '--map-ground'
             : sourceLayer === 'transportation' || sourceLayer === 'aeroway' ? '--map-road' : null
           if (token) m.setPaintProperty(layer.id, 'fill-color', colour(token))
+          // Light purple context buildings sit behind the deeper school-data outlines.
+          if (sourceLayer === 'building') {
+            m.setPaintProperty(layer.id, 'fill-opacity', 1)
+            m.setPaintProperty(layer.id, 'fill-outline-color', colour('--map-context-building-edge'))
+          }
         }
         if (layer.type === 'line') {
           if (sourceLayer === 'waterway') m.setPaintProperty(layer.id, 'line-color', colour('--map-water'))
@@ -89,11 +94,11 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, onSele
       m.addLayer({
         id: 'building-fill', type: 'fill', source: 'buildings',
         paint: {
-          'fill-color': ['case', ['boolean', ['feature-state', 'selected'], false], colour('--map-building-selected'), colour('--map-building')],
+          'fill-color': ['case', ['boolean', ['feature-state', 'selected'], false], colour('--map-building-selected'), colour('--map-campus-building')],
           'fill-opacity': 1,
         },
       })
-      m.addLayer({ id: 'building-line', type: 'line', source: 'buildings', paint: { 'line-color': colour('--map-building-side'), 'line-width': 1 } })
+      m.addLayer({ id: 'building-line', type: 'line', source: 'buildings', paint: { 'line-color': colour('--map-campus-building-edge'), 'line-width': 1 } })
       m.addLayer({
         id: 'building-selected-outline', type: 'line', source: 'buildings',
         paint: {

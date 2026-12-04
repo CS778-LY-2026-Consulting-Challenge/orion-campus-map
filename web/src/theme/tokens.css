@@ -39,6 +39,10 @@
   --map-road: #FEE3B6;
   --map-park: #CDE8B5;
   --map-water: #ABD3DF;
+  --map-context-building: #EBE4F6;
+  --map-context-building-edge: #DED5EC;
+  --map-campus-building: #CEB8EA;
+  --map-campus-building-edge: #AB8CCF;
   --map-building: #EBE4F6;
   --map-building-side: #D7CEE9;
   --map-building-selected: #F2E8FF;
