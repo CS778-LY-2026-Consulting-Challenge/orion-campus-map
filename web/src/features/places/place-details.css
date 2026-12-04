@@ -156,4 +156,12 @@
   .indoor-view:has(> .place-sheet) .b3d-side {
     inset: auto var(--b3d-controls-right) max(var(--space-3), env(safe-area-inset-bottom)) var(--map-controls-left);
   }
+  .indoor-view:not(:has(> .place-sheet)) .b3d-side {
+    inset: calc(max(var(--space-3), env(safe-area-inset-top)) + 64px) var(--place-sheet-inset)
+      max(var(--space-3), env(safe-area-inset-bottom)) auto;
+    transform: none;
+  }
+  .indoor-view:not(:has(> .place-sheet)) .b3d-floors { overflow-y: auto; }
+  .indoor-view .b3d-floor { min-height: var(--tap-min); }
+  .indoor-view .b3d-flat { flex: none; min-height: var(--tap-min); }
 }
