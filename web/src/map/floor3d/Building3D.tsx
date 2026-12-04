@@ -9,15 +9,17 @@
 //   an empty area, the back button or Esc returns to the whole building.
 //
 // The view opens inside the entrance floor. From the whole building, the back
-// button or Esc returns to the outdoor map (#126). Drag rotates and tilts; the wheel,
-// a trackpad or a pinch zooms. Arrow keys switch floors.
+// button or Esc returns to the outdoor map (#126). Left drag pans, right drag
+// orbits. Use one finger to pan and two to zoom and rotate. Arrow keys switch floors.
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { CampusMapProps, MapSelection } from '../../shared/types'
+import { Icon } from '../../shared/brand'
 import '../../theme/tokens.css'
 import './building3d.css'
-import { planPointAt, projector } from './camera'
+import { panBuilding, planPointAt, projector } from './camera'
 import { FloorSwitcher } from './FloorSwitcher'
 import { TILE_ZOOM, makeFrame, type XY } from './frame'
 import { LAYERS, SLAB, STOREY, buildScene, inPolygon, roomAt } from './scene'
@@ -31,6 +33,7 @@ const SELECTED = ['boolean', ['feature-state', 'selected'], false] as maplibregl
 const HOVER = ['boolean', ['feature-state', 'hover'], false] as maplibregl.ExpressionSpecification
 const COLLAPSE_DELAY = 200 // ms on an empty area before the building closes up
 const TILE_TOP = SLAB + 0.08
+const DRAG_THRESHOLD = 4
 
 const STYLE: maplibregl.StyleSpecification = {
   version: 8,
@@ -39,8 +42,10 @@ const STYLE: maplibregl.StyleSpecification = {
 }
 
 // Keep the building clear of the top bar and the floor switcher.
-const padding = (el: HTMLElement) =>
-  el.clientWidth < 600 ? { top: 120, bottom: 30, left: 10, right: 76 } : { top: 100, bottom: 40, left: 40, right: 220 }
+const padding = (el: HTMLElement) => {
+  if (el.clientHeight <= 560) return { top: 88, bottom: 76, left: 16, right: 16 }
+  return el.clientWidth < 600 ? { top: 120, bottom: 30, left: 10, right: 76 } : { top: 100, bottom: 40, left: 40, right: 220 }
+}
 
 // Each floor's parts sit `o` metres up; the selected room's tile lifts a little.
 const SELECTED_TILE = ['all', SELECTED, ['==', ['get', 'part'], 'tile']] as maplibregl.ExpressionSpecification
@@ -61,11 +66,13 @@ type Marker = { key: string; f: number; xy: XY; lift: number; text: string; faci
 
 type Props = CampusMapProps & {
   selected: MapSelection
+  /** The first 3D frame is ready to show. */
+  onReady: () => void
   /** Leave the 3D view for the outdoor map (#126). */
   onClose: () => void
 }
 
-export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, onClose }: Props) {
+export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, onReady, onClose }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const count = floors.length
   const entrance = useMemo(() => {
@@ -79,9 +86,9 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
 
   const container = useRef<HTMLDivElement>(null)
   const entryFocus = useRef<HTMLButtonElement>(null)
-  useEffect(() => { entryFocus.current?.focus() }, [])
   const [map, setMap] = useState<maplibregl.Map | null>(null)
   const [ready, setReady] = useState(false)
+  useEffect(() => { if (ready) entryFocus.current?.focus() }, [ready])
   const [focus, setFocus] = useState<number | null>(entrance)
   const [inside, setInside] = useState(true)
   const [flat, setFlat] = useState(false)
@@ -109,8 +116,9 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       attributionControl: false,
       // Phones with 3x screens draw 2.25 times the pixels for little visible gain.
       pixelRatio: Math.min(window.devicePixelRatio, 2),
-      // Drag rotates (below); the map is never panned away from the building.
+      // The handlers below pan and orbit on the raised building plane.
       dragPan: false,
+      dragRotate: false,
       keyboard: false,
       doubleClickZoom: false,
       boxZoom: false,
@@ -133,7 +141,6 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         paint: { 'fill-extrusion-base': roofAt - 0.25, 'fill-extrusion-height': roofAt, 'fill-extrusion-color': '#d3dbe4', 'fill-extrusion-opacity': 1 } })
       // Zoom around the centre: MapLibre's pointer anchor is on the ground, far below the building.
       m.scrollZoom.enable({ around: 'center' })
-      m.touchZoomRotate.enable({ around: 'center' })
       setMap(m)
     })
     return () => {
@@ -191,13 +198,33 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     map.setMinZoom(fitZoom.current - 1.5)
     map.setMaxZoom(fitZoom.current + 4)
     map.jumpTo({ ...overviewCam(), padding: padding(el) })
-    // Show the map once the first frame is drawn, so it does not flash white.
-    map.once('render', () => setReady(true))
+    // Keep the loading overlay until a frame contains the building tiles.
+    const showFirstFrame = () => {
+      if (!map.isSourceLoaded('scene')) return
+      map.off('render', showFirstFrame)
+      setReady(true)
+      onReady()
+    }
+    map.on('render', showFirstFrame)
     moveTo(insideCam(entrance), 1100)
+    return () => { map.off('render', showFirstFrame) }
     // Runs once per map. The map is rebuilt when the building changes, so the
     // frame and the cameras are always this building's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map])
+
+  useEffect(() => {
+    if (!map) return
+    if (flat) {
+      map.touchZoomRotate.disableRotation()
+      map.touchPitch.disable()
+    } else {
+      map.touchZoomRotate.enableRotation()
+      map.touchPitch.enable()
+    }
+    // Enabling rotation resets its anchor. Keep both touch gestures centred on the building.
+    map.touchZoomRotate.enable({ around: 'center' })
+  }, [map, flat])
 
   // ------------------------------------------------------------ floors
   const floorRaf = useRef(0)
@@ -276,6 +303,10 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     setFlat(!flat)
     moveTo(flat ? insideCam(focus) : planCam(focus), 700)
   }
+  const resetView = () => {
+    if (!inside || focus === null) moveTo(overviewCam(), 450)
+    else moveTo(flat ? planCam(focus) : insideCam(focus), 450)
+  }
   // The map's event handlers are added once and call the latest versions.
   const actions = useRef({ enter, back, preview, onSelect, onClose })
   useLayoutEffect(() => {
@@ -283,32 +314,61 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   })
 
   // ------------------------------------------------------------ pointer and keys
+  const suppressPointerClick = useRef(false)
   useEffect(() => {
     if (!map) return
-    const canvas = map.getCanvasContainer()
+    const surface = map.getCanvasContainer()
     const level = (f: number) => poses.current[f].o + TILE_TOP
 
-    // One-finger or left-button drag rotates and tilts. Two fingers pinch.
+    // Let MapLibre handle two-finger gestures. A drag must never become a room tap.
     const pointers = new Set<number>()
-    let drag: { id: number; x: number; y: number; moved: boolean } | null = null
+    let drag: { id: number; x: number; y: number; rotate: boolean; moved: boolean } | null = null
     const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 && e.button !== 2) return
+      if (pointers.size === 0) suppressPointerClick.current = false
       pointers.add(e.pointerId)
-      drag = pointers.size === 1 && e.button === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false } : null
+      if (pointers.size > 1) {
+        drag = null
+        suppressPointerClick.current = true
+        map.getCanvas().style.cursor = ''
+        cancelAnimationFrame(cameraRaf.current)
+        return
+      }
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, rotate: e.button === 2, moved: false }
     }
     const onDrag = (e: PointerEvent) => {
       if (!drag || e.pointerId !== drag.id) return
       const dx = e.clientX - drag.x
       const dy = e.clientY - drag.y
-      if (!drag.moved && Math.hypot(dx, dy) < 4) return
+      if (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return
+      if (!drag.moved) {
+        suppressPointerClick.current = true
+        hover(null)
+        cancelCollapse()
+        clearTimeout(recheck)
+        map.getCanvas().style.cursor = 'grabbing'
+      }
       drag = { ...drag, x: e.clientX, y: e.clientY, moved: true }
       cancelAnimationFrame(cameraRaf.current)
-      const pitch = live.current.flat ? map.getPitch() : Math.min(75, Math.max(0, map.getPitch() - dy * 0.3))
-      map.jumpTo({ bearing: map.getBearing() - dx * 0.4, pitch })
+      if (!drag.rotate) {
+        panBuilding(map, frame, dx, dy)
+      } else if (!live.current.flat) {
+        const pitch = Math.min(75, Math.max(0, map.getPitch() - dy * 0.3))
+        map.jumpTo({ bearing: map.getBearing() - dx * 0.4, pitch })
+      }
     }
     const onUp = (e: PointerEvent) => {
       pointers.delete(e.pointerId)
-      if (drag?.id === e.pointerId) drag = null
+      if (drag?.id !== e.pointerId) return
+      if (drag.moved) map.getCanvas().style.cursor = ''
+      drag = null
     }
+    const onBlur = () => {
+      pointers.clear()
+      drag = null
+      map.getCanvas().style.cursor = ''
+    }
+    const onContextMenu = (e: MouseEvent) => e.preventDefault()
 
     let collapse = 0
     let recheck = 0
@@ -331,7 +391,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     }
 
     const onMove = (e: maplibregl.MapMouseEvent) => {
-      if (drag?.moved) return
+      if (drag?.moved || pointers.size > 1) return
       const { inside: isInside, focus: f } = live.current
       if (isInside && f !== null) {
         hover(roomUnder(e.point, f)?.id ?? null)
@@ -358,6 +418,9 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     }
 
     const onClick = (e: maplibregl.MapMouseEvent) => {
+      if (suppressPointerClick.current) return
+      const target = e.originalEvent.target
+      if (target instanceof Element && target.closest('.b3d-facility')) return
       const { inside: isInside, focus: f } = live.current
       if (!isInside || f === null) {
         cancelCollapse()
@@ -403,21 +466,26 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       }
     }
 
-    canvas.addEventListener('pointerdown', onDown)
+    surface.addEventListener('pointerdown', onDown)
+    surface.addEventListener('contextmenu', onContextMenu)
     window.addEventListener('pointermove', onDrag)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onUp)
+    window.addEventListener('blur', onBlur)
     map.on('mousemove', onMove)
     map.on('mouseout', cancelCollapse)
     map.on('click', onClick)
     window.addEventListener('keydown', onKey)
     return () => {
+      cancelAnimationFrame(cameraRaf.current)
       cancelCollapse()
       clearTimeout(recheck)
-      canvas.removeEventListener('pointerdown', onDown)
+      surface.removeEventListener('pointerdown', onDown)
+      surface.removeEventListener('contextmenu', onContextMenu)
       window.removeEventListener('pointermove', onDrag)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)
+      window.removeEventListener('blur', onBlur)
       map.off('mousemove', onMove)
       map.off('mouseout', cancelCollapse)
       map.off('click', onClick)
@@ -485,22 +553,29 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   return (
     <div className="b3d" style={{ background: BACKGROUND }}>
       <div ref={container} className="b3d-map" style={{ opacity: ready ? 1 : 0 }} />
-      <div className="b3d-markers">
-        {markers.map((mk) => {
-          const ref = (el: HTMLElement | null) => {
-            if (el) markerEls.current.set(mk.key, el)
-            else markerEls.current.delete(mk.key)
-          }
-          if (!mk.facilityId) return <div key={mk.key} ref={ref} className="b3d-label" aria-hidden="true">{mk.text}</div>
-          const id = mk.facilityId
-          const on = selected?.kind === 'facility' && selected.id === id
-          return (
-            <button key={mk.key} ref={ref} type="button" aria-label={mk.text} aria-pressed={on} title={mk.text}
-              className={`b3d-facility${mk.highlighted ? ' is-highlighted' : ''}${on ? ' is-selected' : ''}`}
-              onClick={() => onSelect({ kind: 'facility', id })} />
-          )
-        })}
-      </div>
+      {/* MapLibre counts touches that start inside its canvas container. */}
+      {map && createPortal(
+        <div className="b3d-markers">
+          {markers.map((mk) => {
+            const ref = (el: HTMLElement | null) => {
+              if (el) markerEls.current.set(mk.key, el)
+              else markerEls.current.delete(mk.key)
+            }
+            if (!mk.facilityId) return <div key={mk.key} ref={ref} className="b3d-label" aria-hidden="true">{mk.text}</div>
+            const id = mk.facilityId
+            const on = selected?.kind === 'facility' && selected.id === id
+            return (
+              <button key={mk.key} ref={ref} type="button" aria-label={mk.text} aria-pressed={on} title={mk.text}
+                className={`b3d-facility${mk.highlighted ? ' is-highlighted' : ''}${on ? ' is-selected' : ''}`}
+                onClick={(event) => {
+                  // Keyboard activation has no pointer click count.
+                  if (event.detail === 0 || !suppressPointerClick.current) onSelect({ kind: 'facility', id })
+                }} />
+            )
+          })}
+        </div>,
+        map.getCanvasContainer(),
+      )}
 
       <header className="b3d-bar">
         {inside && current ? (
@@ -535,12 +610,19 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
           onPreview={preview}
           onEnter={(f) => (inside && f === focus ? undefined : enter(f))}
         />
+        <button type="button" className="b3d-reset" onClick={resetView} aria-label="Reset view" title="Reset view">
+          <Icon name="locate" size={22} />
+        </button>
         {inside && (
           <button type="button" className="b3d-flat" onClick={toggleFlat} aria-label={flat ? 'Show the 3D view' : 'Show the floor plan'} title={flat ? 'Show the 3D view' : 'Show the floor plan'}>
             {flat ? '3D' : '2D'}
           </button>
         )}
       </div>
+      <p className="b3d-gestures">
+        <span className="b3d-mouse-gestures">{flat ? 'Left drag to pan · Scroll to zoom' : 'Left drag to pan · Right drag to orbit · Scroll to zoom'}</span>
+        <span className="b3d-touch-gestures">{flat ? 'One finger to pan · Pinch to zoom' : 'One finger to pan · Pinch to zoom · Twist to rotate'}</span>
+      </p>
     </div>
   )
 }

@@ -42,3 +42,15 @@ export function planPointAt(map: maplibregl.Map, frame: Frame, pt: { x: number; 
   if (m[3] * x + m[7] * y + m[11] * z + m[15] <= 0) return null
   return frame.fromMap(new maplibregl.MercatorCoordinate(x, y, 0).toLngLat().toArray())
 }
+
+/** Pan in the camera's raised plane so a drag follows the floor at any pitch. */
+export function panBuilding(map: maplibregl.Map, frame: Frame, dx: number, dy: number) {
+  const { x, y } = map.transform.centerPoint
+  const target = planPointAt(map, frame, { x: x - dx, y: y - dy }, map.getCenterElevation())
+  if (!target) return
+  const { minX, minY, maxX, maxY } = frame.bounds
+  map.jumpTo({ center: frame.toMap([
+    Math.max(minX, Math.min(maxX, target[0])),
+    Math.max(minY, Math.min(maxY, target[1])),
+  ]) })
+}

@@ -1,0 +1,96 @@
+.campus-stage, .indoor-stage, .building-transition {
+  position: fixed;
+  inset: 0;
+}
+
+.campus-stage { z-index: 0; }
+.indoor-stage { z-index: 1; opacity: 0; }
+.indoor-stage[data-entry-stage='revealing'] { animation: indoor-reveal 320ms ease-out both; }
+.indoor-stage[data-entry-stage='visible'] { opacity: 1; }
+
+.building-transition {
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: rgba(254, 253, 248, 0.46);
+  backdrop-filter: blur(2px);
+  transition: opacity 220ms ease-out;
+}
+
+.building-transition.is-revealing { opacity: 0; pointer-events: none; }
+
+.building-transition-card {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  width: min(100%, 348px);
+  max-height: 100%;
+  overflow: auto;
+  padding: clamp(16px, 4vh, 30px) var(--space-5);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-lg);
+  background: var(--surface-sheet);
+  box-shadow: var(--shadow-float), var(--shadow-sheet);
+  text-align: center;
+  animation: kiwi-card-in 240ms 120ms ease-out both;
+}
+
+.building-transition-kiwi {
+  display: grid;
+  width: clamp(76px, 20vh, 108px);
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface-kiwi);
+}
+
+.building-transition-kiwi img { display: block; width: 76%; height: auto; }
+.building-transition-kiwi.is-waiting img { animation: kiwi-bob 1800ms ease-in-out infinite; }
+
+.building-transition-card h1 {
+  margin: 0;
+  color: var(--brand-plum);
+  font: 600 clamp(24px, 7vw, 32px)/1.1 var(--font-display);
+}
+
+.building-transition-card p { margin: var(--space-2) 0 0; color: var(--ink-muted); font-size: 15px; }
+
+.building-transition-dots { display: flex; gap: 6px; margin: var(--space-1) 0; }
+.building-transition-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
+  animation: kiwi-dot 1200ms ease-in-out infinite;
+}
+.building-transition-dots span:nth-child(2) { animation-delay: 140ms; }
+.building-transition-dots span:nth-child(3) { animation-delay: 280ms; }
+
+.building-transition-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap-min);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--brand-plum);
+  font: 800 14px/1.25 var(--font-body);
+  cursor: pointer;
+}
+
+.building-transition-back:hover { background: var(--surface-kiwi); }
+.building-transition-back:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: var(--focus-ring-gap); }
+
+@keyframes indoor-reveal { from { opacity: 0; } to { opacity: 1; } }
+@keyframes kiwi-card-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes kiwi-bob { 50% { transform: translateY(-5px); } }
+@keyframes kiwi-dot { 0%, 60%, 100% { opacity: 0.35; } 30% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .building-transition { transition: none; }
+  .building-transition-card, .building-transition-kiwi.is-waiting img, .building-transition-dots span { animation: none; }
+  .indoor-stage[data-entry-stage='revealing'] { animation-duration: 1ms; }
+}

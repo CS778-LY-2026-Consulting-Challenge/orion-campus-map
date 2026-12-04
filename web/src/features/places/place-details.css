@@ -101,7 +101,7 @@
   }
   .place-sheet { height: var(--place-sheet-height); }
   .indoor-view:has(> .place-sheet) .b3d-side {
-    inset: auto 12px calc(var(--place-sheet-height) + var(--space-2));
+    inset: auto 12px calc(var(--place-sheet-height) + var(--space-2)) 12px;
   }
 }
 
@@ -118,7 +118,7 @@
     overflow-x: auto;
   }
   .indoor-view:has(> .place-sheet) .b3d-floor { min-width: 32px; min-height: var(--tap-min); }
-  .indoor-view:has(> .place-sheet) .b3d-flat { flex: none; min-height: var(--tap-min); }
+  .indoor-view:has(> .place-sheet) :is(.b3d-reset, .b3d-flat) { flex: none; min-height: var(--tap-min); }
 }
 
 @media (min-width: 760px), (orientation: landscape) and (height <= 420px) {
@@ -156,12 +156,10 @@
   .indoor-view:has(> .place-sheet) .b3d-side {
     inset: auto var(--b3d-controls-right) max(var(--space-3), env(safe-area-inset-bottom)) var(--map-controls-left);
   }
-  .indoor-view:not(:has(> .place-sheet)) .b3d-side {
-    inset: calc(max(var(--space-3), env(safe-area-inset-top)) + 64px) var(--place-sheet-inset)
-      max(var(--space-3), env(safe-area-inset-bottom)) auto;
-    transform: none;
+  .indoor-view:has(> .place-sheet) .b3d-gestures {
+    left: var(--map-controls-left);
+    max-width: calc(100% - var(--map-controls-left) - var(--b3d-controls-right));
   }
-  .indoor-view:not(:has(> .place-sheet)) .b3d-floors { overflow-y: auto; }
   .indoor-view .b3d-floor { min-height: var(--tap-min); }
-  .indoor-view .b3d-flat { flex: none; min-height: var(--tap-min); }
+  .indoor-view :is(.b3d-reset, .b3d-flat) { flex: none; min-height: var(--tap-min); }
 }
