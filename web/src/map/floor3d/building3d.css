@@ -176,6 +176,14 @@
   padding: var(--space-1);
 }
 
+.b3d-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  min-width: 0;
+}
+
 .b3d-floors {
   display: flex;
   flex-direction: column;
@@ -285,6 +293,9 @@
     top: max(var(--space-3), env(safe-area-inset-top));
     transform: none;
   }
+  /* Short screens: no label, shorter arrows, so more floors fit. */
+  .b3d-floors-label { display: none; }
+  .b3d .b3d-step { height: 28px; }
 }
 
 @media (orientation: portrait) {
@@ -304,6 +315,7 @@
     transform: none;
     flex-direction: row;
   }
+  .b3d-rail { flex-direction: row; }
   .b3d-floors { min-width: 0; flex-direction: row; align-items: center; overflow-x: auto; }
   .b3d-floors-label { display: none; }
   .b3d .b3d-step { width: 36px; height: var(--tap-min); }
@@ -312,7 +324,8 @@
 @media (orientation: portrait) and (width < 420px) {
   .indoor-view { --b3d-overlay-clearance: 216px; }
   .b3d-side { flex-wrap: wrap; justify-content: center; }
-  .b3d-floors { flex-basis: 100%; justify-content: safe center; }
+  .b3d-rail { flex-basis: 100%; max-width: 100%; }
+  .b3d-floors { flex: 1; justify-content: safe center; }
 }
 
 @media (prefers-reduced-motion: reduce) {

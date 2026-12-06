@@ -66,7 +66,7 @@ const COLOUR = ['case',
 const EDGE = PALETTE.edgeOther
 
 type Camera = { center: maplibregl.LngLatLike; zoom: number; pitch: number; bearing: number; elevation: number; padding?: Required<maplibregl.PaddingOptions> }
-type Marker = { key: string; f: number; xy: XY; lift: number; text: string; sub?: string; roomId?: string; facilityId?: string; highlighted?: boolean; area: number }
+type Marker = { key: string; f: number; xy: XY; lift: number; text: string; sub?: string; roomId?: string; pinned?: boolean; facilityId?: string; highlighted?: boolean; area: number }
 
 type Props = CampusMapProps & {
   selected: MapSelection
@@ -543,16 +543,19 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const floorIndex = useMemo(() => new Map(floors.map((f, i) => [f.id, i])), [floors])
   const markers = useMemo((): Marker[] => {
     if (!inside || focus === null) return []
+    const selectedRoom = selected?.kind === 'room' ? selected.id : null
     const rooms = scene.rooms
       .filter((r) => r.f === focus && (r.label || r.name))
       // Name over code (#212); just the code when the name adds nothing.
-      .map((r): Marker => ({ key: `r:${r.id}`, f: r.f, xy: r.point, lift: 1.4, text: r.name ?? r.label ?? '', sub: r.name ? r.code ?? undefined : undefined, roomId: r.id, area: r.area }))
+      .map((r): Marker => ({ key: `r:${r.id}`, f: r.f, xy: r.point, lift: 1.4, text: r.name ?? r.label ?? '', sub: r.name ? r.code ?? undefined : undefined, roomId: r.id, pinned: r.id === selectedRoom, area: r.area }))
     const facs = facilities
       .filter((x) => floorIndex.get(x.floorId) === focus)
       .map((x): Marker => ({ key: `f:${x.id}`, f: focus, xy: frame.toLocal(x.point), lift: 2.2, text: x.name, facilityId: x.id, highlighted: highlighted.has(x.id), area: Infinity }))
-    // Facilities first, then larger rooms: a label that would overlap one placed before it is hidden.
-    return [...facs, ...rooms].sort((a, b) => b.area - a.area)
-  }, [inside, focus, scene, facilities, floorIndex, frame, highlighted])
+    // Facilities first, then the selected room, then larger rooms: a label that
+    // would overlap one placed before it is hidden. The selected room's never is.
+    const rank = (m: Marker) => (m.facilityId ? 2 : m.pinned ? 1 : 0)
+    return [...facs, ...rooms].sort((a, b) => rank(b) - rank(a) || b.area - a.area)
+  }, [inside, focus, scene, facilities, floorIndex, frame, highlighted, selected])
 
   const markerEls = useRef(new Map<string, HTMLElement>())
   useEffect(() => {
@@ -575,7 +578,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       for (const { mk, el, size: { w, h } } of els) {
         const p = project(mk.xy, poses.current[mk.f].o + mk.lift)
         const box = { l: p.x - w, t: p.y - h, r: p.x + w, b: p.y + h }
-        const clash = !mk.facilityId && placed.some((q) => box.l < q.r && box.r > q.l && box.t < q.b && box.b > q.t)
+        const clash = !mk.facilityId && !mk.pinned && placed.some((q) => box.l < q.r && box.r > q.l && box.t < q.b && box.b > q.t)
         el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`
         el.style.visibility = clash ? 'hidden' : 'visible'
         if (!clash) placed.push(box)
