@@ -140,7 +140,7 @@
     padding: var(--space-5) var(--space-6) var(--space-4);
   }
   .place-sheet-scroll { flex: 0 1 auto; }
-  .indoor-view:has(> .place-sheet) .b3d-gestures {
+  .b3d:has(> .place-sheet) .b3d-gestures {
     left: var(--place-controls-start);
     max-width: calc(100% - var(--place-controls-start) - var(--place-controls-end));
   }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../../shared/brand'
 import { facilityTypeLabels, roomKindLabels } from '../../shared/placeLabels'
 import type { Building } from '../../shared/types'
@@ -6,10 +6,11 @@ import { PlaceCardContent } from './PlaceCardContent'
 import type { PlaceDetails } from './placeDetails'
 import './place-details.css'
 
-export function PlaceDetailsSheet({ details, building, onClose }: {
+export function PlaceDetailsSheet({ details, building, onClose, children }: {
   details: PlaceDetails
   building: Building
   onClose: () => void
+  children?: ReactNode
 }) {
   const [expanded, setExpanded] = useState(false)
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -52,6 +53,7 @@ export function PlaceDetailsSheet({ details, building, onClose }: {
           {expanded ? 'Collapse' : 'More details'}
         </button>
       </footer>
+      {children}
     </section>
   )
 }
