@@ -14,7 +14,8 @@ export const BASE = 120
 const HOVER_GAP = 5
 const PART = 8
 const INSIDE_GAP = 18
-export const GHOST = 0.13
+/** Opacity of the floors around the one in view: --floor-lifted-opacity in the design tokens (#112). */
+export const GHOST = 0.18
 
 export type FloorPose = { /** height of the floor's base, metres */ o: number; /** opacity */ a: number }
 
