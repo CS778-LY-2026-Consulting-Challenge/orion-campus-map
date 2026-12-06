@@ -5,3 +5,16 @@
 **/.env
 **/.env.*
 !**/.env.example
+
+# Local and editor files
+.DS_Store
+.idea/
+.vscode/
+*.log
+.claude/settings.local.json
+
+# Keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
