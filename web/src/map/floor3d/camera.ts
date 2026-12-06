@@ -6,7 +6,53 @@
 // use, which is the one the floors are drawn with (#120).
 import maplibregl from 'maplibre-gl'
 import type { Frame, XY } from './frame'
+import type { RoomPlan } from './scene'
 import type { Projector } from './stack'
+
+/** Frame the selected room beside or above the floating details card. */
+export function roomFraming(map: maplibregl.Map, frame: Frame, room: RoomPlan, detailZoom: number) {
+  const container = map.getContainer()
+  const viewport = container.getBoundingClientRect()
+  const indoor = container.closest('.indoor-view')
+  const card = indoor?.querySelector('.place-sheet')?.getBoundingClientRect()
+  const header = indoor?.querySelector('.b3d-bar')?.getBoundingClientRect()
+  const controls = indoor?.querySelector('.b3d-side')?.getBoundingClientRect()
+  const controlsAbove = controls !== undefined && controls.width > controls.height
+  const gap = 12
+  const padding = {
+    left: gap,
+    right: controls && !controlsAbove ? viewport.right - controls.left + gap : gap,
+    top: Math.max(header?.bottom ?? viewport.top, controlsAbove ? controls.bottom : viewport.top) - viewport.top + gap,
+    bottom: gap,
+  }
+  if (card) {
+    const width = viewport.width - padding.left - padding.right
+    const height = viewport.height - padding.top - padding.bottom
+    const besideWidth = viewport.right - padding.right - card.right - gap
+    const aboveHeight = card.top - viewport.top - padding.top - gap
+    if (besideWidth * height >= width * aboveHeight) padding.left = card.right - viewport.left + gap
+    else padding.bottom = viewport.bottom - card.top + gap
+  }
+
+  const bounds = new maplibregl.LngLatBounds()
+  for (const point of room.polygons.flat(2)) bounds.extend(frame.toMap(point))
+  // MapLibre adds its current camera padding to the padding used to fit bounds.
+  const current = map.getPadding()
+  const fit = map.cameraForBounds(bounds, {
+    bearing: map.getBearing(),
+    padding: {
+      top: Math.max(0, padding.top - (current.top ?? 0)),
+      right: Math.max(0, padding.right - (current.right ?? 0)),
+      bottom: Math.max(0, padding.bottom - (current.bottom ?? 0)),
+      left: Math.max(0, padding.left - (current.left ?? 0)),
+    },
+  })
+  return {
+    center: bounds.getCenter(),
+    zoom: Math.min(Math.max(map.getZoom(), detailZoom), fit?.zoom ?? detailZoom),
+    padding,
+  }
+}
 
 export function projector(map: maplibregl.Map, frame: Frame): Projector {
   const m = map.transform.getProjectionDataForCustomLayer(false).mainMatrix

@@ -23,11 +23,13 @@ describe('place detail cards', () => {
     const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
     expect(html).toContain('Bottle refill')
     expect(html).toContain('Water')
-    expect(html).toContain('Demo Hall · Floor 0 · D01-001')
+    expect(html).toContain('<strong>Demo Hall</strong>')
+    expect(html).toContain('Floor 0 · D01-001')
     expect(html).toContain('Cold drinking water.')
     expect(html).toContain('Condition')
     expect(html).toContain('Presence')
     expect(html.match(/Unknown/g)).toHaveLength(2)
+    expect(html).toContain('Condition and presence unknown')
     expect(html).not.toContain('Last updated')
     expect(html).not.toContain('<time')
   })
@@ -40,6 +42,15 @@ describe('place detail cards', () => {
     expect(html).toContain('Present')
     expect(html).toContain('Last updated')
     expect(html).toContain('dateTime="2026-12-03T00:00:00Z"')
+  })
+
+  it('keeps a reported state visible when the other state is unknown', () => {
+    const reported: Facility = { ...facility, state: { ...facility.state, presence: 'present' } }
+    const details = resolvePlaceDetails({ kind: 'facility', id: reported.id }, building, [reported])
+    const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
+    expect(html).toContain('Present')
+    expect(html).toContain('Unknown')
+    expect(html).not.toContain('Condition and presence unknown')
   })
 
   it('shows a room card with its type and an honest unknown state without a date', () => {
@@ -65,6 +76,7 @@ describe('place detail cards', () => {
       expect(html).toContain('D01-001')
       expect(html).toContain('<dt>Floor</dt><dd>0</dd>')
       expect(html).toContain('<dt>Type</dt>')
+      expect(html).not.toContain('Condition and presence unknown')
     }
   })
 
@@ -72,6 +84,7 @@ describe('place detail cards', () => {
     const corridorFacility: Facility = { ...facility, roomId: null }
     const details = resolvePlaceDetails({ kind: 'facility', id: corridorFacility.id }, building, [corridorFacility])
     const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
-    expect(html).toContain('Demo Hall · Floor 0 · No room code')
+    expect(html).toContain('<strong>Demo Hall</strong>')
+    expect(html).toContain('Floor 0 · No room code')
   })
 })

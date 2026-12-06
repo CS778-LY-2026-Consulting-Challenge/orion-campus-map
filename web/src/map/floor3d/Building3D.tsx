@@ -19,11 +19,11 @@ import type { CampusMapProps, MapSelection } from '../../shared/types'
 import { Icon } from '../../shared/brand'
 import '../../theme/tokens.css'
 import './building3d.css'
-import { panBuilding, planPointAt, projector } from './camera'
+import { panBuilding, planPointAt, projector, roomFraming } from './camera'
 import { FloorSwitcher } from './FloorSwitcher'
 import { TILE_ZOOM, makeFrame, type XY } from './frame'
 import { PALETTE } from './palette'
-import { LAYERS, SLAB, STOREY, buildScene, inPolygon, roomAt } from './scene'
+import { LAYERS, SLAB, STOREY, buildScene, inPolygon, roomAt, type RoomPlan } from './scene'
 import { BASE, floorForKey, floorPoses, floorUnder, type FloorPose } from './stack'
 
 const BACKGROUND = PALETTE.background
@@ -43,8 +43,12 @@ const STYLE: maplibregl.StyleSpecification = {
 
 // Keep the building clear of the back button, the title and the floor rail.
 const padding = (el: HTMLElement) => {
+  if (el.clientHeight >= el.clientWidth) {
+    const controls = el.parentElement?.querySelector('.b3d-side')?.getBoundingClientRect()
+    return { top: (controls?.bottom ?? 144) - el.getBoundingClientRect().top + 12, bottom: 28, left: 16, right: 16 }
+  }
   if (el.clientHeight <= 560) return { top: 88, bottom: 76, left: 16, right: 16 }
-  return el.clientWidth < 600 ? { top: 150, bottom: 30, left: 10, right: 76 } : { top: 100, bottom: 40, left: 40, right: 220 }
+  return el.clientWidth < 600 ? { top: 120, bottom: 30, left: 10, right: 76 } : { top: 100, bottom: 40, left: 40, right: 84 }
 }
 
 // Each floor's parts sit `o` metres up; the selected room's tile lifts a little.
@@ -61,7 +65,7 @@ const COLOUR = ['case',
 ] as maplibregl.ExpressionSpecification
 const EDGE = PALETTE.edgeOther
 
-type Camera = { center: maplibregl.LngLatLike; zoom: number; pitch: number; bearing: number; elevation: number }
+type Camera = { center: maplibregl.LngLatLike; zoom: number; pitch: number; bearing: number; elevation: number; padding?: Required<maplibregl.PaddingOptions> }
 type Marker = { key: string; f: number; xy: XY; lift: number; text: string; sub?: string; roomId?: string; facilityId?: string; highlighted?: boolean; area: number }
 
 type Props = CampusMapProps & {
@@ -169,7 +173,8 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     const from = { c: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), elevation: map.getCenterElevation() }
     const to = maplibregl.LngLat.convert(cam.center)
     const turn = ((cam.bearing - from.bearing + 540) % 360) - 180 // the short way round
-    const pad = padding(map.getContainer())
+    const fromPadding = map.getPadding()
+    const toPadding = cam.padding ?? padding(map.getContainer())
     const start = performance.now()
     const lerp = (a: number, b: number, k: number) => a + (b - a) * k
     cancelAnimationFrame(cameraRaf.current)
@@ -179,7 +184,11 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       map.jumpTo({
         center: [lerp(from.c.lng, to.lng, k), lerp(from.c.lat, to.lat, k)],
         zoom: lerp(from.zoom, cam.zoom, k), pitch: lerp(from.pitch, cam.pitch, k), bearing: from.bearing + turn * k,
-        elevation: lerp(from.elevation, cam.elevation, k), padding: pad,
+        elevation: lerp(from.elevation, cam.elevation, k),
+        padding: {
+          top: lerp(fromPadding.top ?? 0, toPadding.top, k), right: lerp(fromPadding.right ?? 0, toPadding.right, k),
+          bottom: lerp(fromPadding.bottom ?? 0, toPadding.bottom, k), left: lerp(fromPadding.left ?? 0, toPadding.left, k),
+        },
       })
       if (t < 1) cameraRaf.current = requestAnimationFrame(tick)
     }
@@ -318,10 +327,31 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     if (!inside || focus === null) moveTo(overviewCam(), 450)
     else moveTo(flat ? planCam(focus) : insideCam(focus), 450)
   }
+  const pendingRoom = useRef<RoomPlan | null>(null)
+  const select = (selection: MapSelection) => {
+    cancelAnimationFrame(cameraRaf.current)
+    onSelect(selection)
+  }
+  const selectRoom = (room: RoomPlan) => {
+    pendingRoom.current = room
+    select({ kind: 'room', id: room.id })
+  }
   // The map's event handlers are added once and call the latest versions.
-  const actions = useRef({ enter, back, preview, onSelect, onClose })
+  const actions = useRef({ enter, back, preview, select, selectRoom, onClose })
   useLayoutEffect(() => {
-    actions.current = { enter, back, preview, onSelect, onClose }
+    actions.current = { enter, back, preview, select, selectRoom, onClose }
+    const room = pendingRoom.current
+    pendingRoom.current = null
+    if (!map || !room || selected?.kind !== 'room' || selected.id !== room.id) return
+
+    // The card now has its final size, so the room can be framed in the visible map.
+    const floorZoom = flat ? planCam(room.f).zoom : insideCam(room.f).zoom
+    moveTo({
+      ...roomFraming(map, frame, room, floorZoom + 1.5),
+      bearing: map.getBearing(),
+      pitch: map.getPitch(),
+      elevation: floorPoses(count, room.f, true, flat)[room.f].o + TILE_TOP,
+    }, 500)
   })
 
   // ------------------------------------------------------------ pointer and keys
@@ -380,6 +410,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       map.getCanvas().style.cursor = ''
     }
     const onContextMenu = (e: MouseEvent) => e.preventDefault()
+    const onWheel = () => cancelAnimationFrame(cameraRaf.current)
 
     let collapse = 0
     let recheck = 0
@@ -446,7 +477,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       }
       const room = roomUnder(e.point, f)
       if (room) {
-        actions.current.onSelect({ kind: 'room', id: room.id })
+        actions.current.selectRoom(room)
         return
       }
       // A click on any floor in view clears the selection; empty space goes back.
@@ -455,7 +486,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         const p = planPointAt(map, frame, e.point, pose.o + SLAB)
         return p !== null && scene.outlines[i].some((poly) => inPolygon(p, poly))
       })
-      if (onFloor) actions.current.onSelect(null)
+      if (onFloor) actions.current.select(null)
       else actions.current.back()
     }
 
@@ -479,6 +510,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
 
     surface.addEventListener('pointerdown', onDown)
     surface.addEventListener('contextmenu', onContextMenu)
+    surface.addEventListener('wheel', onWheel, { passive: true, capture: true })
     window.addEventListener('pointermove', onDrag)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onUp)
@@ -493,6 +525,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       clearTimeout(recheck)
       surface.removeEventListener('pointerdown', onDown)
       surface.removeEventListener('contextmenu', onContextMenu)
+      surface.removeEventListener('wheel', onWheel, true)
       window.removeEventListener('pointermove', onDrag)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)
@@ -589,7 +622,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
                 className={`b3d-facility${mk.highlighted ? ' is-highlighted' : ''}${on ? ' is-selected' : ''}`}
                 onClick={(event) => {
                   // Keyboard activation has no pointer click count.
-                  if (event.detail === 0 || !suppressPointerClick.current) onSelect({ kind: 'facility', id })
+                  if (event.detail === 0 || !suppressPointerClick.current) select({ kind: 'facility', id })
                 }} />
             )
           })}
@@ -597,8 +630,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         map.getCanvasContainer(),
       )}
 
-      {/* b3d-bar: the place card's styles (#210) still place the header by this name. */}
-      <header className="b3d-top b3d-bar">
+      <header className="b3d-bar">
         {inside && current ? (
           <button ref={entryFocus} type="button" className="b3d-back" onClick={back} aria-label="Back to all levels" title="Back to all levels (Esc)">
             <Icon name="back" size={20} />
