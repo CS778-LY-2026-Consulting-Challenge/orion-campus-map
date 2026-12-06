@@ -14,38 +14,30 @@
 import type { Feature, FeatureCollection, Polygon } from 'geojson'
 import type { BuildingData, Room, RoomKind, Shape } from '../../shared/types'
 import type { Frame, XY } from './frame'
+import { PALETTE, ROOM_PALETTE } from './palette'
 
 export const STOREY = 4.2
 export const SLAB = 0.3
 const TILE_H = 0.08
-const WALL_H = 2.6
+// Low walls, so the plan reads from above like the #112 design.
+const WALL_H = 1.8
 const WALL_T = 0.18
 const WALL_TOP_H = 0.06
 const EDGE_T = 0.4
 /** Size of the square drawn for a room the source has only as a point (S1-AC04). */
 const POINT_ROOM = 1.6
 
+// Colours come from the design tokens (#212); see palette.ts.
 export const COLOURS = {
-  slab: '#dfe5eb',
-  edge: '#ffffff',
-  wall: '#fbfcfd',
-  wallTop: '#8796a8',
-  glass: '#9fd0f5',
-  roof: '#d3dbe4',
+  slab: PALETTE.slab,
+  edge: PALETTE.edge,
+  wall: PALETTE.wall,
+  wallTop: PALETTE.wallTop,
+  glass: PALETTE.glass,
+  roof: PALETTE.roof,
 }
 
-export const ROOM_COLOURS: Record<RoomKind, string> = {
-  study: '#b7e2c2',
-  teaching: '#aec8ea',
-  lab: '#bccff2',
-  toilet: '#d2dbe6',
-  food: '#dcc19c',
-  service: '#e8e0cf',
-  office: '#e8d7bd',
-  lift: '#aeb7c3',
-  stairs: '#c9c2b6',
-  other: '#e6eaef',
-}
+export const ROOM_COLOURS: Record<RoomKind, string> = ROOM_PALETTE
 
 /** A room's plan, for picking it under the pointer and placing its label. */
 export type RoomPlan = {
@@ -55,7 +47,11 @@ export type RoomPlan = {
   polygons: XY[][][]
   point: XY
   area: number
+  /** The room code, with a word for toilets, lifts and stairs (`roomLabel`). */
   label: string | null
+  /** The room's name, when it says more than the code (`roomName`). */
+  name: string | null
+  code: string | null
   kind: RoomKind
 }
 
@@ -85,7 +81,7 @@ export function buildScene(data: BuildingData, frame: Frame): Scene {
     if (f === undefined) throw new Error(`Room ${room.id} is on floor ${room.floorId}, which is not in the building data`)
     const point = frame.toLocal(room.point)
     const polygons = room.shape ? toPlan(room.shape) : [[square(point, POINT_ROOM)]]
-    return { id: room.id, f, polygons, point, area: polygonsArea(polygons), label: roomLabel(room), kind: room.kind }
+    return { id: room.id, f, polygons, point, area: polygonsArea(polygons), label: roomLabel(room), name: roomName(room), code: room.code, kind: room.kind }
   })
 
   const feature = (rings: XY[][], props: Props): Feature<Polygon, Props> => ({
@@ -127,6 +123,21 @@ export function roomLabel(room: Room): string | null {
   if (!word) return room.code
   return room.code ? `${room.code} · ${word}` : word
 }
+
+/**
+ * What the first line of a room's label says (#212): a word for toilets, lifts
+ * and stairs, otherwise the room's name. Null when the name is empty or only
+ * repeats the code, so the label shows just the code.
+ */
+export function roomName(room: Room): string | null {
+  const word = KIND_WORDS[room.kind]
+  if (word) return word
+  const name = room.name.trim()
+  return name && name !== room.code && !PLACEHOLDER_NAME.test(name) ? name : null
+}
+
+/** Names the map source gives spaces it has no real name for ("Unclassified Facilities", "Nonasgn Rentable"). */
+const PLACEHOLDER_NAME = /^(unclassified|nonasgn|non-assignable|unassigned)\b/i
 
 const collection = (features: Feature[]): FeatureCollection => ({ type: 'FeatureCollection', features })
 

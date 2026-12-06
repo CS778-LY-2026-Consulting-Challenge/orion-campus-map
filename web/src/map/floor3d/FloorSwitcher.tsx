@@ -1,6 +1,8 @@
-// The floor switcher (#123): one button per floor, top floor first, like a lift
-// panel. Pointing at a level previews it; clicking or pressing it goes in.
-// Arrow keys also switch floors (handled by the 3D view).
+// The floor rail (#123, restyled in #212 after the Figma design): up and down
+// arrows around one button per floor, top floor first, like a lift panel.
+// Pointing at a level previews it; clicking or pressing it goes in. Arrow keys
+// also switch floors (handled by the 3D view).
+import { Icon } from '../../shared/brand'
 
 type Props = {
   /** Floor names, bottom floor first. */
@@ -11,11 +13,19 @@ type Props = {
   marked: Set<number | undefined>
   onPreview: (f: number) => void
   onEnter: (f: number) => void
+  /** Move one floor up or down, like the arrow keys. */
+  onStep: (dir: 'up' | 'down') => void
 }
 
-export function FloorSwitcher({ names, focus, inside, marked, onPreview, onEnter }: Props) {
+export function FloorSwitcher({ names, focus, inside, marked, onPreview, onEnter, onStep }: Props) {
+  const top = names.length - 1
   return (
     <nav className="b3d-floors" aria-label="Levels">
+      <span className="b3d-floors-label" aria-hidden="true">Floors</span>
+      <button type="button" className="b3d-step" aria-label="Up one level" title="Up one level (↑)"
+        disabled={focus === top} onClick={() => onStep('up')}>
+        <Icon name="up" size={20} />
+      </button>
       {names.map((name, f) => ({ name, f })).reverse().map(({ name, f }) => {
         const on = f === focus
         return (
@@ -32,6 +42,10 @@ export function FloorSwitcher({ names, focus, inside, marked, onPreview, onEnter
           </button>
         )
       })}
+      <button type="button" className="b3d-step" aria-label="Down one level" title="Down one level (↓)"
+        disabled={focus === 0} onClick={() => onStep('down')}>
+        <Icon name="down" size={20} />
+      </button>
     </nav>
   )
 }

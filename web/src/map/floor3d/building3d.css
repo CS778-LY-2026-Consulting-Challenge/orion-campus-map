@@ -1,15 +1,11 @@
-/* The 3D building view (#122, #123). Light theme; orange marks the floor or room in view. */
+/* The 3D building view (#122, #123), styled after the Figma design (#212) with
+   the design tokens in web/src/theme/tokens.css (#110, #111, #112). */
 .b3d {
-  --b3d-ink: #13263a;
-  --b3d-muted: #5b6f82;
-  --b3d-line: #dde4eb;
-  --b3d-raised: #eef2f6;
-  --b3d-accent: #ff7a45;
   position: fixed;
   inset: 0;
   overflow: hidden;
-  color: var(--b3d-ink);
-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--ink);
+  font-family: var(--font-body);
 }
 
 .b3d-map {
@@ -34,23 +30,53 @@
   will-change: transform;
 }
 
+/* Room labels: name over code, in a white pill (#112). */
 .b3d-label {
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.88);
-  box-shadow: 0 1px 4px rgba(19, 38, 58, 0.18);
-  font-size: 11px;
-  font-weight: 700;
+  /* MapLibre sets its own font on the map; labels use the app's. */
+  font-family: var(--font-body);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 2px 10px;
+  border: 1px solid var(--label-stroke);
+  border-radius: var(--radius-pill);
+  background: var(--label-bg);
+  box-shadow: 0 2px 6px rgba(58, 42, 42, 0.12);
+  line-height: 1.2;
+  text-align: center;
   white-space: nowrap;
 }
 
+.b3d-label strong {
+  color: var(--ink);
+  font-size: var(--label-name-size);
+  font-weight: var(--label-name-weight);
+}
+
+.b3d-label small {
+  color: var(--label-code-color);
+  font-size: var(--label-code-size);
+  font-weight: var(--label-code-weight);
+}
+
+.b3d-label.is-selected {
+  border-color: var(--label-selected-bg);
+  background: var(--label-selected-bg);
+}
+
+.b3d-label.is-selected strong { color: var(--on-primary); }
+.b3d-label.is-selected small { color: var(--label-selected-code); }
+
 .b3d-facility {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   padding: 0;
-  border: 2px solid var(--b3d-ink);
+  border: 2px solid var(--ink);
   border-radius: 50%;
-  background: #fff;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-float);
   cursor: pointer;
   pointer-events: auto;
 }
@@ -61,162 +87,238 @@
 }
 
 .b3d-facility.is-highlighted {
-  width: 20px;
-  height: 20px;
-  border-color: #fff;
-  background: var(--b3d-accent);
-  box-shadow: 0 0 0 4px rgba(255, 122, 69, 0.35);
+  width: 22px;
+  height: 22px;
+  background: var(--accent-star);
+  box-shadow: 0 0 0 4px rgba(254, 210, 77, 0.45);
 }
 
 .b3d-facility.is-selected {
-  outline: 3px solid var(--b3d-ink);
+  outline: var(--focus-ring-width) solid var(--brand-plum);
   outline-offset: 2px;
 }
 
-.b3d-bar,
-.b3d-floors,
-.b3d-reset,
-.b3d-flat {
-  background: rgba(255, 255, 255, 0.96);
-  border: 1px solid var(--b3d-line);
-  border-radius: 14px;
-  box-shadow: 0 6px 24px rgba(19, 38, 58, 0.14);
+.b3d button {
+  font: inherit;
+  color: inherit;
 }
 
-.b3d-bar {
+/* Top left: the back button, then the building and floor. */
+.b3d-top {
   position: absolute;
-  top: 12px;
-  left: 12px;
-  right: 12px;
-  max-width: 400px;
+  top: var(--space-3);
+  left: var(--space-3);
+  right: calc(var(--rail-width) + var(--space-6));
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  pointer-events: none;
 }
 
-.b3d-title { display: grid; min-width: 0; }
-.b3d-title strong { font-size: 19px; line-height: 1.15; }
-.b3d-title span { color: var(--b3d-muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-.b3d button { font: inherit; color: inherit; }
+.b3d-top > * { pointer-events: auto; }
 
 .b3d-back {
-  width: 38px;
-  height: 38px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border: none;
-  border-radius: 10px;
-  background: var(--b3d-raised);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap-min);
+  padding: 0 14px 0 10px;
+  border: 2px solid rgba(58, 42, 42, 0.14);
+  border-radius: 15px;
+  background: var(--surface-sheet);
+  box-shadow: var(--shadow-float);
+  font-size: 13px;
+  font-weight: 800;
   cursor: pointer;
 }
 
+.b3d .b3d-back { color: var(--brand-plum); }
+
+.b3d-back:hover { background: var(--surface-kiwi); }
+
+.b3d-title {
+  display: grid;
+  max-width: 100%;
+  padding: 9px 13px;
+  border: 2px solid rgba(53, 25, 66, 0.1);
+  border-radius: 14px;
+  background: rgba(254, 253, 248, 0.94);
+  box-shadow: var(--shadow-float);
+}
+
+.b3d-title span,
+.b3d-title small {
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.b3d-title strong {
+  color: var(--brand-plum);
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+/* Right: the floor rail, the reset button and the 2D/3D button. */
 .b3d-side {
   position: absolute;
-  right: var(--b3d-controls-right, 12px);
+  right: var(--b3d-controls-right, var(--space-4));
   top: 50%;
   transform: translateY(-50%);
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 10px;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .b3d-floors {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 2px;
-  padding: 5px;
+  width: var(--rail-width);
+  padding: 4px;
+  border: 2px solid rgba(53, 25, 66, 0.13);
+  border-radius: 17px;
+  background: var(--surface-sheet);
+  box-shadow: var(--shadow-float);
+}
+
+.b3d-floors-label {
+  margin: 2px 0 1px;
+  color: var(--ink-muted);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.b3d-floor,
+.b3d-step {
+  position: relative;
+  width: var(--rail-button);
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
 }
 
 .b3d-floor {
-  position: relative;
-  width: 44px;
   height: 40px;
-  border: none;
-  border-radius: 9px;
-  background: transparent;
+  font-family: var(--font-display);
   font-size: 17px;
-  font-weight: 900;
-  cursor: pointer;
-  transition: background 0.25s, box-shadow 0.25s;
+  font-weight: 700;
+  transition: background 0.25s, color 0.25s;
 }
 
-.b3d-floor:hover { background: var(--b3d-raised); }
+.b3d .b3d-step {
+  display: grid;
+  height: 32px;
+  place-items: center;
+  color: var(--brand-plum);
+}
 
-.b3d-floor[aria-pressed='true'] {
-  background: var(--b3d-accent);
-  /* Dark text on the orange: about 6:1, WCAG AA (#77). */
-  color: var(--b3d-ink);
-  box-shadow: 0 4px 14px rgba(255, 122, 69, 0.35);
+.b3d-floor:hover,
+.b3d-step:hover:not(:disabled) { background: var(--surface-kiwi); }
+
+.b3d .b3d-step:disabled {
+  color: var(--disabled-edge);
+  cursor: default;
+}
+
+.b3d .b3d-floor[aria-pressed='true'] {
+  background: var(--rail-current-bg);
+  /* White on the green: about 5.3:1, WCAG AA (#77). */
+  color: var(--rail-current-fg);
+  box-shadow: 0 3px 0 var(--primary-edge);
 }
 
 .b3d-dot {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 7px;
-  height: 7px;
+  top: 4px;
+  right: 4px;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--ink);
   border-radius: 50%;
-  background: var(--b3d-accent);
+  background: var(--accent-star);
 }
 
-.b3d-floor[aria-pressed='true'] .b3d-dot { background: var(--b3d-ink); }
+.b3d-floor[aria-pressed='true'] .b3d-dot { border-color: var(--on-primary); }
 
-.b3d-reset,
-.b3d-flat {
-  width: 46px;
-  height: 40px;
+.b3d .b3d-flat {
+  width: var(--rail-width);
+  height: var(--tap-min);
+  border: 2px solid rgba(53, 25, 66, 0.13);
+  border-radius: 14px;
+  background: var(--rail-layers-bg);
+  box-shadow: var(--shadow-float);
+  color: var(--brand-plum);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
   cursor: pointer;
 }
 
-.b3d-reset {
+.b3d .b3d-reset {
   display: grid;
+  width: var(--rail-width);
+  height: var(--tap-min);
   place-items: center;
+  border: 2px solid rgba(53, 25, 66, 0.13);
+  border-radius: 14px;
+  background: var(--surface-sheet);
+  box-shadow: var(--shadow-float);
+  color: var(--brand-plum);
+  cursor: pointer;
 }
 
-.b3d-flat {
-  border: none;
-  background: var(--b3d-accent);
-  color: var(--b3d-ink);
-  font-weight: 900;
-}
+.b3d-reset:hover { background: var(--surface-kiwi); }
 
+/* How to move the view, bottom left. */
 .b3d-gestures {
   position: absolute;
-  left: 12px;
-  bottom: calc(12px + env(safe-area-inset-bottom));
+  left: var(--space-3);
+  bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
   max-width: calc(100% - 24px);
   margin: 0;
-  padding: 4px 8px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.96);
-  color: var(--b3d-ink);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(254, 253, 248, 0.94);
+  color: var(--ink-muted);
   font-size: 11px;
+  font-weight: 700;
   pointer-events: none;
 }
 
 .b3d-touch-gestures { display: none; }
 
 .b3d button:focus-visible {
-  outline: 2px solid var(--b3d-accent);
-  outline-offset: 2px;
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-gap);
 }
 
 @media (max-width: 600px) {
-  .b3d-side { top: 112px; transform: none; }
+  .b3d-side { top: 150px; transform: none; right: var(--b3d-controls-right, var(--space-3)); }
+  .b3d-title strong { font-size: 18px; }
 }
 
 @media (pointer: coarse) {
   .b3d-mouse-gestures { display: none; }
   .b3d-touch-gestures { display: inline; }
-  .b3d-back, .b3d-floor, .b3d-reset, .b3d-flat { min-height: var(--tap-min); }
-  .b3d-back { min-width: var(--tap-min); }
 }
 
+/* Short landscape screens: the back button and title in one row, the controls in a row at the bottom. */
 @media (max-height: 560px) {
+  .b3d-top { flex-direction: row; align-items: center; }
+  .b3d-title { padding: 5px 12px; }
+  .b3d-title small { display: none; }
   .b3d-side {
     inset: auto var(--b3d-controls-right, 12px) calc(12px + env(safe-area-inset-bottom)) 12px;
     flex-direction: row;
@@ -224,9 +326,11 @@
     align-items: center;
     transform: none;
   }
-  .b3d-floors { min-width: 0; flex-direction: row; overflow-x: auto; }
-  .b3d-floor { min-width: 32px; }
-  .b3d-reset, .b3d-flat { flex: none; }
+  .b3d-floors { width: auto; min-width: 0; flex-direction: row; overflow-x: auto; }
+  .b3d-floors-label { display: none; }
+  .b3d .b3d-floor { width: 40px; flex: none; }
+  .b3d .b3d-step { width: 36px; height: 40px; flex: none; }
+  .b3d .b3d-reset, .b3d .b3d-flat { flex: none; }
   .b3d-gestures { bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
 

@@ -22,11 +22,11 @@ import './building3d.css'
 import { panBuilding, planPointAt, projector } from './camera'
 import { FloorSwitcher } from './FloorSwitcher'
 import { TILE_ZOOM, makeFrame, type XY } from './frame'
+import { PALETTE } from './palette'
 import { LAYERS, SLAB, STOREY, buildScene, inPolygon, roomAt } from './scene'
 import { BASE, floorForKey, floorPoses, floorUnder, type FloorPose } from './stack'
 
-const ACCENT = '#ff7a45'
-const BACKGROUND = '#e9eef3'
+const BACKGROUND = PALETTE.background
 const OVERVIEW = { pitch: 58, bearing: -32 }
 const INSIDE = { pitch: 50, bearing: -24 }
 const SELECTED = ['boolean', ['feature-state', 'selected'], false] as maplibregl.ExpressionSpecification
@@ -41,10 +41,10 @@ const STYLE: maplibregl.StyleSpecification = {
   layers: [{ id: 'background', type: 'background', paint: { 'background-color': BACKGROUND } }],
 }
 
-// Keep the building clear of the top bar and the floor switcher.
+// Keep the building clear of the back button, the title and the floor rail.
 const padding = (el: HTMLElement) => {
   if (el.clientHeight <= 560) return { top: 88, bottom: 76, left: 16, right: 16 }
-  return el.clientWidth < 600 ? { top: 120, bottom: 30, left: 10, right: 76 } : { top: 100, bottom: 40, left: 40, right: 220 }
+  return el.clientWidth < 600 ? { top: 150, bottom: 30, left: 10, right: 76 } : { top: 100, bottom: 40, left: 40, right: 220 }
 }
 
 // Each floor's parts sit `o` metres up; the selected room's tile lifts a little.
@@ -55,14 +55,14 @@ const heights = (o: number) => ({
 })
 // The selected room's tile and walls stand out; a hovered tile is lightly tinted.
 const COLOUR = ['case',
-  SELECTED, ['match', ['get', 'part'], 'tile', ACCENT, 'wall', '#ff9a6b', ['get', 'c']],
-  HOVER, ['match', ['get', 'part'], 'tile', '#ffd9c4', ['get', 'c']],
+  SELECTED, ['match', ['get', 'part'], 'tile', PALETTE.selected, 'wall', PALETTE.selectedWall, ['get', 'c']],
+  HOVER, ['match', ['get', 'part'], 'tile', PALETTE.hover, ['get', 'c']],
   ['get', 'c'],
 ] as maplibregl.ExpressionSpecification
-const EDGE = '#8aa0b8'
+const EDGE = PALETTE.edgeOther
 
 type Camera = { center: maplibregl.LngLatLike; zoom: number; pitch: number; bearing: number; elevation: number }
-type Marker = { key: string; f: number; xy: XY; lift: number; text: string; facilityId?: string; highlighted?: boolean; area: number }
+type Marker = { key: string; f: number; xy: XY; lift: number; text: string; sub?: string; roomId?: string; facilityId?: string; highlighted?: boolean; area: number }
 
 type Props = CampusMapProps & {
   selected: MapSelection
@@ -125,20 +125,21 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     })
     m.on('load', () => {
       m.setCenterClampedToGround(false)
-      m.setLight({ anchor: 'map', color: '#ffffff', intensity: 0.3, position: [1.3, 210, 36] })
+      // Soft light: walls stay white and rooms keep their colours (#112).
+      m.setLight({ anchor: 'map', color: '#ffffff', intensity: 0.15, position: [1.3, 210, 36] })
       // One source; each floor is three layers (opaque parts, outline band, glass skin).
       m.addSource('scene', { type: 'geojson', data: scene.features, maxzoom: TILE_ZOOM, promoteId: 'rid' })
       for (let f = 0; f < count; f++) {
         for (const layer of LAYERS) {
           m.addLayer({ id: `${layer}-${f}`, type: 'fill-extrusion', source: 'scene',
             filter: ['all', ['==', ['get', 'f'], f], ['==', ['get', 'layer'], layer]],
-            paint: { ...heights(poses.current[f].o), 'fill-extrusion-color': COLOUR } })
+            paint: { ...heights(poses.current[f].o), 'fill-extrusion-color': COLOUR, 'fill-extrusion-vertical-gradient': false } })
         }
       }
       // A roof over the whole building, shown only when the floors are together.
       const roofAt = BASE + count * STOREY
       m.addLayer({ id: 'roof', type: 'fill-extrusion', source: 'scene', filter: ['all', ['==', ['get', 'f'], count - 1], ['==', ['get', 'part'], 'slab']],
-        paint: { 'fill-extrusion-base': roofAt - 0.25, 'fill-extrusion-height': roofAt, 'fill-extrusion-color': '#d3dbe4', 'fill-extrusion-opacity': 1 } })
+        paint: { 'fill-extrusion-base': roofAt - 0.25, 'fill-extrusion-height': roofAt, 'fill-extrusion-color': PALETTE.roof, 'fill-extrusion-opacity': 1 } })
       // Zoom around the centre: MapLibre's pointer anchor is on the ground, far below the building.
       m.scrollZoom.enable({ around: 'center' })
       setMap(m)
@@ -243,10 +244,12 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         map.setPaintProperty(id, 'fill-extrusion-height', h['fill-extrusion-height'])
         map.setLayoutProperty(id, 'visibility', a > 0.01 ? 'visible' : 'none')
       }
-      map.setPaintProperty(`solid-${f}`, 'fill-extrusion-opacity', a)
-      map.setPaintProperty(`facade-${f}`, 'fill-extrusion-opacity', on ? (inside ? 0.12 : 0.22) : a * 0.5)
+      // Inside a floor (#112): floors above are faint outlines with no glass; floors below stay as glass.
+      const above = inside && focus !== null && f > focus
+      map.setPaintProperty(`solid-${f}`, 'fill-extrusion-opacity', above ? a * 0.4 : a)
+      map.setPaintProperty(`facade-${f}`, 'fill-extrusion-opacity', on ? (inside ? 0.12 : 0.22) : above ? 0 : a * 0.5)
       map.setPaintProperty(`edge-${f}`, 'fill-extrusion-opacity', on ? a : Math.min(0.5, a * 3.5))
-      map.setPaintProperty(`edge-${f}`, 'fill-extrusion-color', on ? ACCENT : EDGE)
+      map.setPaintProperty(`edge-${f}`, 'fill-extrusion-color', on ? PALETTE.edgeCurrent : EDGE)
     }
     const step = () => {
       let moving = false
@@ -260,7 +263,8 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       const r = ease(roof.current, roofGoal, 0.01)
       if (r !== roof.current) moving = true
       roof.current = r
-      map.setPaintProperty('roof', 'fill-extrusion-opacity', r)
+      // A glass roof: the top floor shows through it (--building-glass-opacity).
+      map.setPaintProperty('roof', 'fill-extrusion-opacity', r * 0.75)
       map.setLayoutProperty('roof', 'visibility', r > 0.01 ? 'visible' : 'none')
       if (moving) floorRaf.current = requestAnimationFrame(step)
     }
@@ -297,6 +301,13 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   }
   const preview = (f: number | null) => {
     if (!live.current.inside) setFocus(f)
+  }
+  // The rail's arrows move like the arrow keys.
+  const step = (dir: 'up' | 'down') => {
+    const next = floorForKey(dir === 'up' ? 'ArrowUp' : 'ArrowDown', focus, count)
+    if (next === null || next === focus) return
+    if (inside) enter(next)
+    else preview(next)
   }
   const toggleFlat = () => {
     if (focus === null) return
@@ -500,8 +511,9 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const markers = useMemo((): Marker[] => {
     if (!inside || focus === null) return []
     const rooms = scene.rooms
-      .filter((r) => r.f === focus && r.label)
-      .map((r): Marker => ({ key: `r:${r.id}`, f: r.f, xy: r.point, lift: 1.4, text: r.label ?? '', area: r.area }))
+      .filter((r) => r.f === focus && (r.label || r.name))
+      // Name over code (#212); just the code when the name adds nothing.
+      .map((r): Marker => ({ key: `r:${r.id}`, f: r.f, xy: r.point, lift: 1.4, text: r.name ?? r.label ?? '', sub: r.name ? r.code ?? undefined : undefined, roomId: r.id, area: r.area }))
     const facs = facilities
       .filter((x) => floorIndex.get(x.floorId) === focus)
       .map((x): Marker => ({ key: `f:${x.id}`, f: focus, xy: frame.toLocal(x.point), lift: 2.2, text: x.name, facilityId: x.id, highlighted: highlighted.has(x.id), area: Infinity }))
@@ -561,7 +573,15 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
               if (el) markerEls.current.set(mk.key, el)
               else markerEls.current.delete(mk.key)
             }
-            if (!mk.facilityId) return <div key={mk.key} ref={ref} className="b3d-label" aria-hidden="true">{mk.text}</div>
+            if (!mk.facilityId) {
+              const on = selected?.kind === 'room' && selected.id === mk.roomId
+              return (
+                <div key={mk.key} ref={ref} className={`b3d-label${on ? ' is-selected' : ''}`} aria-hidden="true">
+                  <strong>{mk.text}</strong>
+                  {mk.sub && <small>{mk.sub}</small>}
+                </div>
+              )
+            }
             const id = mk.facilityId
             const on = selected?.kind === 'facility' && selected.id === id
             return (
@@ -577,28 +597,24 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         map.getCanvasContainer(),
       )}
 
-      <header className="b3d-bar">
+      {/* b3d-bar: the place card's styles (#210) still place the header by this name. */}
+      <header className="b3d-top b3d-bar">
         {inside && current ? (
-          <>
-            <button ref={entryFocus} type="button" className="b3d-back" onClick={back} aria-label="Back to all levels" title="Back to all levels (Esc)">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-            </button>
-            <div className="b3d-title" aria-live="polite">
-              <strong>Level {current.name}</strong>
-              <span>{building.building.name}</span>
-            </div>
-          </>
+          <button ref={entryFocus} type="button" className="b3d-back" onClick={back} aria-label="Back to all levels" title="Back to all levels (Esc)">
+            <Icon name="back" size={20} />
+            All floors
+          </button>
         ) : (
-          <>
-            <button ref={entryFocus} type="button" className="b3d-back" onClick={onClose} aria-label="Back to the campus map" title="Back to the campus map (Esc)">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-            </button>
-            <div className="b3d-title" aria-live="polite">
-              <strong>{building.building.name}</strong>
-              <span>{current ? `Level ${current.name}: click to go in` : 'Choose a level'}</span>
-            </div>
-          </>
+          <button ref={entryFocus} type="button" className="b3d-back" onClick={onClose} aria-label="Back to the campus map" title="Back to the campus map (Esc)">
+            <Icon name="back" size={20} />
+            Campus map
+          </button>
         )}
+        <div className="b3d-title" aria-live="polite">
+          <span>{building.building.name}</span>
+          <strong>{current ? `Floor ${current.name}` : 'All floors'}</strong>
+          {!inside && <small>{current ? 'Click or tap again to go in' : 'Choose a floor'}</small>}
+        </div>
       </header>
 
       <div className="b3d-side">
@@ -609,6 +625,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
           marked={highlightedFloors}
           onPreview={preview}
           onEnter={(f) => (inside && f === focus ? undefined : enter(f))}
+          onStep={step}
         />
         <button type="button" className="b3d-reset" onClick={resetView} aria-label="Reset view" title="Reset view">
           <Icon name="locate" size={22} />
