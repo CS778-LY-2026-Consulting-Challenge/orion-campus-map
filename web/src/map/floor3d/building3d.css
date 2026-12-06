@@ -1,9 +1,11 @@
-/* The 3D building view (#122, #123). Light theme; orange marks the floor or room in view. */
+/* The 3D building view (#122, #123). Orange marks the floor or room on the map. */
+.indoor-view {
+  --b3d-rail-width: calc(var(--tap-min) + var(--space-6));
+  --b3d-rail-clearance: calc(max(var(--space-3), env(safe-area-inset-right)) + var(--b3d-rail-width) + var(--space-3));
+}
+
 .b3d {
   --b3d-ink: #13263a;
-  --b3d-muted: #5b6f82;
-  --b3d-line: #dde4eb;
-  --b3d-raised: #eef2f6;
   --b3d-accent: #ff7a45;
   position: fixed;
   inset: 0;
@@ -74,83 +76,98 @@
 }
 
 .b3d-bar,
-.b3d-floors,
-.b3d-reset,
-.b3d-flat {
-  background: rgba(255, 255, 255, 0.96);
-  border: 1px solid var(--b3d-line);
-  border-radius: 14px;
-  box-shadow: 0 6px 24px rgba(19, 38, 58, 0.14);
+.b3d-side {
+  background: var(--surface-sheet);
+  border: 1px solid var(--divider);
+  border-radius: var(--sheet-radius);
+  box-shadow: var(--shadow-float);
+  color: var(--ink);
+  font-family: var(--font-body);
 }
 
 .b3d-bar {
   position: absolute;
-  top: 12px;
-  left: 12px;
-  right: 12px;
-  max-width: 400px;
+  top: max(var(--space-3), env(safe-area-inset-top));
+  left: var(--space-3);
+  right: var(--space-3);
+  max-width: var(--place-sheet-width, 416px);
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
 }
 
 .b3d-title { display: grid; min-width: 0; }
-.b3d-title strong { font-size: 19px; line-height: 1.15; }
-.b3d-title span { color: var(--b3d-muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.b3d-title strong { color: var(--brand-plum); font: 600 21px/1.15 var(--font-display); }
+.b3d-title span { color: var(--ink-muted); font-size: 13px; font-weight: 700; }
+.b3d-title > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.b3d button { font: inherit; color: inherit; }
+:where(.b3d) button { font: inherit; color: inherit; }
 
-.b3d-back {
-  width: 38px;
-  height: 38px;
+.b3d-back,
+.b3d-reset,
+.b3d-flat {
+  width: var(--tap-min);
+  height: var(--tap-min);
   flex: none;
   display: grid;
   place-items: center;
-  border: none;
-  border-radius: 10px;
-  background: var(--b3d-raised);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-kiwi);
+  color: var(--primary);
+  font-weight: 800;
   cursor: pointer;
 }
 
+.b3d-back:hover,
+.b3d-reset:hover,
+.b3d-flat:hover { background: var(--map-context-building); }
+
 .b3d-side {
   position: absolute;
-  right: var(--b3d-controls-right, 12px);
+  right: max(var(--space-3), env(safe-area-inset-right));
   top: 50%;
   transform: translateY(-50%);
   display: flex;
+  width: var(--b3d-rail-width);
+  max-height: calc(100dvh - 2 * var(--space-3) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   flex-direction: column;
-  align-items: flex-end;
-  gap: 10px;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
 }
 
 .b3d-floors {
   display: flex;
   flex-direction: column;
+  min-height: 0;
   gap: 2px;
-  padding: 5px;
+  overflow-y: auto;
+  padding: var(--space-1);
+  scrollbar-width: thin;
 }
 
 .b3d-floor {
   position: relative;
-  width: 44px;
-  height: 40px;
-  border: none;
-  border-radius: 9px;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  flex: none;
+  border: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
-  font-size: 17px;
-  font-weight: 900;
+  font-size: 16px;
+  font-weight: 800;
   cursor: pointer;
-  transition: background 0.25s, box-shadow 0.25s;
+  transition: background-color 0.25s, color 0.25s;
 }
 
-.b3d-floor:hover { background: var(--b3d-raised); }
+.b3d-floor:hover { background: var(--surface-kiwi); }
 
 .b3d-floor[aria-pressed='true'] {
-  background: var(--b3d-accent);
-  /* Dark text on the orange: about 6:1, WCAG AA (#77). */
-  color: var(--b3d-ink);
-  box-shadow: 0 4px 14px rgba(255, 122, 69, 0.35);
+  background: var(--rail-current-bg);
+  color: var(--rail-current-fg);
 }
 
 .b3d-dot {
@@ -163,26 +180,7 @@
   background: var(--b3d-accent);
 }
 
-.b3d-floor[aria-pressed='true'] .b3d-dot { background: var(--b3d-ink); }
-
-.b3d-reset,
-.b3d-flat {
-  width: 46px;
-  height: 40px;
-  cursor: pointer;
-}
-
-.b3d-reset {
-  display: grid;
-  place-items: center;
-}
-
-.b3d-flat {
-  border: none;
-  background: var(--b3d-accent);
-  color: var(--b3d-ink);
-  font-weight: 900;
-}
+.b3d-floor[aria-pressed='true'] .b3d-dot { background: currentColor; }
 
 .b3d-gestures {
   position: absolute;
@@ -200,34 +198,50 @@
 
 .b3d-touch-gestures { display: none; }
 
-.b3d button:focus-visible {
-  outline: 2px solid var(--b3d-accent);
-  outline-offset: 2px;
+:where(.b3d) button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-gap);
 }
-
-@media (max-width: 600px) {
-  .b3d-side { top: 112px; transform: none; }
-}
+.b3d-floor:focus-visible { outline-offset: calc(-1 * var(--focus-ring-width)); }
+.b3d-floor[aria-pressed='true']:focus-visible { outline-color: var(--rail-current-fg); }
 
 @media (pointer: coarse) {
   .b3d-mouse-gestures { display: none; }
   .b3d-touch-gestures { display: inline; }
-  .b3d-back, .b3d-floor, .b3d-reset, .b3d-flat { min-height: var(--tap-min); }
-  .b3d-back { min-width: var(--tap-min); }
 }
 
-@media (max-height: 560px) {
+@media (orientation: landscape) and ((width < 760px) or (height <= 560px)) {
+  .b3d-bar { right: var(--b3d-rail-clearance); }
   .b3d-side {
-    inset: auto var(--b3d-controls-right, 12px) calc(12px + env(safe-area-inset-bottom)) 12px;
-    flex-direction: row;
-    justify-content: flex-end;
-    align-items: center;
+    top: max(var(--space-3), env(safe-area-inset-top));
     transform: none;
   }
+}
+
+@media (orientation: portrait) {
+  .indoor-view { --b3d-overlay-clearance: 168px; }
+  .b3d {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    padding: max(var(--space-3), env(safe-area-inset-top)) var(--space-3) 0;
+  }
+  .b3d-bar, .b3d-side { position: relative; inset: auto; }
+  .b3d-bar { width: 100%; }
+  .b3d-side {
+    width: max-content;
+    max-width: 100%;
+    transform: none;
+    flex-direction: row;
+  }
   .b3d-floors { min-width: 0; flex-direction: row; overflow-x: auto; }
-  .b3d-floor { min-width: 32px; }
-  .b3d-reset, .b3d-flat { flex: none; }
-  .b3d-gestures { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
+
+@media (orientation: portrait) and (width < 420px) {
+  .indoor-view { --b3d-overlay-clearance: 216px; }
+  .b3d-side { flex-wrap: wrap; justify-content: center; }
+  .b3d-floors { flex-basis: 100%; justify-content: safe center; }
 }
 
 @media (prefers-reduced-motion: reduce) {
