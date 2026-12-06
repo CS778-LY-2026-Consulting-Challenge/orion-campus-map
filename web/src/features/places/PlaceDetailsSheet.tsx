@@ -40,9 +40,7 @@ export function PlaceDetailsSheet({ details, building, onClose }: {
           close()
         }
       }}>
-      <span className="place-sheet-handle" aria-hidden="true" />
       <header className="place-sheet-heading">
-        <button type="button" className="place-sheet-back" onClick={close}><Icon name="back" size={18} /> Back</button>
         <div><span className="place-sheet-eyebrow">{typeLabel}</span><h2 ref={headingRef} tabIndex={-1}>{item.name}</h2></div>
         <button type="button" className="place-sheet-close" aria-label="Close details" onClick={close}><Icon name="close" size={22} /></button>
       </header>
