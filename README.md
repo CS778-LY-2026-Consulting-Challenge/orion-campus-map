@@ -47,7 +47,7 @@ npm test
 npm run build
 ```
 
-The API tests empty their database before each test, so they need one of their own, never the development or production database. Locally, store its connection string as `dotnet user-secrets set 'ConnectionStrings:OrionTest' '<test database>' --project api/Orion.Api`; the tests refuse to run if it matches `ConnectionStrings:Orion`.
+The API tests create their own database for each run, empty it before each test and drop it at the end, so they never change a database anyone else uses. They need a PostgreSQL connection whose role can create databases. Locally, store it as `dotnet user-secrets set 'ConnectionStrings:OrionTest' '<connection string>' --project api/Orion.Api`; the development connection works, because the tests only connect with it to create and drop theirs.
 
 Pull requests run these checks in one read-only GitHub Actions job, with a throwaway PostgreSQL for the API tests. The workflow does not deploy or upload build artifacts. It cancels an older run when the same pull request gets a new commit.
 
