@@ -96,13 +96,17 @@ type Props = CampusMapProps & {
   filterCount?: number
   /** The filter sheet is showing. */
   filterOpen?: boolean
+  /** Start or stop adding a facility (#168): while adding, a tap on the floor picks its location. */
+  onAddFacility?: () => void
+  /** The add sheet is showing. */
+  addOpen?: boolean
   /** Rooms that match the facility filter (#160), highlighted like matching facilities. */
   highlightedRoomIds?: string[]
   /** The place card or the filter sheet; it shows the map actions beside it. */
   renderPlaceDetails: (mapActions: ReactNode) => ReactNode
 }
 
-export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onClose, renderPlaceDetails, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds }: Props) {
+export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onClose, renderPlaceDetails, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds, onAddFacility, addOpen = false }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const count = floors.length
   const frame = useMemo(() => makeFrame(building.building.shape), [building])
@@ -757,6 +761,12 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const current = focus === null ? null : floors[focus]
   const mapActions = (
     <div className="b3d-map-actions" role="group" aria-label="Map controls">
+      {onAddFacility && (
+        <button type="button" className={`b3d-add${addOpen ? ' is-active' : ''}`} onClick={onAddFacility} aria-expanded={addOpen}
+          aria-label="Add a facility" title="Add a facility">
+          <Icon name="add" size={22} />
+        </button>
+      )}
       {onFilter && (
         <button type="button" className={`b3d-filter${filterCount ? ' is-active' : ''}`} onClick={onFilter} aria-expanded={filterOpen}
           aria-label={filterCount ? `Filter facility types, ${filterCount} chosen` : 'Filter facility types'} title="Filter facility types">

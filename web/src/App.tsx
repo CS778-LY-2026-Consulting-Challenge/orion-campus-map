@@ -11,7 +11,8 @@ import { resolvePlaceDetails, type PlaceDetails } from './features/places/placeD
 import { PlaceDetailsSheet } from './features/places/PlaceDetailsSheet'
 import { FILTER_TYPES, countByFloor, filterPlaces, matchedFacilityIds, matchedRoomIds, type FilterChoice, type PlaceResult } from './features/filter/filter'
 import { FilterSheet } from './features/filter/FilterSheet'
-import type { BuildingData, FacilityType, MapSelection } from './shared/types'
+import { AddLocationSheet } from './features/add/AddLocationSheet'
+import type { BuildingData, FacilityType, MapSelection, PickedLocation } from './shared/types'
 
 // The pilot building, Kate Edger Information Commons (#79): the only building
 // with a 3D view in the MVP.
@@ -36,6 +37,10 @@ function App() {
   // The facility type filter (#160): chosen on the campus map or in 3D.
   const [filter, setFilter] = useState<FilterChoice>({ types: [], onlyWorking: false })
   const [filterOpen, setFilterOpen] = useState(false)
+  // Adding a facility (#168): while adding, a tap on the 3D floor picks its
+  // location. The add form (#150) will choose the type and save it.
+  const [adding, setAdding] = useState(false)
+  const [picked, setPicked] = useState<PickedLocation | null>(null)
   const results = useMemo(() => building ? filterPlaces(building, facilities, filter) : [], [building, facilities, filter])
   const highlightedFacilityIds = useMemo(() => matchedFacilityIds(results), [results])
   const highlightedRoomIds = useMemo(() => matchedRoomIds(results), [results])
@@ -92,6 +97,7 @@ function App() {
     setEntryStage('preparing')
     setPlace(null)
     setFilterOpen(false)
+    setAdding(false)
   }
 
   const openResult = (result: PlaceResult) => {
@@ -148,14 +154,26 @@ function App() {
             onSelect={(selection) => setPlace(selection === null ? null : {
               details: resolvePlaceDetails(selection, building, facilities), showDetails: true,
             })}
-            pickingLocation={false}
-            onPickLocation={() => {}}
+            pickingLocation={adding}
+            onPickLocation={setPicked}
+            addOpen={adding}
+            onAddFacility={() => {
+              // The button starts and stops adding; a new start forgets the last pin.
+              if (adding) {
+                setAdding(false)
+                return
+              }
+              setAdding(true)
+              setPicked(null)
+              setFilterOpen(false)
+              setPlace(null)
+            }}
             onReady={revealBuilding}
             onClose={close3D}
             matchCounts={matchCounts}
             highlightedRoomIds={highlightedRoomIds}
             filterCount={filter.types.length}
-            filterOpen={filterOpen && !place?.showDetails}
+            filterOpen={filterOpen && !place?.showDetails && !adding}
             onFilter={() => {
               // The button opens and closes the filter; it also brings it back over a place card.
               if (filterOpen && !place?.showDetails) {
@@ -163,9 +181,14 @@ function App() {
                 return
               }
               setFilterOpen(true)
+              setAdding(false)
               setPlace((p) => p && { ...p, showDetails: false })
             }}
-            renderPlaceDetails={(mapActions) => place?.showDetails ? (
+            renderPlaceDetails={(mapActions) => adding ? (
+              <AddLocationSheet building={building} location={picked} onClose={() => setAdding(false)}>
+                {mapActions}
+              </AddLocationSheet>
+            ) : place?.showDetails ? (
               <PlaceDetailsSheet key={`${place.details.kind}:${place.details.item.id}`}
                 details={place.details} building={building.building}
                 onClose={() => setPlace({ ...place, showDetails: false })}>

@@ -390,7 +390,8 @@
 
 .b3d-floor[aria-pressed='true'] .b3d-count { box-shadow: 0 0 0 2px var(--on-primary); }
 
-.b3d .b3d-filter {
+.b3d .b3d-filter,
+.b3d .b3d-add {
   position: relative;
   display: grid;
   width: var(--tap-min);
@@ -405,7 +406,8 @@
   cursor: pointer;
 }
 
-.b3d .b3d-filter.is-active { background: var(--brand-plum); color: var(--on-primary); }
+.b3d .b3d-filter.is-active,
+.b3d .b3d-add.is-active { background: var(--brand-plum); color: var(--on-primary); }
 
 .b3d-filter-count {
   position: absolute;
