@@ -145,6 +145,12 @@ export class Island {
   private readonly lampMat = new THREE.MeshStandardMaterial({ color: '#FFF3DC', emissive: '#FFB65C', emissiveIntensity: 0, roughness: 0.3 })
   private readonly haloMat: THREE.SpriteMaterial
   private readonly poolMat: THREE.MeshBasicMaterial
+  /**
+   * The lamps' real lights, kept apart from the island and never hidden, only
+   * dimmed: three.js builds its shaders for the number of lights in view, so a
+   * light that disappears with the island would make every material recompile.
+   */
+  readonly lamps = new THREE.Group()
   private readonly lights: THREE.PointLight[] = []
   private readonly frostables: Frostable[] = []
   private readonly fading: THREE.Material[] = []
@@ -160,6 +166,7 @@ export class Island {
     const { cx, cy, hx, hy } = box
     // Everything is laid out in the building's own direction, and the group turns it into place.
     this.group.rotation.z = box.angle
+    this.lamps.rotation.z = box.angle
     const footprint = turnAll(plan, -box.angle)
     const outer = footprint.flatMap(([ring]) => ring)
     const b = {
@@ -415,7 +422,7 @@ export class Island {
       const light = new THREE.PointLight('#FFB866', 0, 22, 1.5)
       light.position.set(x, y, 4.2)
       this.lights.push(light)
-      add(light)
+      this.lamps.add(light)
     }
 
     // Café tables with umbrellas, benches and a bike rack by the entrance.
@@ -532,6 +539,7 @@ export class Island {
   private applyGlow() {
     this.haloMat.opacity = this.glow * 0.85 * this.alpha
     this.poolMat.opacity = this.glow * 0.42 * this.alpha
+    for (const l of this.lights) l.intensity = this.glow * 60 * this.alpha
   }
 
   /** Colours and lights that follow the time of day and the weather. */
@@ -547,7 +555,6 @@ export class Island {
     this.pavingMat.roughness = 0.85 - 0.55 * look.wet
     this.glow = look.glow
     this.lampMat.emissiveIntensity = look.glow * 3.2
-    for (const l of this.lights) l.intensity = look.glow * 60
     this.applyGlow()
     if (Math.abs(look.frost - this.frost) > 0.002) {
       this.frost = look.frost

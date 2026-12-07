@@ -7,7 +7,7 @@
 // - Inside: the floor in view stays put and the others move far away as faint
 //   ghosts; in the flat plan view they are hidden.
 import type { XY } from './frame'
-import { STOREY } from './scene'
+import { STOREY, inPolygon } from './scene'
 
 /** Height of the bottom floor: the building floats so lower floors have room to move down. */
 export const BASE = 120
@@ -34,41 +34,46 @@ export function floorPoses(count: number, focus: number | null, inside: boolean,
 
 /** Screen position of a plan point at a height. */
 export type Projector = (p: XY, alt: number) => { x: number; y: number }
-type Bounds = { minX: number; minY: number; maxX: number; maxY: number }
+
+/** The plan point the pointer sees at a height, or null if that level is not in view under it. */
+export type Sight = (alt: number) => XY | null
+
+/** How far past a floor's edge, in metres, the pointer still counts as on it. */
+const REACH = 0.6
+/** How finely the line of sight is followed down through the stack, in metres of height. */
+const STEP = 0.35
 
 /**
- * Which floor the pointer is over, or null for an empty area. The building is
- * cut into one band per floor along its long axis on screen, at the pointer's
- * position along it. Bands reach halfway into the gaps around each floor, so
- * the targets are big, and they use the even exploded view (without parting),
- * so moving up and down walks through the floors in order.
+ * Which floor the pointer is over, or null when it is over anything else, such
+ * as the island. The pointer's line of sight is followed down from the top of
+ * the stack, and the first floor outline it passes through is the one in view,
+ * so only the building's real shape counts, not its bounding box. Each floor
+ * owns the space halfway into the gaps around it, so moving up and down walks
+ * through the floors with no dead gaps. Heights are the even exploded view
+ * (without parting), so a previewed floor does not move out from under the pointer.
  */
-export function floorUnder(project: Projector, pt: { x: number; y: number }, bounds: Bounds, count: number, focus: number | null): number | null {
+export function floorUnder(see: Sight, outlines: XY[][][][], count: number, focus: number | null): number | null {
   const heights = Array.from({ length: count }, (_, i) => (focus === null ? BASE + i * STOREY : explodedHeight(i, count)))
-  const cx = (bounds.minX + bounds.maxX) / 2
-  const cy = (bounds.minY + bounds.maxY) / 2
-  // Measure along whichever plan axis is wider on screen.
-  const ax: [XY, XY] = [[bounds.minX, cy], [bounds.maxX, cy]]
-  const ay: [XY, XY] = [[cx, bounds.minY], [cx, bounds.maxY]]
-  const spread = ([p, q]: [XY, XY]) => Math.abs(project(q, BASE).x - project(p, BASE).x)
-  const [axis, cross] = spread(ax) >= spread(ay) ? [ax, ay] : [ay, ax]
-  const a = project(axis[0], BASE)
-  const b = project(axis[1], BASE)
-  const t = (pt.x - a.x) / (b.x - a.x || 1)
-  if (t < -0.12 || t > 1.12) return null
-  const k = Math.min(1, Math.max(0, t))
-  const along: XY = [axis[0][0] + (axis[1][0] - axis[0][0]) * k, axis[0][1] + (axis[1][1] - axis[0][1]) * k]
-  // Shift a plan point across the building, keeping its place along the axis.
-  const across = (end: XY): XY => [along[0] + end[0] - cx, along[1] + end[1] - cy]
-  const ends = cross.map(across)
-  const bottom = Math.max(...ends.map((e) => project(e, heights[0]).y))
-  const top = Math.min(...ends.map((e) => project(e, heights[count - 1] + STOREY).y))
-  if (pt.y > bottom + 8 || pt.y < top - 8) return null
-  for (let i = count - 1; i >= 1; i--) {
-    const split = (heights[i - 1] + STOREY + heights[i]) / 2
-    if (pt.y <= project(along, split).y) return i
+  const low = (i: number) => (i === 0 ? heights[0] : (heights[i - 1] + STOREY + heights[i]) / 2)
+  const high = (i: number) => (i === count - 1 ? heights[i] + STOREY : (heights[i] + STOREY + heights[i + 1]) / 2)
+  let floor = count - 1
+  for (let z = high(count - 1); z >= low(0); z -= STEP) {
+    while (floor > 0 && z < low(floor)) floor--
+    const p = see(z)
+    if (p && onOutline(p, outlines[floor])) return floor
   }
-  return 0
+  return null
+}
+
+function onOutline(p: XY, polys: XY[][][]) {
+  if (polys.some((poly) => inPolygon(p, poly))) return true
+  return polys.some((poly) => poly.some((ring) => ring.some((a, i) => {
+    const b = ring[(i + 1) % ring.length]
+    const dx = b[0] - a[0]
+    const dy = b[1] - a[1]
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)))
+    return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t) < REACH
+  })))
 }
 
 /** The floor an arrow key moves to, or null for other keys. With no floor in focus, up starts at the bottom and down at the top. */

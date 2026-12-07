@@ -40,7 +40,18 @@ const BACKGROUND = PALETTE.background
 // with the building, so every building is seen from the same corner.
 const OVERVIEW = { pitch: 58, bearing: -32 }
 const INSIDE = { pitch: 50, bearing: -24 }
-const COLLAPSE_DELAY = 200 // ms on an empty area before the building closes up
+const COLLAPSE_DELAY = 120 // ms off the building before it closes up
+/** How quickly the floors settle: a critically damped spring at this rate (per second) takes about 0.45 s. */
+const SPRING = 11
+
+/** One step of a critically damped spring: smooth to start, no overshoot, and it keeps its speed if the goal moves. */
+function springStep(x: number, v: number, goal: number, dt: number): [number, number] {
+  const w = SPRING
+  const d = x - goal
+  const e = Math.exp(-w * dt)
+  const k = v + w * d
+  return [goal + (d + k * dt) * e, (v - w * k * dt) * e]
+}
 const TILE_TOP = SLAB + 0.08
 const DRAG_THRESHOLD = 4
 
@@ -274,27 +285,41 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
 
   // ------------------------------------------------------------ floors
   const floorRaf = useRef(0)
+  // Each floor's height and opacity, and the roof, move on springs that keep their speed
+  // when the goal changes mid-move, so a quick hover in and out stays smooth.
+  const speeds = useRef<{ o: number; a: number }[]>([])
+  const roofSpeed = useRef(0)
   useEffect(() => {
     if (!map) return
     const goal = floorPoses(count, focus, inside, flat)
     const roofGoal = focus === null ? 1 : 0
-    const ease = (from: number, to: number, snap: number) => (reduced || Math.abs(to - from) < snap ? to : from + (to - from) * 0.18)
-    const step = () => {
+    let last = performance.now()
+    const step = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000)
+      last = now
       let moving = false
+      const spring = (from: number, to: number, speed: number, snap: number): [number, number] => {
+        if (reduced) return [to, 0]
+        const [x, v] = springStep(from, speed, to, dt)
+        if (Math.abs(to - x) < snap && Math.abs(v) < snap * 4) return [to, 0]
+        moving = true
+        return [x, v]
+      }
       poses.current.forEach((pose, f) => {
-        const o = ease(pose.o, goal[f].o, 0.02)
-        const a = ease(pose.a, goal[f].a, 0.005)
-        if (o !== pose.o || a !== pose.a) moving = true
+        const sp = speeds.current[f] ?? { o: 0, a: 0 }
+        const [o, vo] = spring(pose.o, goal[f].o, sp.o, 0.01)
+        const [a, va] = spring(pose.a, goal[f].a, sp.a, 0.002)
         poses.current[f] = { o, a }
+        speeds.current[f] = { o: vo, a: va }
       })
-      const r = ease(roof.current, roofGoal, 0.01)
-      if (r !== roof.current) moving = true
+      const [r, vr] = spring(roof.current, roofGoal, roofSpeed.current, 0.002)
       roof.current = r
+      roofSpeed.current = vr
       dioramaRef.current?.setFloors(poses.current, r, { focus, inside, flat })
       if (moving) floorRaf.current = requestAnimationFrame(step)
     }
     cancelAnimationFrame(floorRaf.current)
-    step()
+    step(last)
     return () => cancelAnimationFrame(floorRaf.current)
   }, [map, count, focus, inside, flat, reduced])
 
@@ -520,7 +545,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       dioramaRef.current?.setHover(id)
       map.getCanvas().style.cursor = id === null || live.current.picking ? '' : 'pointer'
     }
-    const floorAt = (pt: maplibregl.Point, f: number | null) => floorUnder(projector(map, frame), pt, frame.bounds, count, f)
+    const floorAt = (pt: maplibregl.Point, f: number | null) => floorUnder((alt) => planPointAt(map, frame, pt, alt), scene.outlines, count, f)
     const roomUnder = (pt: maplibregl.Point, f: number) => {
       const p = planPointAt(map, frame, pt, level(f))
       return p && roomAt(scene.rooms, f, p)
@@ -551,6 +576,19 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
           if (again !== null && again !== now.focus) actions.current.preview(again)
         }, 600)
       }
+    }
+
+    // Off the map onto the floor rail the preview stays, so a floor can be picked there;
+    // anywhere else, such as the time and weather buttons, the building closes up.
+    const onLeave = (e: maplibregl.MapMouseEvent) => {
+      clearTimeout(recheck)
+      const to = (e.originalEvent as MouseEvent).relatedTarget
+      if (to instanceof Element && to.closest('.b3d-side')) {
+        cancelCollapse()
+        return
+      }
+      const { inside: isInside, focus: f } = live.current
+      if (!isInside && f !== null && !collapse) collapse = window.setTimeout(() => { collapse = 0; actions.current.preview(null) }, COLLAPSE_DELAY)
     }
 
     const onClick = (e: maplibregl.MapMouseEvent) => {
@@ -620,7 +658,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     window.addEventListener('pointercancel', onUp)
     window.addEventListener('blur', onBlur)
     map.on('mousemove', onMove)
-    map.on('mouseout', cancelCollapse)
+    map.on('mouseout', onLeave)
     map.on('click', onClick)
     window.addEventListener('keydown', onKey)
     return () => {
@@ -635,7 +673,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       window.removeEventListener('pointercancel', onUp)
       window.removeEventListener('blur', onBlur)
       map.off('mousemove', onMove)
-      map.off('mouseout', cancelCollapse)
+      map.off('mouseout', onLeave)
       map.off('click', onClick)
       window.removeEventListener('keydown', onKey)
     }

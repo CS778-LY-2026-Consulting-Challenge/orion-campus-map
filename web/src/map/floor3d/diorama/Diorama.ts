@@ -110,7 +110,7 @@ export class Diorama {
     this.island = new Island({ box: isle, footprint: plan.outlines[0], style: this.style, name: options.name, code: options.code })
 
     this.scene.background = new THREE.Color()
-    this.scene.add(this.hemi, this.fill, this.sun, this.sun.target, this.island.group, this.roof, this.sky)
+    this.scene.add(this.hemi, this.fill, this.sun, this.sun.target, this.island.group, this.island.lamps, this.roof, this.sky)
     this.sun.castShadow = true
     const small = Math.min(window.innerWidth, window.innerHeight) < 700
     this.sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048)
@@ -394,6 +394,7 @@ export class Diorama {
     this.roof.visible = roof > 0.01
     // The island stands under the ground floor; inside a floor it fades away so the floor is clear.
     this.island.group.position.z = poses[0].o
+    this.island.lamps.position.z = poses[0].o
     this.sky.position.z = poses[0].o
     this.repaint()
   }
@@ -607,12 +608,42 @@ export class Diorama {
         this.last = now
         this.updateCamera(map)
         renderer.resetState()
+        if (!this.warmed) {
+          this.warmed = true
+          this.warm(renderer)
+        }
         renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
         renderer.render(this.scene, this.camera)
         // Clouds drift and weather falls, so the diorama keeps drawing.
         map.triggerRepaint()
       },
       onRemove: () => this.dispose(),
+    }
+  }
+
+  private warmed = false
+  /**
+   * Compile the see-through version of every material while the view loads.
+   * Floors and the island fade by turning their materials see-through, which
+   * needs other shaders; compiled on first use, they stall the first time the
+   * floors open or a floor is entered.
+   */
+  private warm(renderer: THREE.WebGLRenderer) {
+    const flipped = new Set<THREE.Material>()
+    this.scene.traverse((o) => {
+      const mats = (o as THREE.Mesh).material
+      if (!mats) return
+      for (const m of Array.isArray(mats) ? mats : [mats]) {
+        if (m.transparent || flipped.has(m)) continue
+        m.transparent = true
+        m.needsUpdate = true
+        flipped.add(m)
+      }
+    })
+    renderer.compile(this.scene, this.camera)
+    for (const m of flipped) {
+      m.transparent = false
+      m.needsUpdate = true
     }
   }
 
