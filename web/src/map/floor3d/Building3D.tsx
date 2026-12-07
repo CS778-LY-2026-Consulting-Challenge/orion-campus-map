@@ -8,7 +8,7 @@
 //   show their codes; a click on a room or facility selects it. Only a click on
 //   an empty area, the back button or Esc returns to the whole building.
 //
-// The view opens inside the entrance floor. From the whole building, the back
+// The view opens on the whole building, with its floors together. From there the back
 // button or Esc returns to the outdoor map (#126). Left drag pans, right drag
 // orbits. Use one finger to pan and two to zoom and rotate. Arrow keys switch floors.
 import maplibregl from 'maplibre-gl'
@@ -105,12 +105,6 @@ type Props = CampusMapProps & {
 export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onClose, renderPlaceDetails, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const count = floors.length
-  const entrance = useMemo(() => {
-    // The map adapter checks the entrance floor; a miss here is a bug, not data to hide.
-    const i = floors.findIndex((f) => f.id === building.building.entranceFloorId)
-    if (i < 0) throw new Error(`Entrance floor ${building.building.entranceFloorId} is not in the building data`)
-    return i
-  }, [floors, building])
   const frame = useMemo(() => makeFrame(building.building.shape), [building])
   const scene = useMemo(() => buildScene(building, frame), [building, frame])
 
@@ -119,14 +113,14 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const [map, setMap] = useState<maplibregl.Map | null>(null)
   const [ready, setReady] = useState(false)
   useEffect(() => { if (ready) entryFocus.current?.focus() }, [ready])
-  const [focus, setFocus] = useState<number | null>(entrance)
-  const [inside, setInside] = useState(true)
+  const [focus, setFocus] = useState<number | null>(null)
+  const [inside, setInside] = useState(false)
   const [flat, setFlat] = useState(false)
   const live = useRef({ focus, inside, flat, picking: pickingLocation })
   useLayoutEffect(() => {
     live.current = { focus, inside, flat, picking: pickingLocation }
   })
-  // Floors start together, then come apart as the view opens on the entrance floor.
+  // The view opens on the whole building, with its floors together.
   const poses = useRef<FloorPose[]>(floorPoses(count, null, false, false))
   const roof = useRef(1)
   const fitZoom = useRef(17.5)
@@ -223,7 +217,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     tick()
   }
 
-  // First camera: fit the building, then open on the entrance floor.
+  // First camera: the whole building, its floors together.
   useEffect(() => {
     if (!map) return
     const el = map.getContainer()
@@ -245,7 +239,6 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       onReady()
     }
     map.on('render', showFirstFrame)
-    moveTo(insideCam(entrance), 1100)
     return () => { map.off('render', showFirstFrame) }
     // Runs once per map. The map is rebuilt when the building changes, so the
     // frame and the cameras are always this building's.
