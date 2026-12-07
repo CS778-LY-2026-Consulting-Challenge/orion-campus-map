@@ -130,12 +130,14 @@ function App() {
             onPickLocation={() => {}}
             onReady={revealBuilding}
             onClose={close3D}
+            renderPlaceDetails={(mapActions) => place?.showDetails && (
+              <PlaceDetailsSheet key={`${place.details.kind}:${place.details.item.id}`}
+                details={place.details} building={building.building}
+                onClose={() => setPlace({ ...place, showDetails: false })}>
+                {mapActions}
+              </PlaceDetailsSheet>
+            )}
           />
-          {place?.showDetails && (
-            <PlaceDetailsSheet key={`${place.details.kind}:${place.details.item.id}`}
-              details={place.details} building={building.building}
-              onClose={() => setPlace({ ...place, showDetails: false })} />
-          )}
         </div>
       )}
       {open !== null && entryStage !== 'visible' && (

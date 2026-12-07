@@ -66,12 +66,21 @@
 }
 
 .b3d-label.is-selected {
+  z-index: 1;
   border-color: var(--label-selected-bg);
   background: var(--label-selected-bg);
 }
 
 .b3d-label.is-selected strong { color: var(--on-primary); }
 .b3d-label.is-selected small { color: var(--label-selected-code); }
+
+@media (orientation: landscape) and (width >= 760px) {
+  .b3d-markers.has-selected-room .b3d-label:not(.is-selected, .is-wayfinding) {
+    background: rgba(255, 255, 255, 0.52);
+    box-shadow: none;
+  }
+  .b3d-markers.has-selected-room .b3d-label:not(.is-selected, .is-wayfinding) strong { color: var(--ink-muted); }
+}
 
 .b3d-facility {
   width: 16px;
@@ -183,6 +192,15 @@
   min-height: 0;
   min-width: 0;
 }
+
+.b3d-map-actions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.place-sheet > .b3d-map-actions { display: none; }
 
 .b3d-floors {
   display: flex;
@@ -299,7 +317,7 @@
 }
 
 @media (orientation: portrait) {
-  .indoor-view { --b3d-overlay-clearance: 168px; }
+  .indoor-view { --b3d-overlay-clearance: 216px; }
   .b3d {
     display: flex;
     flex-direction: column;
@@ -309,6 +327,13 @@
   }
   .b3d-bar, .b3d-side { position: relative; inset: auto; }
   .b3d-bar { width: 100%; }
+  .b3d-title span {
+    display: -webkit-box;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
   .b3d-side {
     width: max-content;
     max-width: 100%;
@@ -319,13 +344,24 @@
   .b3d-floors { min-width: 0; flex-direction: row; align-items: center; overflow-x: auto; }
   .b3d-floors-label { display: none; }
   .b3d .b3d-step { width: 36px; height: var(--tap-min); }
+  .b3d-map-actions { flex-direction: row; gap: var(--space-2); }
+  .b3d-map-actions > button { box-shadow: var(--shadow-float); }
+  .b3d-side > .b3d-map-actions {
+    position: fixed;
+    right: max(var(--space-3), env(safe-area-inset-right));
+    bottom: calc(max(var(--space-3), env(safe-area-inset-bottom)) + var(--space-8));
+  }
+  .b3d:has(> .place-sheet) .b3d-side > .b3d-map-actions { display: none; }
+  .place-sheet > .b3d-map-actions {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + var(--space-2));
+    display: flex;
+  }
 }
 
-@media (orientation: portrait) and (width < 420px) {
-  .indoor-view { --b3d-overlay-clearance: 216px; }
-  .b3d-side { flex-wrap: wrap; justify-content: center; }
-  .b3d-rail { flex-basis: 100%; max-width: 100%; }
-  .b3d-floors { flex: 1; justify-content: safe center; }
+@media (orientation: portrait) and (width < 390px) {
+  .b3d .b3d-step { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
