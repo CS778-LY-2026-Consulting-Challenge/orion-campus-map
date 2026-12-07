@@ -6,8 +6,9 @@ import { loadBuilding, loadCampusMap, type CampusMapData } from './map/adapter'
 import { CampusMap, type CampusMapHandle } from './map/campus/CampusMap'
 import { START_VIEW, type CampusView } from './map/campus/view'
 import { Building3D } from './map/floor3d/Building3D'
-import { demoFacilitiesFor } from './features/places/demoFacilities'
-import { resolvePlaceDetails, type PlaceDetails } from './features/places/placeDetails'
+import { demoFacilitiesFor, isDemo } from './features/places/demoFacilities'
+import { resolvePlaceDetails } from './features/places/placeDetails'
+import { useSharedFacilities } from './features/places/sharedFacilities'
 import { PlaceDetailsSheet } from './features/places/PlaceDetailsSheet'
 import { FILTER_TYPES, countByFloor, filterPlaces, matchedFacilityIds, matchedRoomIds, type FilterChoice, type PlaceResult } from './features/filter/filter'
 import { FilterSheet } from './features/filter/FilterSheet'
@@ -37,8 +38,15 @@ function App() {
   const [building, setBuilding] = useState<BuildingData | null>(null)
   const [buildingError, setBuildingError] = useState(false)
   const [entryStage, setEntryStage] = useState<'preparing' | 'revealing' | 'visible'>('preparing')
-  const [place, setPlace] = useState<{ details: PlaceDetails; showDetails: boolean } | null>(null)
-  const facilities = useMemo(() => building ? demoFacilitiesFor(building) : [], [building])
+  // The selected place. Its card reads the current facilities, so a save or a
+  // refresh (#146, #147) shows while the card is open.
+  const [place, setPlace] = useState<{ selection: NonNullable<MapSelection>; showDetails: boolean } | null>(null)
+  const shared = useSharedFacilities(building?.building.id ?? null)
+  // #133 replaces the demo facilities with saved seed facilities.
+  const demoFacilities = useMemo(() => building ? demoFacilitiesFor(building) : [], [building])
+  const facilities = useMemo(() => [...shared.facilities, ...demoFacilities], [shared.facilities, demoFacilities])
+  const details = place && building && resolvePlaceDetails(place.selection, building, facilities)
+  const showingDetails = details !== null && place?.showDetails === true
   // The facility type filter (#160): chosen on the campus map or in 3D.
   const [filter, setFilter] = useState<FilterChoice>({ types: [], onlyWorking: false })
   const [filterOpen, setFilterOpen] = useState(false)
@@ -101,7 +109,7 @@ function App() {
       // A room found by search (#159) opens on its floor, selected, with its card.
       const roomId = pendingRoom.current
       pendingRoom.current = null
-      if (roomId !== null) setPlace({ details: resolvePlaceDetails({ kind: 'room', id: roomId }, data, demoFacilitiesFor(data)), showDetails: true })
+      if (roomId !== null) setPlace({ selection: { kind: 'room', id: roomId }, showDetails: true })
     }, () => {
       if (!controller.signal.aborted) setBuildingError(true)
     })
@@ -126,12 +134,11 @@ function App() {
   }
 
   const openResult = (result: PlaceResult) => {
-    if (!building) return
     const selection = result.roomId !== null ? { kind: 'room' as const, id: result.roomId } : { kind: 'facility' as const, id: result.facilityId ?? '' }
-    setPlace({ details: resolvePlaceDetails(selection, building, facilities), showDetails: true })
+    setPlace({ selection, showDetails: true })
   }
 
-  const selected: MapSelection = place && { kind: place.details.kind, id: place.details.item.id }
+  const selected: MapSelection = details && place && place.selection
 
   return (
     <>
@@ -181,9 +188,7 @@ function App() {
             facilities={facilities}
             selected={selected}
             highlightedFacilityIds={highlightedFacilityIds}
-            onSelect={(selection) => setPlace(selection === null ? null : {
-              details: resolvePlaceDetails(selection, building, facilities), showDetails: true,
-            })}
+            onSelect={(selection) => setPlace(selection === null ? null : { selection, showDetails: true })}
             pickingLocation={adding}
             onPickLocation={setPicked}
             addOpen={adding}
@@ -203,10 +208,10 @@ function App() {
             matchCounts={matchCounts}
             highlightedRoomIds={highlightedRoomIds}
             filterCount={filter.types.length}
-            filterOpen={filterOpen && !place?.showDetails && !adding}
+            filterOpen={filterOpen && !showingDetails && !adding}
             onFilter={() => {
               // The button opens and closes the filter; it also brings it back over a place card.
-              if (filterOpen && !place?.showDetails) {
+              if (filterOpen && !showingDetails) {
                 setFilterOpen(false)
                 return
               }
@@ -218,10 +223,13 @@ function App() {
               <AddLocationSheet building={building} location={picked} onClose={() => setAdding(false)}>
                 {mapActions}
               </AddLocationSheet>
-            ) : place?.showDetails ? (
-              <PlaceDetailsSheet key={`${place.details.kind}:${place.details.item.id}`}
-                details={place.details} building={building.building}
-                onClose={() => setPlace({ ...place, showDetails: false })}>
+            ) : details && place?.showDetails ? (
+              <PlaceDetailsSheet key={`${details.kind}:${details.item.id}`}
+                details={details} building={building.building}
+                onClose={() => setPlace({ ...place, showDetails: false })}
+                onUpdateState={details.kind === 'facility' && !isDemo(details.item)
+                  ? (change, requestId) => shared.updateState(details.item.id, change, requestId)
+                  : undefined}>
                 {mapActions}
               </PlaceDetailsSheet>
             ) : filterOpen && (

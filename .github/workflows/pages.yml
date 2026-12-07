@@ -49,6 +49,10 @@ jobs:
       - name: Build web app
         working-directory: web
         run: npm run build -- --base=/orion-campus-map/
+        env:
+          # The hosted API's public address, a repository variable (not a
+          # secret: it is built into the app). Its CORS allows only this site.
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
       # The preview never blocks main: if the branch is gone or does not build,
       # these steps are skipped and main is published as usual.
       - name: Check out preview branch

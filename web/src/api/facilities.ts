@@ -30,12 +30,20 @@ export class ApiError extends Error {
 
 const errorBodySchema = z.object({ error: z.string(), message: z.string() })
 
+/**
+ * How long a save waits before it counts as Not saved. The free host sleeps
+ * when idle and can take about a minute to wake, so the first save after a
+ * quiet spell is slow but not failed.
+ */
+export const SAVE_TIMEOUT_MS = 90_000
+
 async function request(path: string, init: RequestInit = {}): Promise<unknown> {
   let response: Response
   try {
     response = await fetch(BASE_URL + path, init)
   } catch (error) {
-    if (init.signal?.aborted) throw error
+    // A caller's abort is not a failure; a save that timed out is.
+    if (init.signal?.aborted && !isTimeout(init.signal.reason)) throw error
     throw new ApiError('offline', 'Could not reach the server.')
   }
   if (!response.ok) {
@@ -46,13 +54,20 @@ async function request(path: string, init: RequestInit = {}): Promise<unknown> {
   return response.status === 204 ? null : response.json()
 }
 
+const isTimeout = (reason: unknown) => reason instanceof DOMException && reason.name === 'TimeoutError'
+
 /**
  * A save, sent as JSON with its request ID. Send the same ID again on Retry:
  * if the first try was saved but its answer was lost, the server returns that
  * save instead of saving twice.
  */
 function sendJson(method: string, body: unknown, requestId: string): RequestInit {
-  return { method, headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestId }, body: JSON.stringify(body) }
+  return {
+    method,
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestId },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
+  }
 }
 
 const teamHeaders = (passphrase: string) => ({ 'X-Team-Passphrase': passphrase })

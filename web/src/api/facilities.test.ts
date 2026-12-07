@@ -2,7 +2,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { Facility, NewFacility } from '../shared/types'
 import { ApiError, addFacility, listFacilities, listRecentUpdates, undoUpdate, updateFacilityState } from './facilities'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 // Made-up test data; not a real facility.
 const facility: Facility = {
@@ -77,6 +80,22 @@ it('reports offline when the server cannot be reached', async () => {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
 
   await expect(updateFacilityState(facility.id, { condition: 'not-working' }, REQUEST_ID)).rejects.toMatchObject({ kind: 'offline' })
+})
+
+it('reports offline when a save waits longer than the timeout', async () => {
+  const timedOut = AbortSignal.abort(new DOMException('The operation timed out.', 'TimeoutError'))
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(timedOut)
+  vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => Promise.reject(init.signal?.reason)))
+
+  await expect(updateFacilityState(facility.id, { condition: 'working' }, REQUEST_ID)).rejects.toMatchObject({ kind: 'offline' })
+})
+
+it("passes on the caller's own abort", async () => {
+  const controller = new AbortController()
+  controller.abort()
+  vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => Promise.reject(init.signal?.reason)))
+
+  await expect(listFacilities('T1', controller.signal)).rejects.toHaveProperty('name', 'AbortError')
 })
 
 it('sends the team passphrase in a header, not the URL', async () => {

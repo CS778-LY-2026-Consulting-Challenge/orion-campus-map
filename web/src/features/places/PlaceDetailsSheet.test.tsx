@@ -4,6 +4,7 @@ import type { BuildingData, Facility } from '../../shared/types'
 import { PlaceCardContent } from './PlaceCardContent'
 import { resolvePlaceDetails } from './placeDetails'
 import { PlaceDetailsSheet } from './PlaceDetailsSheet'
+import { StateUpdate } from './StateUpdate'
 
 const building: BuildingData = {
   building: { id: 'demo', code: 'D01', name: 'Demo Hall', entranceFloorId: 'demo-0', shape: [] },
@@ -19,7 +20,7 @@ const facility: Facility = {
 
 describe('place detail cards', () => {
   it('shows facility location, details, both unknown states and no date when unreported', () => {
-    const details = resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])
+    const details = resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])!
     const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
     expect(html).toContain('Bottle refill')
     expect(html).toContain('Water')
@@ -36,7 +37,7 @@ describe('place detail cards', () => {
 
   it('shows words and the reported date when a facility has known states', () => {
     const reported: Facility = { ...facility, state: { condition: 'working', presence: 'present', updatedAt: '2026-12-03T00:00:00Z' } }
-    const details = resolvePlaceDetails({ kind: 'facility', id: reported.id }, building, [reported])
+    const details = resolvePlaceDetails({ kind: 'facility', id: reported.id }, building, [reported])!
     const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
     expect(html).toContain('Working')
     expect(html).toContain('Present')
@@ -46,7 +47,7 @@ describe('place detail cards', () => {
 
   it('keeps a reported state visible when the other state is unknown', () => {
     const reported: Facility = { ...facility, state: { ...facility.state, presence: 'present' } }
-    const details = resolvePlaceDetails({ kind: 'facility', id: reported.id }, building, [reported])
+    const details = resolvePlaceDetails({ kind: 'facility', id: reported.id }, building, [reported])!
     const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
     expect(html).toContain('Present')
     expect(html).toContain('Unknown')
@@ -54,7 +55,7 @@ describe('place detail cards', () => {
   })
 
   it('shows a room card with its type and an honest unknown state without a date', () => {
-    const details = resolvePlaceDetails({ kind: 'room', id: building.rooms[0].id }, building, [])
+    const details = resolvePlaceDetails({ kind: 'room', id: building.rooms[0].id }, building, [])!
     const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
     expect(html).toContain('Study room')
     expect(html).toContain('Study space')
@@ -65,8 +66,8 @@ describe('place detail cards', () => {
   })
 
   it('shows the full building, floor, code and type fields in expanded cards', () => {
-    const facilityDetails = resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])
-    const roomDetails = resolvePlaceDetails({ kind: 'room', id: building.rooms[0].id }, building, [])
+    const facilityDetails = resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])!
+    const roomDetails = resolvePlaceDetails({ kind: 'room', id: building.rooms[0].id }, building, [])!
     const facilityHtml = renderToStaticMarkup(<PlaceCardContent details={facilityDetails} building={building.building}
       typeLabel="Water" expanded />)
     const roomHtml = renderToStaticMarkup(<PlaceCardContent details={roomDetails} building={building.building}
@@ -80,9 +81,55 @@ describe('place detail cards', () => {
     }
   })
 
+  it('offers a one-tap update on a facility card that can be saved', () => {
+    const details = resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])!
+    const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}}
+      onUpdateState={async () => {}} />)
+    expect(html).toContain('Is it working right now?')
+    for (const answer of ['Working', 'Not working', 'Not there']) expect(html).toContain(`aria-pressed="false">${answer}</button>`)
+  })
+
+  it('offers no update on a room card, or where the facility cannot be saved', () => {
+    const roomDetails = resolvePlaceDetails({ kind: 'room', id: building.rooms[0].id }, building, [])!
+    const facilityDetails = resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])!
+    const roomHtml = renderToStaticMarkup(<PlaceDetailsSheet details={roomDetails} building={building.building} onClose={() => {}}
+      onUpdateState={async () => {}} />)
+    const demoHtml = renderToStaticMarkup(<PlaceDetailsSheet details={facilityDetails} building={building.building} onClose={() => {}} />)
+    expect(roomHtml).not.toContain('Is it working right now?')
+    expect(demoHtml).not.toContain('Is it working right now?')
+  })
+
+  it('shows Not saved with Retry after a failed save, with the choice kept', () => {
+    const html = renderToStaticMarkup(<StateUpdate onChoose={() => {}} onRetry={() => {}}
+      status={{ phase: 'failed', choice: 'not-working', requestId: 'request-1', reason: 'Check your connection and try again.' }} />)
+    expect(html).toContain('Not saved yet.')
+    expect(html).toContain('Your choice is kept.')
+    expect(html).toContain('aria-pressed="true">Not working</button>')
+    expect(html).toContain('>Retry</button>')
+  })
+
+  it('shows Saving while a save is on its way, with the answers paused', () => {
+    const html = renderToStaticMarkup(<StateUpdate onChoose={() => {}} onRetry={() => {}} status={{ phase: 'saving', choice: 'working' }} />)
+    expect(html).toContain('Saving…')
+    expect(html.match(/disabled=""/g)).toHaveLength(3)
+    expect(html).not.toContain('Retry')
+  })
+
+  it('says a state saved a moment ago was updated just now', () => {
+    const saved: Facility = { ...facility, state: { condition: 'working', presence: 'present', updatedAt: new Date().toISOString() } }
+    const details = resolvePlaceDetails({ kind: 'facility', id: saved.id }, building, [saved])!
+    const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
+    expect(html).toContain('Last updated <time')
+    expect(html).toContain('>just now</time>')
+  })
+
+  it('finds no place when the selected facility was removed', () => {
+    expect(resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [])).toBeNull()
+  })
+
   it('shows a facility placed on a floor outside a room', () => {
     const corridorFacility: Facility = { ...facility, roomId: null }
-    const details = resolvePlaceDetails({ kind: 'facility', id: corridorFacility.id }, building, [corridorFacility])
+    const details = resolvePlaceDetails({ kind: 'facility', id: corridorFacility.id }, building, [corridorFacility])!
     const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
     expect(html).toContain('<strong>Demo Hall</strong>')
     expect(html).toContain('Floor 0 · No room code')
