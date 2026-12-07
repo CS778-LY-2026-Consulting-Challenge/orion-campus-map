@@ -102,6 +102,9 @@ namespace Orion.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("RequestId")
+                        .HasColumnType("uuid");
+
                     b.Property<long?>("UndoesEventId")
                         .HasColumnType("bigint");
 
@@ -146,6 +149,9 @@ namespace Orion.Api.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("FacilityId");
+
+                    b.HasIndex("RequestId")
+                        .IsUnique();
 
                     b.HasIndex("UndoesEventId")
                         .IsUnique();

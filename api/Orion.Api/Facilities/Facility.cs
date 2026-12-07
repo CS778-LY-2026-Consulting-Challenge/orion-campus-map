@@ -52,6 +52,12 @@ public class FacilityEvent
     /// <summary>student or team. Nothing else about who made it is stored.</summary>
     public required string Actor { get; set; }
     public long? UndoesEventId { get; set; }
+    /// <summary>
+    /// The ID the app sends with a save and sends again on Retry, so a save
+    /// whose answer was lost is not saved twice. Random, so it says nothing
+    /// about who sent it.
+    /// </summary>
+    public Guid? RequestId { get; set; }
     public DateTime At { get; set; }
     public required FacilitySnapshot Before { get; set; }
     public required FacilitySnapshot After { get; set; }

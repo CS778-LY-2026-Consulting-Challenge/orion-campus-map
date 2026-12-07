@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Hosting;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -137,6 +138,70 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         var newer = Text((await Updates())[0], "id");
         Assert.Equal(HttpStatusCode.NoContent, (await Undo(newer)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await Undo(newer)).StatusCode);
+    }
+
+    static HttpRequestMessage Save(HttpMethod method, string path, object body, Guid requestId)
+    {
+        var request = new HttpRequestMessage(method, path) { Content = JsonContent.Create(body) };
+        request.Headers.Add("Idempotency-Key", requestId.ToString());
+        return request;
+    }
+
+    [Fact]
+    public async Task A_retried_addition_is_saved_once()
+    {
+        var requestId = Guid.NewGuid();
+
+        var first = await client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewWater(), requestId));
+        var retry = await client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewWater(), requestId));
+
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, retry.StatusCode);
+        Assert.Equal(
+            Text(await first.Content.ReadFromJsonAsync<JsonElement>(), "id"),
+            Text(await retry.Content.ReadFromJsonAsync<JsonElement>(), "id"));
+        Assert.Single(await List());
+        Assert.Single(await Updates());
+    }
+
+    [Fact]
+    public async Task A_retried_state_change_is_saved_once()
+    {
+        var id = Text(await Add(NewWater()), "id");
+        var requestId = Guid.NewGuid();
+        var change = new { condition = "working" };
+
+        var first = await client.SendAsync(Save(HttpMethod.Patch, $"/api/facilities/{id}/state", change, requestId));
+        var retry = await client.SendAsync(Save(HttpMethod.Patch, $"/api/facilities/{id}/state", change, requestId));
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        Assert.Equal("working", Text((await retry.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("state"), "condition"));
+        Assert.Equal(["state", "added"], (await Updates()).Select(u => Text(u, "kind")));
+    }
+
+    [Fact]
+    public async Task A_request_ID_cannot_be_reused_for_a_different_save()
+    {
+        var requestId = Guid.NewGuid();
+        var id = Text(await (await client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewWater(), requestId)))
+            .Content.ReadFromJsonAsync<JsonElement>(), "id");
+
+        var reused = await client.SendAsync(Save(HttpMethod.Patch, $"/api/facilities/{id}/state", new { condition = "working" }, requestId));
+
+        Assert.Equal(HttpStatusCode.Conflict, reused.StatusCode);
+        var invalid = new HttpRequestMessage(HttpMethod.Patch, $"/api/facilities/{id}/state") { Content = JsonContent.Create(new { condition = "working" }) };
+        invalid.Headers.Add("Idempotency-Key", "not-a-uuid");
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(invalid)).StatusCode);
+    }
+
+    [Fact]
+    public void The_API_does_not_start_with_a_blank_team_passphrase()
+    {
+        using var blank = factory.WithWebHostBuilder(builder => builder.UseSetting("Team:Passphrase", "   "));
+
+        var error = Assert.ThrowsAny<Exception>(() => blank.CreateClient());
+        Assert.Contains("Team:Passphrase", error.ToString());
     }
 
     [Fact]

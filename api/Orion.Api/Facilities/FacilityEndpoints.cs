@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Orion.Api.Facilities;
 
@@ -21,6 +22,8 @@ public class ShownFloorsOptions : Dictionary<string, string[]>;
 public static class FacilityEndpoints
 {
     public const string PassphraseHeader = "X-Team-Passphrase";
+    /// <summary>A random ID the app sends with each save, and again on Retry, so one save makes one event.</summary>
+    public const string RequestIdHeader = "Idempotency-Key";
     public const string WritePolicy = "writes";
     public const string TeamPolicy = "team";
 
@@ -46,8 +49,12 @@ public static class FacilityEndpoints
         return Results.Ok(facilities.Select(ToResponse));
     }
 
-    static async Task<IResult> AddFacility(NewFacilityRequest request, ShownFloorsOptions shownFloors, OrionDb db, TimeProvider clock, CancellationToken cancel)
+    static async Task<IResult> AddFacility(NewFacilityRequest request, HttpRequest http, ShownFloorsOptions shownFloors, OrionDb db, TimeProvider clock, CancellationToken cancel)
     {
+        if (!TryReadRequestId(http, out var requestId)) return InvalidRequestId();
+        if (requestId is { } retried && await SavedBy(db, retried, cancel) is { } earlier)
+            return earlier.Kind == "added" ? Created(earlier.Facility) : RequestIdUsedElsewhere();
+
         var buildingId = shownFloors.FirstOrDefault(b => b.Value.Contains(request.FloorId)).Key;
         var name = request.Name?.Trim() ?? "";
         var details = string.IsNullOrWhiteSpace(request.Details) ? null : request.Details.Trim();
@@ -82,16 +89,27 @@ public static class FacilityEndpoints
             Facility = facility,
             Kind = "added",
             Actor = "student",
+            RequestId = requestId,
             At = Now(clock),
             Before = removed,
             After = facility.Snapshot(),
         });
-        await db.SaveChangesAsync(cancel);
-        return Results.Json(ToResponse(facility), statusCode: StatusCodes.Status201Created);
+        try
+        {
+            await db.SaveChangesAsync(cancel);
+        }
+        catch (DbUpdateException error) when (requestId is { } sameSave && error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // A retry arrived while the first try was still saving; the first one was kept.
+            db.ChangeTracker.Clear();
+            return Created((await SavedBy(db, sameSave, cancel))!.Facility);
+        }
+        return Created(facility);
     }
 
-    static async Task<IResult> UpdateState(Guid id, StateChangeRequest change, OrionDb db, TimeProvider clock, CancellationToken cancel)
+    static async Task<IResult> UpdateState(Guid id, StateChangeRequest change, HttpRequest http, OrionDb db, TimeProvider clock, CancellationToken cancel)
     {
+        if (!TryReadRequestId(http, out var requestId)) return InvalidRequestId();
         var problem =
             change.Condition is null && change.Presence is null ? "Change the condition, the presence or both." :
             change.Condition is not null && !Conditions.Contains(change.Condition) ? "Unknown condition." :
@@ -102,6 +120,10 @@ public static class FacilityEndpoints
         await using var transaction = await db.Database.BeginTransactionAsync(cancel);
         var facility = await LockFacility(db, id, cancel);
         if (facility is null || facility.Removed) return NotFound();
+        // The facility's row is locked, so a retry of this save waits here
+        // until the first try has committed, and then finds it.
+        if (requestId is { } retried && await SavedBy(db, retried, cancel) is { } earlier)
+            return earlier.FacilityId == id && earlier.Kind == "state" ? Results.Ok(ToResponse(facility)) : RequestIdUsedElsewhere();
 
         var before = facility.Snapshot();
         facility.Condition = change.Condition ?? facility.Condition;
@@ -112,6 +134,7 @@ public static class FacilityEndpoints
             FacilityId = id,
             Kind = "state",
             Actor = "student",
+            RequestId = requestId,
             At = facility.UpdatedAt.Value,
             Before = before,
             After = facility.Snapshot(),
@@ -194,6 +217,23 @@ public static class FacilityEndpoints
 
     public static IResult Error(int status, string error, string message) =>
         Results.Json(new { error, message }, statusCode: status);
+
+    /// <summary>Reads the optional request ID. False when one was sent but is not a UUID.</summary>
+    static bool TryReadRequestId(HttpRequest http, out Guid? requestId)
+    {
+        requestId = null;
+        if (!http.Headers.TryGetValue(RequestIdHeader, out var value)) return true;
+        if (!Guid.TryParse(value.ToString(), out var parsed)) return false;
+        requestId = parsed;
+        return true;
+    }
+
+    static Task<FacilityEvent?> SavedBy(OrionDb db, Guid requestId, CancellationToken cancel) =>
+        db.FacilityEvents.Include(e => e.Facility).SingleOrDefaultAsync(e => e.RequestId == requestId, cancel);
+
+    static IResult Created(Facility facility) => Results.Json(ToResponse(facility), statusCode: StatusCodes.Status201Created);
+    static IResult InvalidRequestId() => Error(StatusCodes.Status400BadRequest, "invalid", $"{RequestIdHeader} must be a UUID.");
+    static IResult RequestIdUsedElsewhere() => Error(StatusCodes.Status409Conflict, "conflict", "This request ID was already used for a different save.");
 
     static IResult NotFound() => Error(StatusCodes.Status404NotFound, "not-found", "That facility does not exist.");
     static IResult Unauthorized() => Error(StatusCodes.Status401Unauthorized, "unauthorized", "The team passphrase is wrong.");
