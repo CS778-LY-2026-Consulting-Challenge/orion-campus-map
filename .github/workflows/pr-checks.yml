@@ -14,6 +14,20 @@ jobs:
   checks:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # A throwaway database for the API tests; it exists only during this job.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: orion_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -36,7 +50,13 @@ jobs:
       - name: Type check and build web code
         working-directory: web
         run: npm run build
-      - name: Build API
-        run: dotnet build api/Orion.Api/Orion.Api.csproj --configuration Release
+      - name: Build API and its tests
+        run: dotnet build api/Orion.Api.Tests/Orion.Api.Tests.csproj --configuration Release
       - name: Check API formatting
-        run: dotnet format api/Orion.Api/Orion.Api.csproj --verify-no-changes --no-restore
+        run: |
+          dotnet format api/Orion.Api/Orion.Api.csproj --verify-no-changes --no-restore
+          dotnet format api/Orion.Api.Tests/Orion.Api.Tests.csproj --verify-no-changes --no-restore
+      - name: Test API
+        env:
+          ORION_TEST_DATABASE: Host=localhost;Port=5432;Database=orion_test;Username=postgres;Password=postgres
+        run: dotnet test api/Orion.Api.Tests/Orion.Api.Tests.csproj --configuration Release --no-build
