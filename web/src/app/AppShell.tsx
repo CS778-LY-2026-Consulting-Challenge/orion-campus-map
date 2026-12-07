@@ -38,8 +38,8 @@ type Props = {
   children: ReactNode
   buildings: CampusBuilding[]
   loading: boolean
-  selectedType: FacilityType | null
-  onSelectType: (type: FacilityType | null) => void
+  selectedTypes: FacilityType[]
+  onToggleType: (type: FacilityType) => void
   selectedBuilding: CampusBuilding | null
   has3D: boolean
   showWelcome: boolean
@@ -48,7 +48,7 @@ type Props = {
   onOpen3D: (code: string) => void
 }
 
-export function AppShell({ children, buildings, loading, selectedType, onSelectType, selectedBuilding, has3D, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D }: Props) {
+export function AppShell({ children, buildings, loading, selectedTypes, onToggleType, selectedBuilding, has3D, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D }: Props) {
   const [section, setSection] = useState<AppSection | 'ask' | 'help'>('explore')
   const searchRef = useRef<HTMLInputElement>(null)
   const placeholder = section === 'explore' ? null : placeholderCopy[section]
@@ -73,7 +73,7 @@ export function AppShell({ children, buildings, loading, selectedType, onSelectT
       <DesktopSidebar active={section} onSelect={openSection} />
       <header className="app-explore-header" inert={placeholder !== null}>
         <SearchBar ref={searchRef} buildings={buildings} loading={loading} onOpenMe={() => openSection('me')} />
-        <FacilityTypeChips selected={selectedType} onSelect={onSelectType}
+        <FacilityTypeChips selected={selectedTypes} onToggle={onToggleType}
           onAsk={() => openSection('ask')} />
       </header>
       <div className="app-map-layer" inert={placeholder !== null}>{children}</div>

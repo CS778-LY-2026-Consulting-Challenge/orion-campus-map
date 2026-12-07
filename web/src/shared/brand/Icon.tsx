@@ -34,6 +34,7 @@ const PATHS = {
   zoom: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
   building: <><path d="M4 11h3l2 2M4 6h9l3 3v11H4z" /><path d="M10 20v-4h3v4" /></>,
   locate: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></>,
+  filter: <path d="M4 6h16M7 12h10M10 18h4" />,
   star: <path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z" />,
 } as const
 

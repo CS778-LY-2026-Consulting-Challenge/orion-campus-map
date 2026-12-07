@@ -74,9 +74,16 @@ type Props = CampusMapProps & {
   onReady: () => void
   /** Leave the 3D view for the outdoor map (#126). */
   onClose: () => void
+  /** Filter results per floor, by floor ID, shown on the floor rail (#160). */
+  matchCounts?: Record<string, number>
+  /** Open the facility type filter (#160); how many types are chosen. */
+  onFilter?: () => void
+  filterCount?: number
+  /** The filter sheet is showing. */
+  filterOpen?: boolean
 }
 
-export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, onReady, onClose }: Props) {
+export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, onReady, onClose, matchCounts, onFilter, filterCount = 0, filterOpen = false }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const count = floors.length
   const entrance = useMemo(() => {
@@ -294,6 +301,26 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     }
     shownRoom.current = room
   }, [map, selected])
+
+  // A place chosen outside the map, such as a filter result (#160), can be on
+  // another floor: go in to that floor and keep it selected.
+  const floorOf = useMemo(() => new Map(floors.map((fl, i) => [fl.id, i])), [floors])
+  const selectedFloor = useMemo(() => {
+    if (!selected) return null
+    const floorId = selected.kind === 'room'
+      ? building.rooms.find((r) => r.id === selected.id)?.floorId
+      : facilities.find((x) => x.id === selected.id)?.floorId
+    return floorId === undefined ? null : floorOf.get(floorId) ?? null
+  }, [selected, building, facilities, floorOf])
+  useEffect(() => {
+    const { inside: isInside, focus: f, flat: isFlat } = live.current
+    if (!map || selectedFloor === null || (isInside && selectedFloor === f)) return
+    setFocus(selectedFloor)
+    setInside(true)
+    moveTo(isFlat ? planCam(selectedFloor) : insideCam(selectedFloor), 900)
+    // Runs when the selected place's floor changes; the camera helpers are this render's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, selectedFloor])
 
   const enter = (f: number) => {
     onSelect(null)
@@ -661,7 +688,15 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
           onPreview={preview}
           onEnter={(f) => (inside && f === focus ? undefined : enter(f))}
           onStep={step}
+          counts={matchCounts && floors.map((fl) => matchCounts[fl.id] ?? 0)}
         />
+        {onFilter && (
+          <button type="button" className={`b3d-filter${filterCount ? ' is-active' : ''}`} onClick={onFilter} aria-expanded={filterOpen}
+            aria-label={filterCount ? `Filter facility types, ${filterCount} chosen` : 'Filter facility types'} title="Filter facility types">
+            <Icon name="filter" size={22} />
+            {filterCount > 0 && <span className="b3d-filter-count" aria-hidden="true">{filterCount}</span>}
+          </button>
+        )}
         <button type="button" className="b3d-reset" onClick={resetView} aria-label="Reset view" title="Reset view">
           <Icon name="locate" size={22} />
         </button>
