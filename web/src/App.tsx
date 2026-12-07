@@ -21,6 +21,11 @@ const PILOT_BUILDING_CODE = '315'
 function App() {
   const [campus, setCampus] = useState<CampusMapData | null>(null)
   const [campusError, setCampusError] = useState(false)
+  // The pilot building's rooms, loaded after the campus for room-code search (#159).
+  const [pilot, setPilot] = useState<BuildingData | null>(null)
+  const [pilotFailed, setPilotFailed] = useState(false)
+  // A room found by search, opened once its building has loaded.
+  const pendingRoom = useRef<string | null>(null)
   // Where the outdoor map was, so back from 3D returns to the same place (#126).
   const [view, setView] = useState<CampusView>(START_VIEW)
   const mapRef = useRef<CampusMapHandle>(null)
@@ -74,10 +79,24 @@ function App() {
   }, [])
 
   useEffect(() => {
+    if (!campus) return
+    const controller = new AbortController()
+    loadBuilding(PILOT_BUILDING_CODE, controller.signal).then(setPilot, () => {
+      if (!controller.signal.aborted) setPilotFailed(true)
+    })
+    return () => controller.abort()
+  }, [campus])
+
+  useEffect(() => {
     if (open === null) return
     const controller = new AbortController()
     loadBuilding(open, controller.signal).then((data) => {
-      if (!controller.signal.aborted) setBuilding(data)
+      if (controller.signal.aborted) return
+      setBuilding(data)
+      // A room found by search (#159) opens on its floor, selected, with its card.
+      const roomId = pendingRoom.current
+      pendingRoom.current = null
+      if (roomId !== null) setPlace({ details: resolvePlaceDetails({ kind: 'room', id: roomId }, data, demoFacilitiesFor(data)), showDetails: true })
     }, () => {
       if (!controller.signal.aborted) setBuildingError(true)
     })
@@ -91,6 +110,7 @@ function App() {
   }, [open])
 
   const close3D = () => {
+    pendingRoom.current = null
     setOpen(null)
     setBuilding(null)
     setBuildingError(false)
@@ -120,7 +140,12 @@ function App() {
               setShowWelcome(false)
             }}
             onCloseBuilding={() => setSelectedBuildingCode(null)}
-            onOpen3D={openBuilding3D}>
+            onOpen3D={openBuilding3D}
+            pilot={pilot} pilotFailed={pilotFailed}
+            onOpenRoom={(roomId) => {
+              pendingRoom.current = roomId
+              openBuilding3D(PILOT_BUILDING_CODE)
+            }}>
             {campusError ? (
               <p role="alert" className="app-message">The campus map could not be loaded. Check your connection and reload the page.</p>
             ) : !campus ? (

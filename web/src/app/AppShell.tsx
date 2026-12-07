@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { CampusBuilding } from '../map/adapter'
 import { Icon, kiwiMascot, type IconName } from '../shared/brand'
-import type { FacilityType } from '../shared/types'
+import type { BuildingData, FacilityType } from '../shared/types'
 import { FacilityTypeChips } from '../features/explore/FacilityTypeChips'
 import { BuildingPanel } from '../features/explore/BuildingPanel'
 import { SearchBar } from '../features/explore/SearchBar'
@@ -46,9 +46,13 @@ type Props = {
   onDismissWelcome: () => void
   onCloseBuilding: () => void
   onOpen3D: (code: string) => void
+  /** The pilot building's rooms for room-code search (#159); null while they load. */
+  pilot: BuildingData | null
+  pilotFailed: boolean
+  onOpenRoom: (roomId: string) => void
 }
 
-export function AppShell({ children, buildings, loading, selectedTypes, onToggleType, selectedBuilding, has3D, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D }: Props) {
+export function AppShell({ children, buildings, loading, selectedTypes, onToggleType, selectedBuilding, has3D, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, pilot, pilotFailed, onOpenRoom }: Props) {
   const [section, setSection] = useState<AppSection | 'ask' | 'help'>('explore')
   const searchRef = useRef<HTMLInputElement>(null)
   const placeholder = section === 'explore' ? null : placeholderCopy[section]
@@ -72,7 +76,8 @@ export function AppShell({ children, buildings, loading, selectedTypes, onToggle
     <main className="app-shell">
       <DesktopSidebar active={section} onSelect={openSection} />
       <header className="app-explore-header" inert={placeholder !== null}>
-        <SearchBar ref={searchRef} buildings={buildings} loading={loading} onOpenMe={() => openSection('me')} />
+        <SearchBar ref={searchRef} buildings={buildings} loading={loading} onOpenMe={() => openSection('me')}
+          pilot={pilot} pilotFailed={pilotFailed} onOpenRoom={onOpenRoom} />
         <FacilityTypeChips selected={selectedTypes} onToggle={onToggleType}
           onAsk={() => openSection('ask')} />
       </header>
