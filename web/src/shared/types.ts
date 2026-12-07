@@ -108,6 +108,48 @@ export const facilitySchema = z.object({
 })
 export type Facility = z.infer<typeof facilitySchema>
 
+// ------------------------------------------------------- saving (#104, #105)
+// What the app sends to the backend and what the team's update list shows.
+// The backend checks the same rules where requests enter it.
+
+/** A new facility from the add form (#150), at the location picked on the map (#168). It starts as Unknown. */
+export const newFacilitySchema = z.object({
+  type: facilityTypeSchema,
+  floorId: z.string(),
+  roomId: z.string().nullable(),
+  point: lngLatSchema,
+  /** The form can prefill this from the type, for example 'Drinking water'. */
+  name: z.string().trim().min(1).max(60),
+  details: z.string().trim().max(200).nullable(),
+})
+export type NewFacility = z.infer<typeof newFacilitySchema>
+
+const stateValuesSchema = facilityStateSchema.pick({ condition: true, presence: true })
+
+/** A student's change to a facility's state (#146). Only the values given change. */
+export const stateChangeSchema = stateValuesSchema.partial().refine(
+  (change) => change.condition !== undefined || change.presence !== undefined,
+  'Change the condition, the presence or both.',
+)
+export type StateChange = z.infer<typeof stateChangeSchema>
+
+/** One saved update, as the team sees it in the recent-updates list (#148). */
+export const facilityUpdateSchema = z.object({
+  id: z.string(),
+  facilityId: z.string(),
+  facilityName: z.string(),
+  /** An undo restores the values from before the update it undoes. */
+  kind: z.enum(['added', 'state', 'undo']),
+  /** Null for a newly added facility. */
+  previous: stateValuesSchema.nullable(),
+  /** Null when undoing an added facility, which removes it for everyone. */
+  next: stateValuesSchema.nullable(),
+  by: z.enum(['student', 'team']),
+  /** UTC time from the server, as an ISO string. */
+  at: z.iso.datetime(),
+})
+export type FacilityUpdate = z.infer<typeof facilityUpdateSchema>
+
 // ---------------------------------------------------------------- map events
 
 /** A room or facility was selected on the map; null when the selection was cleared. */

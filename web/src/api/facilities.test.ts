@@ -1,0 +1,93 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import type { Facility, NewFacility } from '../shared/types'
+import { ApiError, addFacility, listFacilities, listRecentUpdates, undoUpdate, updateFacilityState } from './facilities'
+
+afterEach(() => vi.unstubAllGlobals())
+
+// Made-up test data; not a real facility.
+const facility: Facility = {
+  id: '6f1c2d3e-0000-4000-8000-000000000001',
+  type: 'water',
+  floorId: 'T1-1',
+  roomId: null,
+  point: [174.77, -36.85],
+  name: 'Drinking water',
+  details: null,
+  state: { condition: 'unknown', presence: 'unknown', updatedAt: null },
+}
+
+function stubFetch(response: Response) {
+  const fetch = vi.fn().mockResolvedValue(response)
+  vi.stubGlobal('fetch', fetch)
+  return fetch
+}
+
+it("loads a building's facilities", async () => {
+  const fetch = stubFetch(Response.json([facility]))
+
+  await expect(listFacilities('T1')).resolves.toEqual([facility])
+  expect(fetch).toHaveBeenCalledWith('/api/buildings/T1/facilities', expect.anything())
+})
+
+it('rejects facility data that does not match the shared types', async () => {
+  stubFetch(Response.json([{ ...facility, state: { condition: 'broken' } }]))
+
+  await expect(listFacilities('T1')).rejects.toThrow()
+})
+
+it('sends a new facility as JSON', async () => {
+  const fetch = stubFetch(Response.json(facility, { status: 201 }))
+  const input: NewFacility = { type: 'water', floorId: 'T1-1', roomId: null, point: [174.77, -36.85], name: 'Drinking water', details: null }
+
+  await expect(addFacility(input)).resolves.toEqual(facility)
+  const [url, init] = fetch.mock.calls[0]
+  expect(url).toBe('/api/facilities')
+  expect(init.method).toBe('POST')
+  expect(JSON.parse(init.body)).toEqual(input)
+})
+
+it('sends only the state values that change', async () => {
+  const fetch = stubFetch(Response.json(facility))
+
+  await updateFacilityState(facility.id, { condition: 'working' })
+  const [url, init] = fetch.mock.calls[0]
+  expect(url).toBe(`/api/facilities/${facility.id}/state`)
+  expect(init.method).toBe('PATCH')
+  expect(JSON.parse(init.body)).toEqual({ condition: 'working' })
+})
+
+it("reports the server's message when it refuses a request", async () => {
+  stubFetch(Response.json({ error: 'invalid', message: 'Choose a shown floor.' }, { status: 400 }))
+
+  const error = await addFacility({ ...facility, details: null }).catch((e: unknown) => e)
+  expect(error).toBeInstanceOf(ApiError)
+  expect(error).toMatchObject({ kind: 'rejected', status: 400, message: 'Choose a shown floor.' })
+})
+
+it('still reports a refusal when the error is not our JSON', async () => {
+  stubFetch(new Response('<html>Bad gateway</html>', { status: 502 }))
+
+  await expect(updateFacilityState(facility.id, { presence: 'absent' })).rejects.toMatchObject({ kind: 'rejected', status: 502 })
+})
+
+it('reports offline when the server cannot be reached', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+
+  await expect(updateFacilityState(facility.id, { condition: 'not-working' })).rejects.toMatchObject({ kind: 'offline' })
+})
+
+it('sends the team passphrase in a header, not the URL', async () => {
+  const fetch = stubFetch(Response.json([]))
+
+  await listRecentUpdates('T1', 'test-passphrase')
+  const [url, init] = fetch.mock.calls[0]
+  expect(url).toBe('/api/updates?building=T1')
+  expect(init.headers).toEqual({ 'X-Team-Passphrase': 'test-passphrase' })
+})
+
+it('undoes an update', async () => {
+  const fetch = stubFetch(new Response(null, { status: 204 }))
+
+  await expect(undoUpdate('42', 'test-passphrase')).resolves.toBeUndefined()
+  expect(fetch.mock.calls[0][0]).toBe('/api/updates/42/undo')
+})
