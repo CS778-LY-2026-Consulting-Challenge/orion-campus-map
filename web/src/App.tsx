@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppShell } from './app/AppShell'
 import { BuildingTransition } from './app/BuildingTransition'
+import { rememberWelcomeClosed, welcomeClosed } from './app/welcome'
 import { loadBuilding, loadCampusMap, type CampusMapData } from './map/adapter'
 import { CampusMap, type CampusMapHandle } from './map/campus/CampusMap'
 import { START_VIEW, type CampusView } from './map/campus/view'
@@ -24,7 +25,7 @@ function App() {
   const mapRef = useRef<CampusMapHandle>(null)
   const openingFocus = useRef<HTMLElement | null>(null)
   const [selectedBuildingCode, setSelectedBuildingCode] = useState<string | null>(null)
-  const [showWelcome, setShowWelcome] = useState(true)
+  const [showWelcome, setShowWelcome] = useState(() => !welcomeClosed(localStorage))
   // The building open in 3D, if any.
   const [open, setOpen] = useState<string | null>(null)
   const [building, setBuilding] = useState<BuildingData | null>(null)
@@ -108,7 +109,10 @@ function App() {
           <AppShell buildings={campus?.buildings ?? []} loading={!campus && !campusError}
             selectedTypes={filter.types} onToggleType={toggleType}
             selectedBuilding={selectedBuilding} has3D={selectedBuildingCode === PILOT_BUILDING_CODE}
-            showWelcome={showWelcome} onDismissWelcome={() => setShowWelcome(false)}
+            showWelcome={showWelcome} onDismissWelcome={() => {
+              rememberWelcomeClosed(localStorage)
+              setShowWelcome(false)
+            }}
             onCloseBuilding={() => setSelectedBuildingCode(null)}
             onOpen3D={openBuilding3D}>
             {campusError ? (

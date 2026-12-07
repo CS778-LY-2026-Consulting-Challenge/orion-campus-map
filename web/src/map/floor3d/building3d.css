@@ -170,8 +170,11 @@
   box-shadow: var(--shadow-float);
 }
 
+/* The header and the floor rail come before the map in the page (#230), so
+   they need their own layer to stay above it. */
 .b3d-bar,
 .b3d-side {
+  z-index: 2;
   background: var(--surface-sheet);
   border: 1px solid var(--divider);
   border-radius: var(--sheet-radius);

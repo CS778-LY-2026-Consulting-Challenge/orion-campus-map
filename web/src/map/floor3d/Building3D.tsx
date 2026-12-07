@@ -749,6 +749,42 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   )
   return (
     <div ref={shell} className="b3d" style={{ background: BACKGROUND }}>
+      {/* The header and the floor rail come before the map, so Tab reaches them before the markers on the floor (#230). */}
+      <header ref={bar} className="b3d-bar">
+        {inside && current ? (
+          <button ref={entryFocus} type="button" className="b3d-back" onClick={back} aria-label="Back to all levels" title="Back to all levels (Esc)">
+            <Icon name="back" size={20} />
+            All floors
+          </button>
+        ) : (
+          <button ref={entryFocus} type="button" className="b3d-back" onClick={onClose} aria-label="Back to the campus map" title="Back to the campus map (Esc)">
+            <Icon name="back" size={20} />
+            Campus map
+          </button>
+        )}
+        <div className="b3d-title" aria-live="polite">
+          <span>{building.building.name}</span>
+          <strong>{current ? `Floor ${current.name}` : 'All floors'}</strong>
+          {!inside && <small>{current ? 'Click or tap again to go in' : 'Choose a floor'}</small>}
+        </div>
+        {/* The key stays on floors with no facilities, so the states can always be looked up. */}
+        {inside && current && <StateKey counts={floorStates} />}
+      </header>
+
+      <div ref={side} className="b3d-side">
+        <FloorSwitcher
+          names={floors.map((f) => f.name)}
+          focus={focus}
+          inside={inside}
+          marked={highlightedFloors}
+          onPreview={preview}
+          onEnter={(f) => (inside && f === focus ? undefined : enter(f))}
+          onStep={step}
+          counts={matchCounts && floors.map((fl) => matchCounts[fl.id] ?? 0)}
+        />
+        {mapActions}
+      </div>
+
       <div ref={container} className="b3d-map" style={{ opacity: ready ? 1 : 0 }} />
       {/* MapLibre counts touches that start inside its canvas container. */}
       {map && createPortal(
@@ -787,40 +823,6 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         map.getCanvasContainer(),
       )}
 
-      <header ref={bar} className="b3d-bar">
-        {inside && current ? (
-          <button ref={entryFocus} type="button" className="b3d-back" onClick={back} aria-label="Back to all levels" title="Back to all levels (Esc)">
-            <Icon name="back" size={20} />
-            All floors
-          </button>
-        ) : (
-          <button ref={entryFocus} type="button" className="b3d-back" onClick={onClose} aria-label="Back to the campus map" title="Back to the campus map (Esc)">
-            <Icon name="back" size={20} />
-            Campus map
-          </button>
-        )}
-        <div className="b3d-title" aria-live="polite">
-          <span>{building.building.name}</span>
-          <strong>{current ? `Floor ${current.name}` : 'All floors'}</strong>
-          {!inside && <small>{current ? 'Click or tap again to go in' : 'Choose a floor'}</small>}
-        </div>
-        {/* The key stays on floors with no facilities, so the states can always be looked up. */}
-        {inside && current && <StateKey counts={floorStates} />}
-      </header>
-
-      <div ref={side} className="b3d-side">
-        <FloorSwitcher
-          names={floors.map((f) => f.name)}
-          focus={focus}
-          inside={inside}
-          marked={highlightedFloors}
-          onPreview={preview}
-          onEnter={(f) => (inside && f === focus ? undefined : enter(f))}
-          onStep={step}
-          counts={matchCounts && floors.map((fl) => matchCounts[fl.id] ?? 0)}
-        />
-        {mapActions}
-      </div>
       <p className="b3d-gestures">
         <span className="b3d-mouse-gestures">{flat ? 'Left drag to pan · Scroll to zoom' : 'Left drag to pan · Right drag to orbit · Scroll to zoom'}</span>
         <span className="b3d-touch-gestures">{flat ? 'One finger to pan · Pinch to zoom' : 'One finger to pan · Pinch to zoom · Twist to rotate'}</span>
