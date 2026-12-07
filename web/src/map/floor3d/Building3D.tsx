@@ -22,6 +22,7 @@ import './building3d.css'
 import { panBuilding, planPointAt, projector, roomFraming } from './camera'
 import { facilityTypeIcons, markerState, markerStateLabels, stateCounts, type MarkerState } from './facilityState'
 import { FloorSwitcher } from './FloorSwitcher'
+import { pickAt } from './pick'
 import { StateBadge, StateKey } from './StateKey'
 import { TILE_ZOOM, makeFrame, type XY } from './frame'
 import { PALETTE } from './palette'
@@ -77,6 +78,8 @@ type Camera = { center: maplibregl.LngLatLike; zoom: number; pitch: number; bear
 type Marker = {
   key: string; f: number; xy: XY; lift: number; text: string; area: number
   sub?: string; pinned?: boolean; matched?: boolean; wayfinding?: boolean; highlighted?: boolean
+  /** The pin for a location picked for a new facility (#168). */
+  pick?: boolean
   facility?: { id: string; type: FacilityType; state: MarkerState }
 }
 
@@ -99,7 +102,7 @@ type Props = CampusMapProps & {
   renderPlaceDetails: (mapActions: ReactNode) => ReactNode
 }
 
-export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, onReady, onClose, renderPlaceDetails, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds }: Props) {
+export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onClose, renderPlaceDetails, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const count = floors.length
   const entrance = useMemo(() => {
@@ -119,9 +122,9 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const [focus, setFocus] = useState<number | null>(entrance)
   const [inside, setInside] = useState(true)
   const [flat, setFlat] = useState(false)
-  const live = useRef({ focus, inside, flat })
+  const live = useRef({ focus, inside, flat, picking: pickingLocation })
   useLayoutEffect(() => {
-    live.current = { focus, inside, flat }
+    live.current = { focus, inside, flat, picking: pickingLocation }
   })
   // Floors start together, then come apart as the view opens on the entrance floor.
   const poses = useRef<FloorPose[]>(floorPoses(count, null, false, false))
@@ -420,6 +423,23 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     pendingRoom.current = room
     select({ kind: 'room', id: room.id })
   }
+  // While the app's add form is open, a tap on the floor in view places a pin
+  // there and sends the floor, the room and the position (#168). The building
+  // data has no hidden floors, so they can never be picked.
+  const [picked, setPicked] = useState<{ f: number; xy: XY } | null>(null)
+  const pick = (f: number, p: XY) => {
+    const at = pickAt(scene, f, p)
+    if (!at) return
+    setPicked({ f, xy: p })
+    onPickLocation({ floorId: floors[f].id, roomId: at.roomId, point: frame.toMap(p) })
+  }
+  const shownPick = pickingLocation ? picked : null
+  // A pin from an earlier form does not come back when the form opens again.
+  const [wasPicking, setWasPicking] = useState(pickingLocation)
+  if (wasPicking !== pickingLocation) {
+    setWasPicking(pickingLocation)
+    if (!pickingLocation) setPicked(null)
+  }
   // The place card and the filter sheet start below the header and, when it sits
   // above the map, the floor rail. The header grows with the state key (#157),
   // so its real height is kept in a CSS variable.
@@ -440,9 +460,9 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     return () => observer.disconnect()
   }, [])
   // The map's event handlers are added once and call the latest versions.
-  const actions = useRef({ enter, back, preview, select, selectRoom, onClose })
+  const actions = useRef({ enter, back, preview, select, selectRoom, pick, onClose })
   useLayoutEffect(() => {
-    actions.current = { enter, back, preview, select, selectRoom, onClose }
+    actions.current = { enter, back, preview, select, selectRoom, pick, onClose }
     const room = pendingRoom.current
     pendingRoom.current = null
     if (!map || !room || selected?.kind !== 'room' || selected.id !== room.id) return
@@ -527,7 +547,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       if (hovered !== null) map.setFeatureState({ source: 'scene', id: hovered }, { hover: false })
       hovered = id
       if (id !== null) map.setFeatureState({ source: 'scene', id }, { hover: true })
-      map.getCanvas().style.cursor = id === null ? '' : 'pointer'
+      map.getCanvas().style.cursor = id === null || live.current.picking ? '' : 'pointer'
     }
     const floorAt = (pt: maplibregl.Point, f: number | null) => floorUnder(projector(map, frame), pt, frame.bounds, count, f)
     const roomUnder = (pt: maplibregl.Point, f: number) => {
@@ -578,6 +598,11 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         else actions.current.preview(under)
         return
       }
+      if (live.current.picking) {
+        const p = planPointAt(map, frame, e.point, level(f))
+        if (p) actions.current.pick(f, p)
+        return
+      }
       const room = roomUnder(e.point, f)
       if (room) {
         actions.current.selectRoom(room)
@@ -604,6 +629,11 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         else actions.current.preview(next)
       } else if (e.key === 'Enter' && !isInside && f !== null && target?.tagName !== 'BUTTON') {
         actions.current.enter(f)
+      } else if (e.key === 'Enter' && isInside && f !== null && live.current.picking && target?.tagName !== 'BUTTON') {
+        // Without a pointer, Enter places the pin at the centre of the view.
+        const canvas = map.getCanvas()
+        const p = planPointAt(map, frame, { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }, level(f))
+        if (p) actions.current.pick(f, p)
       } else if (e.key === 'Escape' && (isInside || f !== null)) {
         actions.current.back()
       } else if (e.key === 'Escape') {
@@ -665,9 +695,13 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       }))
     // Facilities and the selected room stay visible. Rooms that match the filter come next;
     // on selection, wayfinding labels come before other rooms.
-    const rank = (marker: Marker) => marker.facility ? 4 : marker.pinned ? 3 : marker.matched ? 2 : selectedRoomId !== null && marker.wayfinding ? 1 : 0
-    return [...facs, ...rooms].sort((a, b) => rank(b) - rank(a) || b.area - a.area)
-  }, [inside, focus, scene, facilities, floorIndex, frame, highlighted, selectedRoomId, matchedRooms])
+    const rank = (marker: Marker) => marker.pick ? 5 : marker.facility ? 4 : marker.pinned ? 3 : marker.matched ? 2 : selectedRoomId !== null && marker.wayfinding ? 1 : 0
+    // The pin stands on the floor, so its tip marks the picked spot.
+    const pin: Marker[] = shownPick?.f === focus
+      ? [{ key: 'pick', f: focus, xy: shownPick.xy, lift: TILE_TOP, text: 'New facility', area: Infinity, pinned: true, pick: true }]
+      : []
+    return [...pin, ...facs, ...rooms].sort((a, b) => rank(b) - rank(a) || b.area - a.area)
+  }, [inside, focus, scene, facilities, floorIndex, frame, highlighted, selectedRoomId, matchedRooms, shownPick])
 
   const markerEls = useRef(new Map<string, HTMLElement>())
   const markerLayer = useRef<HTMLDivElement>(null)
@@ -766,6 +800,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
           <span>{building.building.name}</span>
           <strong>{current ? `Floor ${current.name}` : 'All floors'}</strong>
           {!inside && <small>{current ? 'Click or tap again to go in' : 'Choose a floor'}</small>}
+          {inside && pickingLocation && <small>{shownPick?.f === focus ? 'Pin placed. Tap again to move it' : 'Tap the floor to place the facility'}</small>}
         </div>
         {/* The key stays on floors with no facilities, so the states can always be looked up. */}
         {inside && current && <StateKey counts={floorStates} />}
@@ -785,14 +820,21 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         {mapActions}
       </div>
 
-      <div ref={container} className="b3d-map" style={{ opacity: ready ? 1 : 0 }} />
+      <div ref={container} className={pickingLocation ? 'b3d-map is-picking' : 'b3d-map'} style={{ opacity: ready ? 1 : 0 }} />
       {/* MapLibre counts touches that start inside its canvas container. */}
       {map && createPortal(
-        <div ref={markerLayer} className={selectedRoomId === null ? 'b3d-markers' : 'b3d-markers has-selected-room'}>
+        <div ref={markerLayer} className={`b3d-markers${selectedRoomId === null ? '' : ' has-selected-room'}${pickingLocation ? ' is-picking' : ''}`}>
           {markers.map((mk) => {
             const ref = (el: HTMLElement | null) => {
               if (el) markerEls.current.set(mk.key, el)
               else markerEls.current.delete(mk.key)
+            }
+            if (mk.pick) {
+              return (
+                <div key={mk.key} ref={ref} className="b3d-pick" aria-hidden="true">
+                  <Icon name="present" size={26} />
+                </div>
+              )
             }
             if (!mk.facility) {
               const className = `b3d-label${mk.pinned ? ' is-selected' : ''}${mk.matched ? ' is-match' : ''}${mk.wayfinding ? ' is-wayfinding' : ''}`
