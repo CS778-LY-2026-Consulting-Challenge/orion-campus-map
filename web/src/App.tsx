@@ -40,6 +40,9 @@ function App() {
   const [buildingError, setBuildingError] = useState(false)
   const [entryStage, setEntryStage] = useState<'preparing' | 'revealing' | 'visible'>('preparing')
   const [place, setPlace] = useState<{ details: PlaceDetails; showDetails: boolean } | null>(null)
+  // The facilities of the open building. For now these are the demo records;
+  // #133 replaces them with the live list, so floor progress (#179) and the
+  // filter follow each added facility and each state change from here.
   const facilities = useMemo(() => building ? demoFacilitiesFor(building) : [], [building])
   // The facility type filter (#160): chosen on the campus map or in 3D.
   const [filter, setFilter] = useState<FilterChoice>({ types: [], onlyWorking: false })

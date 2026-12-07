@@ -105,7 +105,7 @@ type Props = CampusMapProps & {
   /** The place card or the filter sheet; it shows the map actions beside it. */
   renderPlaceDetails: (mapActions: ReactNode) => ReactNode
   /** More about the floor in view, under its title, such as floor progress (#179). */
-  renderFloorInfo?: (floorId: string) => ReactNode
+  renderFloorInfo: (floorId: string) => ReactNode
 }
 
 export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onClose, renderPlaceDetails, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds, onAddFacility, addOpen = false, renderFloorInfo }: Props) {
@@ -820,7 +820,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         </div>
         {/* The key stays on floors with no facilities, so the states can always be looked up. */}
         {inside && current && <StateKey counts={floorStates} />}
-        {inside && current && renderFloorInfo?.(current.id)}
+        {inside && current && <div className="b3d-floor-info">{renderFloorInfo(current.id)}</div>}
       </header>
 
       <div ref={side} className="b3d-side">

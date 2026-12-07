@@ -31,8 +31,8 @@
 
 .floor-progress-toggle {
   display: grid;
-  width: 32px;
-  height: 32px;
+  width: var(--tap-min);
+  height: var(--tap-min);
   flex: none;
   align-self: flex-start;
   place-items: center;

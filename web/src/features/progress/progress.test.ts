@@ -32,8 +32,14 @@ describe('knownTypes', () => {
     expect(knownTypes(facilities, 'f1')).toEqual(['water', 'study'])
   })
 
-  it('counts the demo facilities like any other, so the floor agrees with its markers', () => {
-    expect(knownTypes([facility('demo-water-1', { state: state('present') })], 'f1')).toEqual(['water'])
+  it('leaves out the demo facilities, so only real reports make a type known', () => {
+    const facilities = [
+      facility('demo-water-1', { state: state('present', 'working') }),
+      facility('demo-mw-1', { type: 'microwave', state: state('absent') }),
+      facility('study-1', { type: 'study', state: state('present') }),
+    ]
+    expect(knownTypes(facilities, 'f1')).toEqual(['study'])
+    expect(knownTypes(facilities.slice(0, 2), 'f1')).toHaveLength(0)
   })
 
   it('updates when a facility is added or its state changes', () => {

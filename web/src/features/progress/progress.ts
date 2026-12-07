@@ -4,18 +4,19 @@
 // The guardian's look follows that number. Nothing here says a floor is
 // complete: four known types means the basics are known, not that the floor is done.
 import type { Facility, FacilityType } from '../../shared/types'
+import { isDemo } from '../places/demoFacilities'
 
 /** The four basic facility types, in the order the floor shows them. */
 export const BASIC_TYPES: FacilityType[] = ['water', 'microwave', 'toilet', 'study']
 
 /**
- * The basic types known on a floor, in the order of BASIC_TYPES. The demo
- * facilities count too, so the floor agrees with the markers and the state key
- * on the same floor; #133 replaces them with verified facilities.
+ * The basic types known on a floor, in the order of BASIC_TYPES. Only real
+ * reports count (#78): a made-up demo facility never makes a type known, so the
+ * guardian stays asleep until someone reports what the floor has.
  */
 export function knownTypes(facilities: Facility[], floorId: string): FacilityType[] {
   const known = new Set(facilities
-    .filter((f) => f.floorId === floorId && f.state.presence !== 'unknown')
+    .filter((f) => f.floorId === floorId && !isDemo(f) && f.state.presence !== 'unknown')
     .map((f) => f.type))
   return BASIC_TYPES.filter((t) => known.has(t))
 }
