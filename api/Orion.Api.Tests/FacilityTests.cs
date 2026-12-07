@@ -1,0 +1,168 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+namespace Orion.Api.Tests;
+
+// The API as the app uses it (#104 contract): add, update, read back, team
+// undo. Made-up facilities only; the floor IDs follow the configured pilot.
+public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsyncLifetime
+{
+    readonly HttpClient client = factory.CreateClient();
+
+    public Task InitializeAsync() => factory.EmptyDatabase();
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    static object NewWater(string floorId = "315-1", string? roomId = null, string name = "Drinking water") =>
+        new { type = "water", floorId, roomId, point = new[] { 174.77, -36.85 }, name, details = (string?)null };
+
+    async Task<JsonElement> Add(object facility)
+    {
+        var response = await client.PostAsJsonAsync("/api/facilities", facility);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    async Task<JsonElement[]> List() =>
+        (await client.GetFromJsonAsync<JsonElement[]>("/api/buildings/315/facilities"))!;
+
+    Task<HttpResponseMessage> Patch(string id, object change) =>
+        client.PatchAsJsonAsync($"/api/facilities/{id}/state", change);
+
+    async Task<JsonElement[]> Updates(string passphrase = ApiFactory.Passphrase)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/updates?building=315");
+        request.Headers.Add("X-Team-Passphrase", passphrase);
+        var response = await client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<JsonElement[]>())!;
+    }
+
+    Task<HttpResponseMessage> Undo(string updateId, string passphrase = ApiFactory.Passphrase)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/updates/{updateId}/undo");
+        request.Headers.Add("X-Team-Passphrase", passphrase);
+        return client.SendAsync(request);
+    }
+
+    static string Text(JsonElement e, string property) => e.GetProperty(property).GetString()!;
+
+    [Fact]
+    public async Task A_new_facility_is_shown_to_everyone_as_unknown()
+    {
+        var added = await Add(NewWater(roomId: "315-1/315-101"));
+
+        var listed = Assert.Single(await List());
+        Assert.Equal(Text(added, "id"), Text(listed, "id"));
+        Assert.Equal("315-1/315-101", Text(listed, "roomId"));
+        Assert.Equal([174.77, -36.85], listed.GetProperty("point").EnumerateArray().Select(p => p.GetDouble()));
+        var state = listed.GetProperty("state");
+        Assert.Equal("unknown", Text(state, "condition"));
+        Assert.Equal("unknown", Text(state, "presence"));
+        Assert.Equal(JsonValueKind.Null, state.GetProperty("updatedAt").ValueKind);
+    }
+
+    [Theory]
+    [InlineData("water", "315-9", null, "Drinking water", "Choose a floor that the map shows.")]
+    [InlineData("printer", "315-1", null, "Printer", "Choose one of the facility types.")]
+    [InlineData("water", "315-1", "315-2/315-201", "Drinking water", "The room is not on the chosen floor.")]
+    [InlineData("water", "315-1", null, "   ", "Give the facility a name of 1 to 60 characters.")]
+    public async Task An_invalid_new_facility_is_refused_with_a_reason(string type, string floorId, string? roomId, string name, string message)
+    {
+        var response = await client.PostAsJsonAsync("/api/facilities",
+            new { type, floorId, roomId, point = new[] { 174.77, -36.85 }, name, details = (string?)null });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(message, Text(await response.Content.ReadFromJsonAsync<JsonElement>(), "message"));
+        Assert.Empty(await List());
+    }
+
+    [Fact]
+    public async Task A_state_change_updates_only_the_values_sent_and_the_time()
+    {
+        var id = Text(await Add(NewWater()), "id");
+        (await Patch(id, new { presence = "present" })).EnsureSuccessStatusCode();
+
+        var response = await Patch(id, new { condition = "not-working" });
+
+        response.EnsureSuccessStatusCode();
+        var state = Assert.Single(await List()).GetProperty("state");
+        Assert.Equal("not-working", Text(state, "condition"));
+        Assert.Equal("present", Text(state, "presence"));
+        // The app's schema accepts UTC times written with Z only.
+        Assert.EndsWith("Z", Text(state, "updatedAt"));
+    }
+
+    [Fact]
+    public async Task An_empty_or_unknown_state_change_is_refused()
+    {
+        var id = Text(await Add(NewWater()), "id");
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Patch(id, new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Patch(id, new { condition = "broken" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Patch(Guid.NewGuid().ToString(), new { condition = "working" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Team_undo_restores_the_previous_state_and_its_time_for_everyone()
+    {
+        var id = Text(await Add(NewWater()), "id");
+        await Patch(id, new { condition = "working" });
+        var firstTime = Text(Assert.Single(await List()).GetProperty("state"), "updatedAt");
+        await Patch(id, new { condition = "not-working" });
+        var latest = (await Updates())[0];
+        Assert.Equal("state", Text(latest, "kind"));
+
+        var response = await Undo(Text(latest, "id"));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var state = Assert.Single(await List()).GetProperty("state");
+        Assert.Equal("working", Text(state, "condition"));
+        Assert.Equal(firstTime, Text(state, "updatedAt"));
+        var undo = (await Updates())[0];
+        Assert.Equal("undo", Text(undo, "kind"));
+        Assert.Equal("team", Text(undo, "by"));
+    }
+
+    [Fact]
+    public async Task Undo_is_refused_when_a_newer_update_exists_or_it_was_already_undone()
+    {
+        var id = Text(await Add(NewWater()), "id");
+        await Patch(id, new { condition = "working" });
+        var older = Text((await Updates())[0], "id");
+        await Patch(id, new { condition = "not-working" });
+
+        Assert.Equal(HttpStatusCode.Conflict, (await Undo(older)).StatusCode);
+
+        var newer = Text((await Updates())[0], "id");
+        Assert.Equal(HttpStatusCode.NoContent, (await Undo(newer)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Undo(newer)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Undoing_an_added_facility_removes_it_for_everyone()
+    {
+        await Add(NewWater());
+        var added = Assert.Single(await Updates());
+        Assert.Equal("added", Text(added, "kind"));
+        Assert.Equal(JsonValueKind.Null, added.GetProperty("previous").ValueKind);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Undo(Text(added, "id"))).StatusCode);
+
+        Assert.Empty(await List());
+        Assert.Equal(JsonValueKind.Null, (await Updates())[0].GetProperty("next").ValueKind);
+    }
+
+    [Fact]
+    public async Task Team_actions_need_the_passphrase()
+    {
+        await Add(NewWater());
+        var updateId = Text(Assert.Single(await Updates()), "id");
+
+        using var list = new HttpRequestMessage(HttpMethod.Get, "/api/updates?building=315");
+        list.Headers.Add("X-Team-Passphrase", "wrong");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(list)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Undo(updateId, "wrong")).StatusCode);
+        Assert.Single(await List());
+    }
+}
