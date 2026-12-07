@@ -185,7 +185,12 @@ public static class FacilityEndpoints
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancel);
         var facility = (await LockFacility(db, target.FacilityId, cancel))!;
-        var latest = await db.FacilityEvents.Where(e => e.FacilityId == facility.Id).MaxAsync(e => e.Id, cancel);
+        // Undo works back through the updates still in effect: undos, and the
+        // updates they undid, are skipped. So after undoing a state change the
+        // team can undo the addition before it, and an undo is never undone.
+        var latest = await db.FacilityEvents
+            .Where(e => e.FacilityId == facility.Id && e.Kind != "undo" && !db.FacilityEvents.Any(u => u.UndoesEventId == e.Id))
+            .MaxAsync(e => (long?)e.Id, cancel);
         if (latest != target.Id)
             return Error(StatusCodes.Status409Conflict, "conflict", "This facility has a newer update. Undo that one first.");
 

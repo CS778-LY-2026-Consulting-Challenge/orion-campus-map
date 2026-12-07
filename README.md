@@ -20,8 +20,11 @@ dotnet user-secrets set 'Team:Passphrase' '<any local passphrase>' --project api
 Then open two terminals from the repository root. The API reads user secrets only in the Development environment, and creates or updates its tables when it starts:
 
 ```powershell
-dotnet run --project api/Orion.Api --no-launch-profile --environment Development --urls http://localhost:5216
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+dotnet run --project api/Orion.Api --no-launch-profile --urls http://localhost:5216
 ```
+
+On macOS or Linux, run `ASPNETCORE_ENVIRONMENT=Development dotnet run --project api/Orion.Api --no-launch-profile --urls http://localhost:5216`.
 
 ```powershell
 cd web
