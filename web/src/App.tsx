@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppShell } from './app/AppShell'
 import { BuildingTransition } from './app/BuildingTransition'
+import { rememberWelcomeClosed, welcomeClosed } from './app/welcome'
 import { loadBuilding, loadCampusMap, type CampusMapData } from './map/adapter'
 import { CampusMap, type CampusMapHandle } from './map/campus/CampusMap'
 import { START_VIEW, type CampusView } from './map/campus/view'
@@ -10,7 +11,8 @@ import { resolvePlaceDetails, type PlaceDetails } from './features/places/placeD
 import { PlaceDetailsSheet } from './features/places/PlaceDetailsSheet'
 import { FILTER_TYPES, countByFloor, filterPlaces, matchedFacilityIds, matchedRoomIds, type FilterChoice, type PlaceResult } from './features/filter/filter'
 import { FilterSheet } from './features/filter/FilterSheet'
-import type { BuildingData, FacilityType, MapSelection } from './shared/types'
+import { AddLocationSheet } from './features/add/AddLocationSheet'
+import type { BuildingData, FacilityType, MapSelection, PickedLocation } from './shared/types'
 
 // The pilot building, Kate Edger Information Commons (#79): the only building
 // with a 3D view in the MVP.
@@ -19,12 +21,17 @@ const PILOT_BUILDING_CODE = '315'
 function App() {
   const [campus, setCampus] = useState<CampusMapData | null>(null)
   const [campusError, setCampusError] = useState(false)
+  // The pilot building's rooms, loaded after the campus for room-code search (#159).
+  const [pilot, setPilot] = useState<BuildingData | null>(null)
+  const [pilotFailed, setPilotFailed] = useState(false)
+  // A room found by search, opened once its building has loaded.
+  const pendingRoom = useRef<string | null>(null)
   // Where the outdoor map was, so back from 3D returns to the same place (#126).
   const [view, setView] = useState<CampusView>(START_VIEW)
   const mapRef = useRef<CampusMapHandle>(null)
   const openingFocus = useRef<HTMLElement | null>(null)
   const [selectedBuildingCode, setSelectedBuildingCode] = useState<string | null>(null)
-  const [showWelcome, setShowWelcome] = useState(true)
+  const [showWelcome, setShowWelcome] = useState(() => !welcomeClosed())
   // The building open in 3D, if any.
   const [open, setOpen] = useState<string | null>(null)
   const [building, setBuilding] = useState<BuildingData | null>(null)
@@ -35,6 +42,10 @@ function App() {
   // The facility type filter (#160): chosen on the campus map or in 3D.
   const [filter, setFilter] = useState<FilterChoice>({ types: [], onlyWorking: false })
   const [filterOpen, setFilterOpen] = useState(false)
+  // Adding a facility (#168): while adding, a tap on the 3D floor picks its
+  // location. The add form (#150) will choose the type and save it.
+  const [adding, setAdding] = useState(false)
+  const [picked, setPicked] = useState<PickedLocation | null>(null)
   const results = useMemo(() => building ? filterPlaces(building, facilities, filter) : [], [building, facilities, filter])
   const highlightedFacilityIds = useMemo(() => matchedFacilityIds(results), [results])
   const highlightedRoomIds = useMemo(() => matchedRoomIds(results), [results])
@@ -68,10 +79,29 @@ function App() {
   }, [])
 
   useEffect(() => {
+    if (!campus) return
+    const controller = new AbortController()
+    loadBuilding(PILOT_BUILDING_CODE, controller.signal).then(setPilot, () => {
+      if (!controller.signal.aborted) setPilotFailed(true)
+    })
+    return () => controller.abort()
+  }, [campus])
+
+  useEffect(() => {
     if (open === null) return
     const controller = new AbortController()
     loadBuilding(open, controller.signal).then((data) => {
-      if (!controller.signal.aborted) setBuilding(data)
+      if (controller.signal.aborted) return
+      setBuilding(data)
+      // The pilot's rooms also serve room search, even if the first load for search failed.
+      if (open === PILOT_BUILDING_CODE) {
+        setPilot(data)
+        setPilotFailed(false)
+      }
+      // A room found by search (#159) opens on its floor, selected, with its card.
+      const roomId = pendingRoom.current
+      pendingRoom.current = null
+      if (roomId !== null) setPlace({ details: resolvePlaceDetails({ kind: 'room', id: roomId }, data, demoFacilitiesFor(data)), showDetails: true })
     }, () => {
       if (!controller.signal.aborted) setBuildingError(true)
     })
@@ -85,12 +115,14 @@ function App() {
   }, [open])
 
   const close3D = () => {
+    pendingRoom.current = null
     setOpen(null)
     setBuilding(null)
     setBuildingError(false)
     setEntryStage('preparing')
     setPlace(null)
     setFilterOpen(false)
+    setAdding(false)
   }
 
   const openResult = (result: PlaceResult) => {
@@ -108,9 +140,17 @@ function App() {
           <AppShell buildings={campus?.buildings ?? []} loading={!campus && !campusError}
             selectedTypes={filter.types} onToggleType={toggleType}
             selectedBuilding={selectedBuilding} has3D={selectedBuildingCode === PILOT_BUILDING_CODE}
-            showWelcome={showWelcome} onDismissWelcome={() => setShowWelcome(false)}
+            showWelcome={showWelcome} onDismissWelcome={() => {
+              rememberWelcomeClosed()
+              setShowWelcome(false)
+            }}
             onCloseBuilding={() => setSelectedBuildingCode(null)}
-            onOpen3D={openBuilding3D}>
+            onOpen3D={openBuilding3D}
+            pilot={pilot} pilotFailed={pilotFailed}
+            onOpenRoom={(roomId) => {
+              pendingRoom.current = roomId
+              openBuilding3D(PILOT_BUILDING_CODE)
+            }}>
             {campusError ? (
               <p role="alert" className="app-message">The campus map could not be loaded. Check your connection and reload the page.</p>
             ) : !campus ? (
@@ -144,14 +184,26 @@ function App() {
             onSelect={(selection) => setPlace(selection === null ? null : {
               details: resolvePlaceDetails(selection, building, facilities), showDetails: true,
             })}
-            pickingLocation={false}
-            onPickLocation={() => {}}
+            pickingLocation={adding}
+            onPickLocation={setPicked}
+            addOpen={adding}
+            onAddFacility={() => {
+              // The button starts and stops adding; a new start forgets the last pin.
+              if (adding) {
+                setAdding(false)
+                return
+              }
+              setAdding(true)
+              setPicked(null)
+              setFilterOpen(false)
+              setPlace(null)
+            }}
             onReady={revealBuilding}
             onClose={close3D}
             matchCounts={matchCounts}
             highlightedRoomIds={highlightedRoomIds}
             filterCount={filter.types.length}
-            filterOpen={filterOpen && !place?.showDetails}
+            filterOpen={filterOpen && !place?.showDetails && !adding}
             onFilter={() => {
               // The button opens and closes the filter; it also brings it back over a place card.
               if (filterOpen && !place?.showDetails) {
@@ -159,9 +211,14 @@ function App() {
                 return
               }
               setFilterOpen(true)
+              setAdding(false)
               setPlace((p) => p && { ...p, showDetails: false })
             }}
-            renderPlaceDetails={(mapActions) => place?.showDetails ? (
+            renderPlaceDetails={(mapActions) => adding ? (
+              <AddLocationSheet building={building} location={picked} onClose={() => setAdding(false)}>
+                {mapActions}
+              </AddLocationSheet>
+            ) : place?.showDetails ? (
               <PlaceDetailsSheet key={`${place.details.kind}:${place.details.item.id}`}
                 details={place.details} building={building.building}
                 onClose={() => setPlace({ ...place, showDetails: false })}>

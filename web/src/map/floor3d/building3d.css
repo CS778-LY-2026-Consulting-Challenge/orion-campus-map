@@ -170,8 +170,11 @@
   box-shadow: var(--shadow-float);
 }
 
+/* The header and the floor rail come before the map in the page (#230), so
+   they need their own layer to stay above it. */
 .b3d-bar,
 .b3d-side {
+  z-index: 2;
   background: var(--surface-sheet);
   border: 1px solid var(--divider);
   border-radius: var(--sheet-radius);
@@ -387,7 +390,8 @@
 
 .b3d-floor[aria-pressed='true'] .b3d-count { box-shadow: 0 0 0 2px var(--on-primary); }
 
-.b3d .b3d-filter {
+.b3d .b3d-filter,
+.b3d .b3d-add {
   position: relative;
   display: grid;
   width: var(--tap-min);
@@ -402,7 +406,8 @@
   cursor: pointer;
 }
 
-.b3d .b3d-filter.is-active { background: var(--brand-plum); color: var(--on-primary); }
+.b3d .b3d-filter.is-active,
+.b3d .b3d-add.is-active { background: var(--brand-plum); color: var(--on-primary); }
 
 .b3d-filter-count {
   position: absolute;
@@ -506,3 +511,30 @@
 @media (prefers-reduced-motion: reduce) {
   .b3d-map, .b3d-floor { transition: none; }
 }
+
+/* Picking a location for a new facility (#168): a crosshair over the map,
+   facility markers let taps through to the floor, and a pin marks the spot.
+   The pin's tip sits on the spot. */
+.b3d-map.is-picking .maplibregl-canvas-container { cursor: crosshair; }
+.b3d-markers.is-picking .b3d-facility { pointer-events: none; }
+
+.b3d-pick {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  width: 0;
+  height: 0;
+  will-change: transform;
+  color: var(--brand-plum);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.25));
+}
+
+/* The pin icon's tip is near the bottom of its 24-unit box. */
+.b3d-pick svg {
+  position: absolute;
+  left: -13px;
+  top: -23px;
+  fill: var(--surface-raised);
+}
+
