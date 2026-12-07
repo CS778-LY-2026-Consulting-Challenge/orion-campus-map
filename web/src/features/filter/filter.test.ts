@@ -45,12 +45,12 @@ describe('filterPlaces', () => {
     const [kitchen, corridor, study] = results
     expect(kitchen.hasAll).toBe(true)
     expect(kitchen.matches).toEqual([
-      { type: 'microwave', facilityIds: ['mw-1'], state: 'working' },
-      { type: 'water', facilityIds: ['water-1'], state: 'unknown' },
+      { type: 'microwave', facilityIds: ['mw-1'], state: 'working', demo: false },
+      { type: 'water', facilityIds: ['water-1'], state: 'unknown', demo: false },
     ])
     expect(corridor).toMatchObject({ roomId: null, facilityId: 'water-2', hasAll: false })
     // Absent shows as Not there, whatever the last condition was.
-    expect(study.matches).toEqual([{ type: 'microwave', facilityIds: ['mw-2'], state: 'absent' }])
+    expect(study.matches).toEqual([{ type: 'microwave', facilityIds: ['mw-2'], state: 'absent', demo: false }])
   })
 
   it('counts study rooms and toilets by their kind, but never restricted rooms', () => {
@@ -70,7 +70,7 @@ describe('filterPlaces', () => {
   it('keeps only facilities marked Working when asked, leaving out Unknown, Absent and rooms with no report', () => {
     const results = filterPlaces(building, facilities, { types: ['microwave', 'water', 'study'], onlyWorking: true })
     expect(results.map((r) => r.name)).toEqual(['Kitchen'])
-    expect(results[0].matches).toEqual([{ type: 'microwave', facilityIds: ['mw-1'], state: 'working' }])
+    expect(results[0].matches).toEqual([{ type: 'microwave', facilityIds: ['mw-1'], state: 'working', demo: false }])
   })
 
   it('counts results per floor and collects the facilities and rooms to highlight', () => {
@@ -84,6 +84,12 @@ describe('filterPlaces', () => {
     const demo = facility('demo-water-f1/D01-102', { type: 'water', roomId: 'f1/D01-102' })
     const results = filterPlaces(building, [demo], { types: ['water'], onlyWorking: false })
     expect(matchedFacilityIds(results)).toEqual(['demo-water-f1/D01-102'])
+    expect(results[0].matches[0].demo).toBe(true)
+  })
+
+  it('does not mark a match from a real facility, or a room counted by its kind, as a demo', () => {
+    const results = filterPlaces(building, facilities, { types: ['microwave', 'toilet'], onlyWorking: false })
+    expect(results.flatMap((r) => r.matches.map((m) => m.demo))).not.toContain(true)
   })
 })
 

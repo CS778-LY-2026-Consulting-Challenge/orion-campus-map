@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { BuildingData, Room, RoomKind } from '../../shared/types'
-import { demoFacilitiesFor } from './demoFacilities'
+import { demoFacilitiesFor, isDemo } from './demoFacilities'
 
 const room = (floorId: string, code: string, kind: RoomKind): Room =>
   ({ id: `${floorId}/${code}`, floorId, code, name: code, kind, shape: null, point: [174.7, -36.8], details: null })
@@ -33,6 +33,7 @@ it('shows every marker state among the demo facilities, and marks them as unveri
   expect([...states].sort()).toEqual(['absent', 'not-working', 'unknown', 'working'])
   for (const f of facilities) {
     expect(f.name).toMatch(/\(demo\)$/)
+    expect(isDemo(f)).toBe(true)
     if (f.state.condition === 'unknown') expect(f.state.updatedAt).toBeNull()
   }
 })

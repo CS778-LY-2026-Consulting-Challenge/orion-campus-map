@@ -103,3 +103,4 @@
 .filter-tag.is-unknown { background: var(--state-unknown-chip); color: var(--state-unknown-ink); }
 .filter-tag.is-absent { border: 1.5px dashed var(--presence-absent-ink); background: var(--presence-absent-chip); color: var(--presence-absent-ink); }
 .filter-tag-state { margin-left: 1px; }
+.filter-tag-demo { font-weight: 600; opacity: 0.8; }

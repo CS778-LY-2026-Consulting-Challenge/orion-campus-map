@@ -218,6 +218,7 @@
 .b3d-key summary::-webkit-details-marker { display: none; }
 .b3d-key-counts { display: flex; flex: 1; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
 .b3d-key-count { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.b3d-key-count.is-none { color: var(--ink-muted); font-weight: 600; }
 .b3d-key-open { flex: none; padding: 4px 10px; border-radius: var(--radius-pill); background: var(--surface-kiwi); color: var(--primary); }
 .b3d-key[open] .b3d-key-open { background: var(--brand-plum); color: var(--surface-raised); }
 .b3d-key summary:focus-visible { outline: var(--focus-ring-width) solid var(--brand-plum); outline-offset: 2px; border-radius: var(--radius-sm); }

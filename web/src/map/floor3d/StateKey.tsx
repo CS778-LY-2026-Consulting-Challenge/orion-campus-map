@@ -16,7 +16,7 @@ export function StateKey({ counts }: Props) {
     <details className="b3d-key">
       <summary>
         <span className="b3d-key-counts">
-          {counts.map(({ state, count }) => (
+          {counts.length === 0 ? <span className="b3d-key-count is-none">No facilities on this floor</span> : counts.map(({ state, count }) => (
             <span key={state} className="b3d-key-count">
               <StateBadge state={state} />{count} {markerStateLabels[state].toLowerCase()}
             </span>

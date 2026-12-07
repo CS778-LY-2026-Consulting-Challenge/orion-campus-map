@@ -21,6 +21,13 @@ const PLACES: { type: FacilityType; name: string; kind: RoomKind; perFloor: numb
   { type: 'study', name: 'Study space', kind: 'study', perFloor: 1 },
 ]
 
+const DEMO_PREFIX = 'demo-'
+
+/** A made-up facility from this file, so lists can say it is a demo. */
+export function isDemo(facility: Facility) {
+  return facility.id.startsWith(DEMO_PREFIX)
+}
+
 export function demoFacilitiesFor(building: BuildingData): Facility[] {
   const facilities: Facility[] = []
   for (const floor of building.floors) {
@@ -28,7 +35,7 @@ export function demoFacilitiesFor(building: BuildingData): Facility[] {
       const rooms = building.rooms.filter((room: Room) => room.floorId === floor.id && room.kind === place.kind)
       for (const room of rooms.slice(0, place.perFloor)) {
         facilities.push({
-          id: `demo-${place.type}-${room.id}`,
+          id: `${DEMO_PREFIX}${place.type}-${room.id}`,
           type: place.type,
           floorId: floor.id,
           roomId: room.id,

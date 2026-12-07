@@ -119,9 +119,9 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const [focus, setFocus] = useState<number | null>(entrance)
   const [inside, setInside] = useState(true)
   const [flat, setFlat] = useState(false)
-  const live = useRef({ focus, inside, flat, selected })
+  const live = useRef({ focus, inside, flat })
   useLayoutEffect(() => {
-    live.current = { focus, inside, flat, selected }
+    live.current = { focus, inside, flat }
   })
   // Floors start together, then come apart as the view opens on the entrance floor.
   const poses = useRef<FloorPose[]>(floorPoses(count, null, false, false))
@@ -679,15 +679,13 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     const sizes = new Map<string, { w: number; h: number }>()
     let compact: boolean | null = null
     const place = () => {
-      // Zoomed out, facility markers shrink to state dots, and a dot that would
-      // cover another gives way unless it is selected or highlighted (#156).
+      // Zoomed out, facility markers shrink to state dots (#156).
       const nowCompact = compactMarkers(map.getZoom(), { flat: live.current.flat, floorZoom: floorZoom.current, planZoom: planZoom.current })
       if (nowCompact !== compact) {
         compact = nowCompact
         markerLayer.current?.classList.toggle('is-compact', compact)
         sizes.clear()
       }
-      const chosen = live.current.selected?.kind === 'facility' ? live.current.selected.id : null
       // All reads first, then all writes.
       const els = markers.flatMap((mk) => {
         const el = markerEls.current.get(mk.key)
@@ -701,8 +699,8 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       for (const { mk, el, size: { w, h } } of els) {
         const p = project(mk.xy, poses.current[mk.f].o + mk.lift)
         const box = { l: p.x - w, t: p.y - h, r: p.x + w, b: p.y + h }
-        const alwaysShown = mk.pinned || (mk.facility && (!compact || mk.highlighted || mk.facility.id === chosen))
-        const clash = !alwaysShown && placed.some((q) => box.l < q.r && box.r > q.l && box.t < q.b && box.b > q.t)
+        // Facilities are never hidden, so each one can be tapped and reached by keyboard (#156).
+        const clash = !mk.pinned && !mk.facility && placed.some((q) => box.l < q.r && box.r > q.l && box.t < q.b && box.b > q.t)
         // Markers grow through --marker-scale inside this transform: a separate CSS
         // scale would also scale this position and push the marker off its place.
         el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%) scale(var(--marker-scale, 1))`
@@ -806,7 +804,8 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
           <strong>{current ? `Floor ${current.name}` : 'All floors'}</strong>
           {!inside && <small>{current ? 'Click or tap again to go in' : 'Choose a floor'}</small>}
         </div>
-        {inside && floorStates.length > 0 && <StateKey counts={floorStates} />}
+        {/* The key stays on floors with no facilities, so the states can always be looked up. */}
+        {inside && current && <StateKey counts={floorStates} />}
       </header>
 
       <div ref={side} className="b3d-side">
