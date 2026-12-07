@@ -46,8 +46,13 @@ async function request(path: string, init: RequestInit = {}): Promise<unknown> {
   return response.status === 204 ? null : response.json()
 }
 
-function sendJson(method: string, body: unknown, headers: Record<string, string> = {}): RequestInit {
-  return { method, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }
+/**
+ * A save, sent as JSON with its request ID. Send the same ID again on Retry:
+ * if the first try was saved but its answer was lost, the server returns that
+ * save instead of saving twice.
+ */
+function sendJson(method: string, body: unknown, requestId: string): RequestInit {
+  return { method, headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestId }, body: JSON.stringify(body) }
 }
 
 const teamHeaders = (passphrase: string) => ({ 'X-Team-Passphrase': passphrase })
@@ -59,13 +64,13 @@ export async function listFacilities(buildingId: string, signal?: AbortSignal): 
 }
 
 /** Saves a new facility for everyone (#150). It comes back as Unknown. */
-export async function addFacility(facility: NewFacility): Promise<Facility> {
-  return facilitySchema.parse(await request('/api/facilities', sendJson('POST', facility)))
+export async function addFacility(facility: NewFacility, requestId: string): Promise<Facility> {
+  return facilitySchema.parse(await request('/api/facilities', sendJson('POST', facility, requestId)))
 }
 
 /** Saves a student's state change (#146). Values not given stay as they are. */
-export async function updateFacilityState(facilityId: string, change: StateChange): Promise<Facility> {
-  const body = await request(`/api/facilities/${encodeURIComponent(facilityId)}/state`, sendJson('PATCH', change))
+export async function updateFacilityState(facilityId: string, change: StateChange, requestId: string): Promise<Facility> {
+  const body = await request(`/api/facilities/${encodeURIComponent(facilityId)}/state`, sendJson('PATCH', change, requestId))
   return facilitySchema.parse(body)
 }
 

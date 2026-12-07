@@ -1,6 +1,33 @@
 using Microsoft.EntityFrameworkCore;
+using Orion.Api.Facilities;
 
 namespace Orion.Api;
 
-/// <summary>Orion's own data in PostgreSQL. Tables arrive with #145.</summary>
-public class OrionDb(DbContextOptions<OrionDb> options) : DbContext(options);
+/// <summary>Orion's own data in PostgreSQL. Map data is never stored here (ADR 0001).</summary>
+public class OrionDb(DbContextOptions<OrionDb> options) : DbContext(options)
+{
+    public DbSet<Facility> Facilities => Set<Facility>();
+    public DbSet<FacilityEvent> FacilityEvents => Set<FacilityEvent>();
+
+    protected override void OnModelCreating(ModelBuilder model)
+    {
+        model.Entity<Facility>(facility =>
+        {
+            facility.HasIndex(f => f.BuildingId);
+            facility.Property(f => f.Name).HasMaxLength(60);
+            facility.Property(f => f.Details).HasMaxLength(200);
+        });
+
+        model.Entity<FacilityEvent>(e =>
+        {
+            e.ComplexProperty(x => x.Before);
+            e.ComplexProperty(x => x.After);
+            e.HasIndex(x => x.FacilityId);
+            // An event is undone at most once.
+            e.HasIndex(x => x.UndoesEventId).IsUnique();
+            // A save is recorded at most once, however often it is retried.
+            e.HasIndex(x => x.RequestId).IsUnique();
+            e.Property(x => x.RequestFingerprint).HasMaxLength(64);
+        });
+    }
+}

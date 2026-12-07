@@ -8,16 +8,17 @@ React frontend and C# ASP.NET Core API starter. The app reads University map dat
 
 Install Node.js compatible with Vite and the .NET 10 SDK.
 
-The API needs a PostgreSQL connection string. Ask the backend owner for the development database's string (never the production one), and store it once with user secrets, which keep it outside the repository. Use the key=value form that Npgsql reads, not a `postgresql://` URL:
+The API needs two secrets: a PostgreSQL connection string and a team passphrase for undo. Ask the backend owner for the development database's string (never the production one). Store both once with user secrets, which keep them outside the repository. Use single quotes, and the key=value form that Npgsql reads, not a `postgresql://` URL. Any passphrase works locally:
 
 ```powershell
-dotnet user-secrets set "ConnectionStrings:Orion" "Host=<host>;Database=<database>;Username=<user>;Password=<password>;SSL Mode=Require" --project api/Orion.Api
+dotnet user-secrets set 'ConnectionStrings:Orion' 'Host=<host>;Database=<database>;Username=<user>;Password=<password>;SSL Mode=VerifyFull' --project api/Orion.Api
+dotnet user-secrets set 'Team:Passphrase' '<any local passphrase>' --project api/Orion.Api
 ```
 
-Then open two terminals from the repository root:
+Then open two terminals from the repository root. The API reads user secrets only in the Development environment, and creates or updates its tables when it starts:
 
 ```powershell
-dotnet run --project api/Orion.Api --no-launch-profile --urls http://localhost:5216
+dotnet run --project api/Orion.Api --no-launch-profile --environment Development --urls http://localhost:5216
 ```
 
 ```powershell
@@ -35,8 +36,10 @@ On one laptop connected to the same trusted Wi-Fi as the phone, run the API as a
 ## Checks
 
 ```powershell
-dotnet build api/Orion.Api/Orion.Api.csproj
+dotnet build api/Orion.Api.Tests/Orion.Api.Tests.csproj
 dotnet format api/Orion.Api/Orion.Api.csproj --verify-no-changes
+dotnet format api/Orion.Api.Tests/Orion.Api.Tests.csproj --verify-no-changes
+dotnet test api/Orion.Api.Tests/Orion.Api.Tests.csproj
 cd web
 npm run typecheck
 npm run lint
@@ -44,6 +47,8 @@ npm test
 npm run build
 ```
 
-Pull requests run these checks in one read-only GitHub Actions job. The workflow does not deploy or upload build artifacts. It cancels an older run when the same pull request gets a new commit.
+The API tests create their own database for each run, empty it before each test and drop it at the end, so they never change a database anyone else uses. They need a PostgreSQL connection whose role can create databases. Locally, store it as `dotnet user-secrets set 'ConnectionStrings:OrionTest' '<connection string>' --project api/Orion.Api`; the development connection works, because the tests only connect with it to create and drop theirs.
+
+Pull requests run these checks in one read-only GitHub Actions job, with a throwaway PostgreSQL for the API tests. The workflow does not deploy or upload build artifacts. It cancels an older run when the same pull request gets a new commit.
 
 Read [How the app works](docs/guides/app-architecture.md) for the frontend, API, backend and database flow. Before connecting real University map data or publishing the app, record the source and permission required by [the release plan](docs/research/2026-11-29-release-plan-proposal.md).
