@@ -1,5 +1,6 @@
 // The 3D view of one building (#122, #123), built on variant D of prototype
-// #120: stacked floors drawn with MapLibre fill-extrusion layers.
+// #120. The building is drawn as a three.js diorama (diorama/Diorama.ts) inside
+// a MapLibre map, which keeps the camera, the gestures and the screen maths.
 //
 // - Whole building: the floors sit together under a roof.
 // - Preview: pointing at the building (or a level in the floor switcher) takes
@@ -23,19 +24,22 @@ import { panBuilding, planPointAt, projector, roomFraming } from './camera'
 import { facilityTypeIcons, markerState, markerStateLabels, stateCounts, type MarkerState } from './facilityState'
 import { FloorSwitcher } from './FloorSwitcher'
 import { pickAt } from './pick'
+import { SceneControls } from './SceneControls'
+import { Diorama } from './diorama/Diorama'
+import { buildingBox, centreOf, islandBox } from './diorama/layout'
+import type { TimeOfDay, Weather } from './diorama/atmosphere'
 import { StateBadge, StateKey } from './StateKey'
-import { TILE_ZOOM, makeFrame, type XY } from './frame'
+import { makeFrame, type XY } from './frame'
 import { PALETTE } from './palette'
-import { LAYERS, SLAB, STOREY, buildScene, inPolygon, roomAt, type RoomPlan } from './scene'
+import { SLAB, STOREY, buildScene, inPolygon, roomAt, type RoomPlan } from './scene'
 import { BASE, floorForKey, floorPoses, floorUnder, type FloorPose } from './stack'
 import { compactMarkers, minZoom } from './zoom'
 
 const BACKGROUND = PALETTE.background
+// The views, turned from the building's own direction: the island lines up
+// with the building, so every building is seen from the same corner.
 const OVERVIEW = { pitch: 58, bearing: -32 }
 const INSIDE = { pitch: 50, bearing: -24 }
-const SELECTED = ['boolean', ['feature-state', 'selected'], false] as maplibregl.ExpressionSpecification
-const HOVER = ['boolean', ['feature-state', 'hover'], false] as maplibregl.ExpressionSpecification
-const MATCH = ['boolean', ['feature-state', 'match'], false] as maplibregl.ExpressionSpecification
 const COLLAPSE_DELAY = 200 // ms on an empty area before the building closes up
 const TILE_TOP = SLAB + 0.08
 const DRAG_THRESHOLD = 4
@@ -55,24 +59,6 @@ const padding = (el: HTMLElement) => {
   if (el.clientHeight <= 560) return { top: 88, bottom: 76, left: 16, right: 16 }
   return el.clientWidth < 600 ? { top: 120, bottom: 30, left: 10, right: 76 } : { top: 100, bottom: 40, left: 40, right: 84 }
 }
-
-// Each floor's parts sit `o` metres up; the selected room's tile lifts a little.
-const SELECTED_TILE = ['all', SELECTED, ['==', ['get', 'part'], 'tile']] as maplibregl.ExpressionSpecification
-const heights = (o: number) => ({
-  'fill-extrusion-base': ['+', ['get', 'b'], o] as maplibregl.ExpressionSpecification,
-  'fill-extrusion-height': ['+', ['get', 'h'], o, ['case', SELECTED_TILE, 0.3, 0]] as maplibregl.ExpressionSpecification,
-})
-// The selected room's tile and walls stand out; a hovered tile is lightly tinted.
-// While the facility filter is on (#160), matching rooms are yellow and the
-// others fade, as in the #94 design.
-const colour = (filtering: boolean) => ['case',
-  SELECTED, ['match', ['get', 'part'], 'tile', PALETTE.selected, 'wall', PALETTE.selectedWall, ['get', 'c']],
-  HOVER, ['match', ['get', 'part'], 'tile', PALETTE.hover, ['get', 'c']],
-  MATCH, ['match', ['get', 'part'], 'tile', PALETTE.match, ['get', 'c']],
-  filtering ? ['match', ['get', 'part'], 'tile', PALETTE.dimmed, ['get', 'c']] : ['get', 'c'],
-] as maplibregl.ExpressionSpecification
-const COLOUR = colour(false)
-const EDGE = PALETTE.edgeOther
 
 type Camera = { center: maplibregl.LngLatLike; zoom: number; pitch: number; bearing: number; elevation: number; padding?: Required<maplibregl.PaddingOptions> }
 type Marker = {
@@ -115,6 +101,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const container = useRef<HTMLDivElement>(null)
   const entryFocus = useRef<HTMLButtonElement>(null)
   const [map, setMap] = useState<maplibregl.Map | null>(null)
+  const dioramaRef = useRef<Diorama | null>(null)
   const [ready, setReady] = useState(false)
   useEffect(() => { if (ready) entryFocus.current?.focus() }, [ready])
   const [focus, setFocus] = useState<number | null>(null)
@@ -146,6 +133,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       ...OVERVIEW,
       maxPitch: 80,
       attributionControl: false,
+      canvasContextAttributes: { antialias: true },
       // Phones with 3x screens draw 2.25 times the pixels for little visible gain.
       pixelRatio: Math.min(window.devicePixelRatio, 2),
       // The handlers below pan and orbit on the raised building plane.
@@ -157,38 +145,33 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     })
     m.on('load', () => {
       m.setCenterClampedToGround(false)
-      // Soft light: walls stay white and rooms keep their colours (#112).
-      m.setLight({ anchor: 'map', color: '#ffffff', intensity: 0.15, position: [1.3, 210, 36] })
-      // One source; each floor is three layers (opaque parts, outline band, glass skin).
-      m.addSource('scene', { type: 'geojson', data: scene.features, maxzoom: TILE_ZOOM, promoteId: 'rid' })
-      for (let f = 0; f < count; f++) {
-        for (const layer of LAYERS) {
-          m.addLayer({ id: `${layer}-${f}`, type: 'fill-extrusion', source: 'scene',
-            filter: ['all', ['==', ['get', 'f'], f], ['==', ['get', 'layer'], layer]],
-            paint: { ...heights(poses.current[f].o), 'fill-extrusion-color': COLOUR, 'fill-extrusion-vertical-gradient': false } })
-        }
-      }
-      // A roof over the whole building, shown only when the floors are together.
-      const roofAt = BASE + count * STOREY
-      m.addLayer({ id: 'roof', type: 'fill-extrusion', source: 'scene', filter: ['all', ['==', ['get', 'f'], count - 1], ['==', ['get', 'part'], 'slab']],
-        paint: { 'fill-extrusion-base': roofAt - 0.25, 'fill-extrusion-height': roofAt, 'fill-extrusion-color': PALETTE.roof, 'fill-extrusion-opacity': 1 } })
+      // The building, its island and the weather, drawn by three.js with the map's camera.
+      const diorama = new Diorama({ scene, frame, count, name: building.building.name, code: building.building.code })
+      m.addLayer(diorama.layer())
+      dioramaRef.current = diorama
       // Zoom around the centre: MapLibre's pointer anchor is on the ground, far below the building.
       m.scrollZoom.enable({ around: 'center' })
       setMap(m)
     })
     return () => {
       m.remove()
+      dioramaRef.current = null
       setMap(null)
       setReady(false)
     }
-  }, [frame, scene, count])
+  }, [frame, scene, count, building.building.name, building.building.code])
 
   // ------------------------------------------------------------ camera
   const bounds = frame.bounds
-  const centre = frame.toMap([(bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2])
-  const overviewCam = (): Camera => ({ center: centre, zoom: fitZoom.current, ...OVERVIEW, elevation: BASE + (count * STOREY) / 2 })
+  const own = useMemo(() => buildingBox(scene.outlines[0]), [scene])
+  const isle = useMemo(() => islandBox(own), [own])
+  const turned = (own.angle * 180) / Math.PI
+  // The island reaches further in front, so the whole-building view centres on the island and a floor on the building.
+  const centre = frame.toMap(centreOf(own))
+  const islandCentre = frame.toMap(centreOf(isle))
+  const overviewCam = (): Camera => ({ center: islandCentre, zoom: fitZoom.current, pitch: OVERVIEW.pitch, bearing: OVERVIEW.bearing - turned, elevation: BASE + (count * STOREY) / 2 })
   const insideCam = (f: number): Camera => ({
-    center: centre, ...INSIDE, elevation: floorPoses(count, f, true, false)[f].o + 1,
+    center: centre, pitch: INSIDE.pitch, bearing: INSIDE.bearing - turned, elevation: floorPoses(count, f, true, false)[f].o + 1,
     zoom: floorZoom.current,
   })
   const planCam = (f: number): Camera => ({ center: centre, zoom: planZoom.current, pitch: 0, bearing: 0, elevation: floorPoses(count, f, true, true)[f].o })
@@ -228,23 +211,25 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     if (!map) return
     const el = map.getContainer()
     const box: [maplibregl.LngLatLike, maplibregl.LngLatLike] = [frame.toMap([bounds.minX, bounds.minY]), frame.toMap([bounds.maxX, bounds.maxY])]
-    // Step back a little so the floors have room to come apart. Phones have
-    // room above and below the building, so it can stay bigger there.
-    const fit = map.cameraForBounds(box, { padding: padding(el), ...OVERVIEW })?.zoom ?? 17.5
-    fitZoom.current = fit + (el.clientWidth < 600 ? 0.1 : -0.45)
-    floorZoom.current = fitZoom.current + (el.clientWidth < 600 ? 0.4 : 0.75)
+    // Sizes are measured as if the box were square to north, seen from the views' turn
+    // relative to it, which is how the turned box is seen.
+    const span = ({ hx, hy }: { hx: number; hy: number }): [maplibregl.LngLatLike, maplibregl.LngLatLike] => [frame.toMap([-hx, -hy]), frame.toMap([hx, hy])]
+    // The whole island fits on screen. A floor opens closer, sized by the building.
+    const fit = map.cameraForBounds(span(isle), { padding: padding(el), ...OVERVIEW })?.zoom ?? 17
+    const buildingFit = map.cameraForBounds(span(own), { padding: padding(el), ...OVERVIEW })?.zoom ?? 17.5
+    // A little closer than a strict fit: the sky above the island is empty, so the island can fill more of the screen.
+    fitZoom.current = fit + (el.clientWidth < 600 ? 0.1 : 0.3)
+    floorZoom.current = buildingFit + (el.clientWidth < 600 ? 0.5 : 0.3)
     planZoom.current = map.cameraForBounds(box, { padding: padding(el), bearing: 0, pitch: 0 })?.zoom ?? 18
     map.setMinZoom(fitZoom.current - 1.5)
-    map.setMaxZoom(fitZoom.current + 4)
+    map.setMaxZoom(fitZoom.current + 5)
     map.jumpTo({ ...overviewCam(), padding: padding(el) })
-    // Keep the loading overlay until a frame contains the building tiles.
+    // The diorama is built before the map loads, so the first frame already shows it.
     const showFirstFrame = () => {
-      if (!map.isSourceLoaded('scene')) return
-      map.off('render', showFirstFrame)
       setReady(true)
       onReady()
     }
-    map.on('render', showFirstFrame)
+    map.once('render', showFirstFrame)
     return () => { map.off('render', showFirstFrame) }
     // Runs once per map. The map is rebuilt when the building changes, so the
     // frame and the cameras are always this building's.
@@ -294,23 +279,6 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     const goal = floorPoses(count, focus, inside, flat)
     const roofGoal = focus === null ? 1 : 0
     const ease = (from: number, to: number, snap: number) => (reduced || Math.abs(to - from) < snap ? to : from + (to - from) * 0.18)
-    const apply = (f: number) => {
-      const { o, a } = poses.current[f]
-      const on = f === focus
-      const h = heights(o)
-      for (const layer of LAYERS) {
-        const id = `${layer}-${f}`
-        map.setPaintProperty(id, 'fill-extrusion-base', h['fill-extrusion-base'])
-        map.setPaintProperty(id, 'fill-extrusion-height', h['fill-extrusion-height'])
-        map.setLayoutProperty(id, 'visibility', a > 0.01 ? 'visible' : 'none')
-      }
-      // Inside a floor (#112): floors above are faint outlines with no glass; floors below stay as glass.
-      const above = inside && focus !== null && f > focus
-      map.setPaintProperty(`solid-${f}`, 'fill-extrusion-opacity', above ? a * 0.4 : a)
-      map.setPaintProperty(`facade-${f}`, 'fill-extrusion-opacity', on ? (inside ? 0.12 : 0.22) : above ? 0 : a * 0.5)
-      map.setPaintProperty(`edge-${f}`, 'fill-extrusion-opacity', on ? a : Math.min(0.5, a * 3.5))
-      map.setPaintProperty(`edge-${f}`, 'fill-extrusion-color', on ? PALETTE.edgeCurrent : EDGE)
-    }
     const step = () => {
       let moving = false
       poses.current.forEach((pose, f) => {
@@ -318,14 +286,11 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         const a = ease(pose.a, goal[f].a, 0.005)
         if (o !== pose.o || a !== pose.a) moving = true
         poses.current[f] = { o, a }
-        apply(f)
       })
       const r = ease(roof.current, roofGoal, 0.01)
       if (r !== roof.current) moving = true
       roof.current = r
-      // A glass roof: the top floor shows through it (--building-glass-opacity).
-      map.setPaintProperty('roof', 'fill-extrusion-opacity', r * 0.75)
-      map.setLayoutProperty('roof', 'visibility', r > 0.01 ? 'visible' : 'none')
+      dioramaRef.current?.setFloors(poses.current, r, { focus, inside, flat })
       if (moving) floorRaf.current = requestAnimationFrame(step)
     }
     cancelAnimationFrame(floorRaf.current)
@@ -339,27 +304,26 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     if (!map) return
     const room = selected?.kind === 'room' ? selected.id : null
     if (room === shownRoom.current) return
-    for (const [id, on] of [[shownRoom.current, false], [room, true]] as const) {
-      if (id === null) continue
-      map.setFeatureState({ source: 'scene', id }, { selected: on })
-    }
+    dioramaRef.current?.setSelected(room)
     shownRoom.current = room
   }, [map, selected])
 
   // Rooms that match the facility filter (#160).
   const matchedRooms = useMemo(() => new Set(highlightedRoomIds), [highlightedRoomIds])
-  const shownMatches = useRef(new Set<string>())
-  useEffect(() => {
-    if (!map) return
-    for (const id of shownMatches.current) if (!matchedRooms.has(id)) map.setFeatureState({ source: 'scene', id }, { match: false })
-    for (const id of matchedRooms) if (!shownMatches.current.has(id)) map.setFeatureState({ source: 'scene', id }, { match: true })
-    shownMatches.current = new Set(matchedRooms)
-  }, [map, matchedRooms])
+  // While the filter is on, matching rooms are yellow and the others fade, as in the #94 design.
   const filtering = highlightedRoomIds !== undefined && highlightedRoomIds.length > 0
   useEffect(() => {
     if (!map) return
-    for (let f = 0; f < count; f++) map.setPaintProperty(`solid-${f}`, 'fill-extrusion-color', colour(filtering))
-  }, [map, count, filtering])
+    dioramaRef.current?.setMatched(matchedRooms, filtering)
+  }, [map, matchedRooms, filtering])
+
+  // ------------------------------------------------------------ time and weather
+  const [time, setTime] = useState<TimeOfDay>('day')
+  const [weather, setWeather] = useState<Weather>('clear')
+  useEffect(() => {
+    if (!map) return
+    dioramaRef.current?.setAtmosphere(time, weather)
+  }, [map, time, weather])
 
   // A place chosen outside the map, such as a filter result (#160), can be on
   // another floor: go in to that floor and keep it selected.
@@ -552,9 +516,8 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     let hovered: string | null = null
     const hover = (id: string | null) => {
       if (id === hovered) return
-      if (hovered !== null) map.setFeatureState({ source: 'scene', id: hovered }, { hover: false })
       hovered = id
-      if (id !== null) map.setFeatureState({ source: 'scene', id }, { hover: true })
+      dioramaRef.current?.setHover(id)
       map.getCanvas().style.cursor = id === null || live.current.picking ? '' : 'pointer'
     }
     const floorAt = (pt: maplibregl.Point, f: number | null) => floorUnder(projector(map, frame), pt, frame.bounds, count, f)
@@ -883,6 +846,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         <span className="b3d-mouse-gestures">{flat ? 'Left drag to pan · Scroll to zoom' : 'Left drag to pan · Right drag to orbit · Scroll to zoom'}</span>
         <span className="b3d-touch-gestures">{flat ? 'One finger to pan · Pinch to zoom' : 'One finger to pan · Pinch to zoom · Twist to rotate'}</span>
       </p>
+      <SceneControls time={time} weather={weather} onTime={setTime} onWeather={setWeather} />
       {renderPlaceDetails(mapActions)}
     </div>
   )

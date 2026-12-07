@@ -36,6 +36,12 @@ const PATHS = {
   locate: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></>,
   filter: <path d="M4 6h16M7 12h10M10 18h4" />,
   star: <path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z" />,
+  // Time of day and weather in the 3D view
+  sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4" /></>,
+  moon: <path d="M19.5 14.6A8 8 0 1 1 9.4 4.5a6.4 6.4 0 0 0 10.1 10.1z" />,
+  cloud: <path d="M7.5 18.5h9.5a4 4 0 0 0 .5-8A6 6 0 0 0 6.2 10.3a4.1 4.1 0 0 0 1.3 8.2z" />,
+  rain: <><path d="M7.5 14.5h9.5a4 4 0 0 0 .5-8A6 6 0 0 0 6.2 6.3a4.1 4.1 0 0 0 1.3 8.2z" /><path d="M8.5 17.5l-1 3M12.5 17.5l-1 3M16.5 17.5l-1 3" /></>,
+  snow: <><path d="M7.5 13.5h9.5a4 4 0 0 0 .5-8A6 6 0 0 0 6.2 5.3a4.1 4.1 0 0 0 1.3 8.2z" /><path d="M8 17.2v.1M12 19.2v.1M16 17.2v.1M10 21.2v.1M14 21.2v.1" /></>,
 } as const
 
 export type IconName = keyof typeof PATHS

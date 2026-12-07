@@ -1,0 +1,57 @@
+// The building's own direction. The island, its paths, the entrance and the
+// roof's fittings line up with the walls rather than with north, so a building
+// set at an angle to the street sits square on its base.
+import type { XY } from '../frame'
+
+/** Turn a point by `a` radians about the frame's origin. */
+export const turn = ([x, y]: XY, a: number): XY => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]
+
+/** Turn every ring of every polygon. */
+export const turnAll = (polys: XY[][][], a: number): XY[][][] => polys.map((poly) => poly.map((ring) => ring.map((p) => turn(p, a))))
+
+/** The direction most outer walls run along, in radians from east, from -45° to 45°. */
+export function mainAngle(footprint: XY[][][]): number {
+  let c = 0
+  let s = 0
+  for (const [ring] of footprint) {
+    for (let i = 0; i + 1 < ring.length; i++) {
+      const dx = ring[i + 1][0] - ring[i][0]
+      const dy = ring[i + 1][1] - ring[i][1]
+      const len = Math.hypot(dx, dy)
+      // Four times the angle makes walls at right angles to each other agree.
+      const a = 4 * Math.atan2(dy, dx)
+      c += len * Math.cos(a)
+      s += len * Math.sin(a)
+    }
+  }
+  return Math.atan2(s, c) / 4
+}
+
+/** A box in the building's direction: its centre and half sizes in the turned frame, and the turn. */
+export type TurnedBox = { cx: number; cy: number; hx: number; hy: number; angle: number }
+
+/** The island in the building's direction. */
+export type IslandBox = TurnedBox
+
+/** How far the island reaches past the building on each side, in metres. */
+export const ISLAND_MARGIN = 18
+/** How much further it reaches in front, where the path comes in, for a small square by the entrance. */
+export const ISLAND_FRONT = 9
+
+/** The building's own box, square to its walls. */
+export function buildingBox(footprint: XY[][][]): TurnedBox {
+  const angle = mainAngle(footprint)
+  const points = turnAll(footprint, -angle).flatMap(([ring]) => ring)
+  const xs = points.map((p) => p[0])
+  const ys = points.map((p) => p[1])
+  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+  return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, hx: (maxX - minX) / 2, hy: (maxY - minY) / 2, angle }
+}
+
+/** The island around a building: `margin` metres clear on every side and `front` more on the path's side. */
+export function islandBox(building: TurnedBox, margin = ISLAND_MARGIN, front = ISLAND_FRONT): IslandBox {
+  return { ...building, cy: building.cy - front / 2, hx: building.hx + margin, hy: building.hy + margin + front / 2 }
+}
+
+/** A box's centre in the building's plan. */
+export const centreOf = (box: TurnedBox): XY => turn([box.cx, box.cy], box.angle)

@@ -29,14 +29,15 @@ type Props = {
   /** Where the map opens. */
   view: CampusView
   selectedCode: string | null
-  buildingWith3D: string
+  /** Buildings that open in 3D. */
+  buildingsWith3D: ReadonlySet<string>
   onSelectBuilding: (code: string | null) => void
   onOpenBuilding3D: (code: string) => void
 }
 
 export type CampusMapHandle = { getView: () => CampusView }
 
-export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildingWith3D, onSelectBuilding, onOpenBuilding3D }: Props) {
+export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildingsWith3D, onSelectBuilding, onOpenBuilding3D }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<maplibregl.Map | null>(null)
 
@@ -158,17 +159,18 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
       const code = buildingAtPoint(map, e.point)
       const touch = 'pointerType' in e.originalEvent && e.originalEvent.pointerType === 'touch'
       // Give the second mouse click a chance to reach the map before the detail panel opens.
-      if (code === buildingWith3D && !touch) {
+      if (code !== null && buildingsWith3D.has(code) && !touch) {
         selectionTimer = window.setTimeout(() => onSelectBuilding(code), 300)
       } else {
         onSelectBuilding(code)
       }
     }
     const onDoubleClick = (e: maplibregl.MapMouseEvent) => {
-      if (buildingAtPoint(map, e.point) !== buildingWith3D) return
+      const code = buildingAtPoint(map, e.point)
+      if (code === null || !buildingsWith3D.has(code)) return
       e.preventDefault()
       cancelSelection()
-      onOpenBuilding3D(buildingWith3D)
+      onOpenBuilding3D(code)
     }
     const pointer = (on: boolean) => () => {
       map.getCanvas().style.cursor = on ? 'pointer' : ''
@@ -186,7 +188,7 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
       map.off('mouseenter', ['building-fill', 'building-label'], enter)
       map.off('mouseleave', ['building-fill', 'building-label'], leave)
     }
-  }, [map, buildingWith3D, onSelectBuilding, onOpenBuilding3D])
+  }, [map, buildingsWith3D, onSelectBuilding, onOpenBuilding3D])
 
   // Highlight the selected building. No effect cleanup: on unmount the map is
   // removed first, and its feature state goes with it.

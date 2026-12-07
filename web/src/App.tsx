@@ -14,9 +14,11 @@ import { FilterSheet } from './features/filter/FilterSheet'
 import { AddLocationSheet } from './features/add/AddLocationSheet'
 import type { BuildingData, FacilityType, MapSelection, PickedLocation } from './shared/types'
 
-// The pilot building, Kate Edger Information Commons (#79): the only building
-// with a 3D view in the MVP.
+// The pilot building, Kate Edger Information Commons (#79): the MVP's 3D
+// building, and the one whose rooms search can find.
 const PILOT_BUILDING_CODE = '315'
+/** Buildings that open in 3D: the pilot, and three more showing the diorama's style presets. */
+const BUILDINGS_IN_3D: ReadonlySet<string> = new Set([PILOT_BUILDING_CODE, '105', '109', '311'])
 
 function App() {
   const [campus, setCampus] = useState<CampusMapData | null>(null)
@@ -59,7 +61,7 @@ function App() {
     if (code !== null) setShowWelcome(false)
   }, [])
   const openBuilding3D = useCallback((code: string) => {
-    if (code !== PILOT_BUILDING_CODE || !mapRef.current) return
+    if (!BUILDINGS_IN_3D.has(code) || !mapRef.current) return
     const active = document.activeElement
     openingFocus.current = active instanceof HTMLElement ? active : null
     setView(mapRef.current.getView())
@@ -139,7 +141,7 @@ function App() {
         <div className="campus-stage" inert={open !== null}>
           <AppShell buildings={campus?.buildings ?? []} loading={!campus && !campusError}
             selectedTypes={filter.types} onToggleType={toggleType}
-            selectedBuilding={selectedBuilding} has3D={selectedBuildingCode === PILOT_BUILDING_CODE}
+            selectedBuilding={selectedBuilding} has3D={selectedBuildingCode !== null && BUILDINGS_IN_3D.has(selectedBuildingCode)}
             showWelcome={showWelcome} onDismissWelcome={() => {
               rememberWelcomeClosed()
               setShowWelcome(false)
@@ -162,7 +164,7 @@ function App() {
                 campuses={campus.campuses}
                 view={view}
                 selectedCode={selectedBuildingCode}
-                buildingWith3D={PILOT_BUILDING_CODE}
+                buildingsWith3D={BUILDINGS_IN_3D}
                 onSelectBuilding={selectBuilding}
                 onOpenBuilding3D={openBuilding3D}
               />

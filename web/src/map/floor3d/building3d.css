@@ -538,3 +538,56 @@
   fill: var(--surface-raised);
 }
 
+
+/* Time of day and weather for the diorama: two pill groups, plum when chosen. */
+.b3d-scene {
+  position: absolute;
+  z-index: 2;
+  left: max(var(--space-3), env(safe-area-inset-left));
+  bottom: calc(44px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-family: var(--font-body);
+}
+
+.b3d-segment {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-pill);
+  background: var(--surface-sheet);
+  box-shadow: var(--shadow-float);
+}
+
+.b3d-segment button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-muted);
+  font: 800 13px/1 var(--font-body);
+  cursor: pointer;
+  transition: background-color 0.25s, color 0.25s;
+}
+
+.b3d-segment button:hover { background: var(--surface-kiwi); color: var(--brand-plum); }
+.b3d-segment button[aria-pressed='true'] { background: var(--brand-plum); color: var(--surface-raised); }
+.b3d-segment button:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: 2px; }
+
+/* Narrow screens: icons only, each still named for screen readers. */
+@media (max-width: 760px) {
+  .b3d-segment button { width: 36px; padding: 0; }
+  .b3d-segment button span { display: none; }
+}
+
+/* Portrait: under the header and the floor rail, clear of the map controls at the bottom. */
+@media (orientation: portrait) {
+  .b3d-scene { top: var(--b3d-overlay-top, 216px); bottom: auto; left: max(var(--space-3), env(safe-area-inset-left)); }
+}
