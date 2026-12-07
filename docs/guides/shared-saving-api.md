@@ -40,8 +40,9 @@ Moving to AWS later only means changing the connection string and the API addres
 - **Input is checked twice,** with the same rules: by the browser (`web/src/shared/types.ts`) and by the API (`FacilityEndpoints.cs`). The API's check is the one that counts.
 - **Only the pilot building's shown floors are accepted:** `315-0` to `315-5`, from `ShownFloors` in `appsettings.json`. Hidden floors (#77) are refused.
 - **The server sets every time,** in UTC, written with `Z`, for example `2026-12-08T01:00:00.123456Z`.
-- **Rate limits per IP address,** kept in memory: 60 writes a minute (adding and updating), and 20 team requests a minute. Many students on campus Wi-Fi share one IP address, so the write limit is generous.
-- **CORS** allows only `https://cs778-ly-2026-consulting-challenge.github.io`, with `GET`, `POST` and `PATCH`.
+- **A retried save is saved once.** The app sends a random `Idempotency-Key` (a UUID) with each addition and state change, and the same key again on Retry. If the first try was saved but its answer was lost, the server answers with that save instead of saving again. A key used for a different save gets 409; a key that is not a UUID gets 400. The key says nothing about who sent it.
+- **Rate limits per IP address,** kept in memory: 60 writes a minute (adding and updating), and 20 team requests a minute, set in `RateLimits` in `appsettings.json`. Many students on campus Wi-Fi share one IP address, so the write limit is generous.
+- **CORS** allows only `https://cs778-ly-2026-consulting-challenge.github.io`, with `GET`, `POST` and `PATCH`, and the headers `Content-Type`, `X-Team-Passphrase` and `Idempotency-Key`.
 
 ## Endpoints
 
@@ -154,8 +155,8 @@ All in `web/src/api/facilities.ts`. They check each response with the shared sch
 | Function | Endpoint | Used by |
 |---|---|---|
 | `listFacilities(buildingId, signal?)` | `GET /api/buildings/{id}/facilities` | `useSharedFacilities` (#147) |
-| `addFacility(input)` | `POST /api/facilities` | the add form (#150) |
-| `updateFacilityState(id, change)` | `PATCH /api/facilities/{id}/state` | facility card (#146) |
+| `addFacility(input, requestId)` | `POST /api/facilities` | the add form (#150) |
+| `updateFacilityState(id, change, requestId)` | `PATCH /api/facilities/{id}/state` | facility card (#146) |
 | `listRecentUpdates(buildingId, passphrase)` | `GET /api/updates` | team screen (#148) |
 | `undoUpdate(updateId, passphrase)` | `POST /api/updates/{id}/undo` | team screen (#148, #151) |
 
@@ -165,6 +166,8 @@ A failure throws `ApiError`:
 - `kind: 'rejected'`: the server refused. `message` is the server's message and `status` is the HTTP status.
 
 Show Not saved with Retry for both. Adding and updating wait up to 90 seconds, because a sleeping API takes about a minute to wake. Show a waiting state during that time, not an error.
+
+Make a new `requestId` with `crypto.randomUUID()` when the student submits, keep it while the save is Not saved, and pass the same one on Retry. `saveChoice` in `web/src/features/places/updateChoices.ts` does this for the card.
 
 `useSharedFacilities(buildingId)` in `web/src/features/places/sharedFacilities.ts` holds the open building's list. Call its `updateState` to save, so the card shows the saved state at once. A refresh that started before a save finished is dropped, so the old state cannot reappear.
 
@@ -180,18 +183,19 @@ BuildingId  text, indexed        Id             bigint PK, identity
 FloorId     text                 Kind           text: added | state | undo
 RoomId      text, null           Actor          text: student | team
 Type        text                 UndoesEventId  bigint, null, unique
-Name        varchar(60)          At             timestamptz
-Details     varchar(200), null   Before_Condition, Before_Presence,
-Lng, Lat    double precision       Before_UpdatedAt, Before_Removed
-Condition   text                 After_Condition, After_Presence,
-Presence    text                   After_UpdatedAt, After_Removed
-UpdatedAt   timestamptz, null
+Name        varchar(60)          RequestId      uuid, null, unique
+Details     varchar(200), null   At             timestamptz
+Lng, Lat    double precision     Before_Condition, Before_Presence,
+Condition   text                   Before_UpdatedAt, Before_Removed
+Presence    text                 After_Condition, After_Presence,
+UpdatedAt   timestamptz, null      After_UpdatedAt, After_Removed
 Removed     boolean
 ```
 
 - **`Facilities` holds the current state.** Reading the list needs no history. `Removed` marks an undone addition; the row stays, so its history stays whole.
 - **`FacilityEvents` is the history.** Every addition, change and undo adds one row in the same transaction as the change to `Facilities`. `Before` and `After` record the state either side of the change, including the time and whether the facility was removed, so an undo copies `Before` back exactly.
 - **`UndoesEventId` is unique,** so the database itself stops one update being undone twice.
+- **`RequestId` is unique,** so one save is recorded once, however often it is retried. It is the app's `Idempotency-Key`.
 - **Each change locks the facility's row** (`SELECT ... FOR UPDATE`), so two changes to one facility never interleave.
 
 ## Secrets and settings
@@ -199,19 +203,21 @@ Removed     boolean
 | Setting | Local machine | Render |
 |---|---|---|
 | Database connection | user secret `ConnectionStrings:Orion` (Neon `dev` branch) | environment variable `ConnectionStrings__Orion` (`production` branch) |
-| Team passphrase | user secret `Team:Passphrase`, any value | environment variable `Team__Passphrase` |
+| Team passphrase | user secret `Team:Passphrase`, any value that is not blank | environment variable `Team__Passphrase` |
 | Test database | user secret `ConnectionStrings:OrionTest`, or `ORION_TEST_DATABASE` | CI starts its own PostgreSQL |
 | API address for the web app | empty: Vite forwards `/api` | repository variable `VITE_API_BASE_URL`, used by `pages.yml` |
 
 Never commit a connection string or the passphrase. `VITE_` variables are built into the app and anyone can read them, so they hold only public values, such as the API address. Ask Zachary-8023 for the `dev` connection string; never use the production one locally.
 
-To run everything locally, see the README. The API tests empty their database before each test, so they refuse to run against the development database.
+Without a connection string or with a blank passphrase, the API does not start.
+
+To run everything locally, see the README. The API tests create a database of their own for each run and drop it afterwards, so they never change a database anyone else uses; the connection they are given needs permission to create databases.
 
 ## Building on this
 
 | Ticket | Start from | Notes |
 |---|---|---|
-| #150 Add form | `addFacility(input)`, with the location from #168's `onPickLocation` | Check the fields with `newFacilitySchema` before sending, so the form shows messages without a round trip. The new facility appears on the next refresh; to show it at once, give `useSharedFacilities` an `add` function like its `updateState`. |
+| #150 Add form | `addFacility(input, requestId)`, with the location from #168's `onPickLocation` | Check the fields with `newFacilitySchema` before sending, so the form shows messages without a round trip. The new facility appears on the next refresh; to show it at once, give `useSharedFacilities` an `add` function like its `updateState`. |
 | #148, #151 Team screen | `listRecentUpdates` and `undoUpdate` | After an undo, load the list again. Show the 409 message as it is. Suggested: keep the passphrase in memory only, not in `localStorage`, so it is not left on a borrowed phone. |
 | #157 3D refresh after updates | The `facilities` prop of `Building3D` | The list now changes after every save and refresh, so markers and the key redraw from it. |
 | #133 Seed data | `POST /api/facilities`, run by the team | Then delete `demoFacilities.ts` and its use in `App.tsx`. |
@@ -220,5 +226,5 @@ To run everything locally, see the README. The API tests empty their database be
 
 - **Seed data (#133).** Until it is loaded, the app also shows made-up demo facilities. They are not saved and cannot be updated.
 - **Official facilities from the map data,** the `kind: official | added` split, outdoor facilities and the `other` type are in the ADR 0002 proposal (#228), not in this build.
-- **Checking an added facility's place.** The API does not yet check that the point lies inside the building, or that the room exists.
+- **Checking an added facility's place on the server** (raised on #236). The API does not yet check that the point lies on the chosen floor, that the room exists, or that a `study` facility is in a room that may be listed as a study space. These checks need the floor shapes and room kinds, which only the browser reads from the map data (ADR 0001). Until the server can read them too, the add form (#150) must apply the study-space rule, and the team's undo removes mistakes.
 - **Rate limits are in memory,** so they hold for one API instance only. Several instances would need a shared store.
