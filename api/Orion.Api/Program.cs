@@ -11,8 +11,10 @@ var builder = WebApplication.CreateBuilder(args);
 // ConnectionStrings__Orion and Team__Passphrase. Never from the repository.
 var connectionString = builder.Configuration.GetConnectionString("Orion")
     ?? throw new InvalidOperationException("Set ConnectionStrings:Orion. See README.md.");
-var passphrase = builder.Configuration["Team:Passphrase"]
-    ?? throw new InvalidOperationException("Set Team:Passphrase. See README.md.");
+// A blank passphrase would let anyone use the team's actions.
+var passphrase = builder.Configuration["Team:Passphrase"];
+if (string.IsNullOrWhiteSpace(passphrase))
+    throw new InvalidOperationException("Set Team:Passphrase to a value that is not blank. See README.md.");
 builder.Services.AddDbContext<OrionDb>(options => options.UseNpgsql(connectionString));
 builder.Services.AddSingleton(new TeamOptions(passphrase));
 builder.Services.AddSingleton(builder.Configuration.GetSection("ShownFloors").Get<ShownFloorsOptions>()
@@ -25,7 +27,7 @@ var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
     .WithOrigins(allowedOrigins)
     .WithMethods("GET", "POST", "PATCH")
-    .WithHeaders("Content-Type", FacilityEndpoints.PassphraseHeader)));
+    .WithHeaders("Content-Type", FacilityEndpoints.PassphraseHeader, FacilityEndpoints.RequestIdHeader)));
 
 // The host's proxy adds the caller's address as the last X-Forwarded-For
 // entry; only that entry is used, so callers cannot choose their own.
