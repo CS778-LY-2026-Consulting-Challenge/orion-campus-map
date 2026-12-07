@@ -40,7 +40,7 @@ Moving to AWS later only means changing the connection string and the API addres
 - **Input is checked twice,** with the same rules: by the browser (`web/src/shared/types.ts`) and by the API (`FacilityEndpoints.cs`). The API's check is the one that counts.
 - **Only the pilot building's shown floors are accepted:** `315-0` to `315-5`, from `ShownFloors` in `appsettings.json`. Hidden floors (#77) are refused.
 - **The server sets every time,** in UTC, written with `Z`, for example `2026-12-08T01:00:00.123456Z`.
-- **A retried save is saved once.** The app sends a random `Idempotency-Key` (a UUID) with each addition and state change, and the same key again on Retry. If the first try was saved but its answer was lost, the server answers with that save instead of saving again. A key used for a different save gets 409; a key that is not a UUID gets 400. The key says nothing about who sent it.
+- **A retried save is saved once.** The app sends a random `Idempotency-Key` (a UUID) with each addition and state change, and the same key again on Retry. If the first try was saved but its answer was lost, the server answers with that save instead of saving again, but only if the repeat asks for exactly the same thing: the same operation, target and values. A key sent again with anything changed gets 409, so a changed choice is never reported as saved; a key that is not a UUID gets 400. The key says nothing about who sent it.
 - **Rate limits per IP address,** kept in memory: 60 writes a minute (adding and updating), and 20 team requests a minute, set in `RateLimits` in `appsettings.json`. Many students on campus Wi-Fi share one IP address, so the write limit is generous.
 - **CORS** allows only `https://cs778-ly-2026-consulting-challenge.github.io`, with `GET`, `POST` and `PATCH`, and the headers `Content-Type`, `X-Team-Passphrase` and `Idempotency-Key`.
 
@@ -184,18 +184,18 @@ FloorId     text                 Kind           text: added | state | undo
 RoomId      text, null           Actor          text: student | team
 Type        text                 UndoesEventId  bigint, null, unique
 Name        varchar(60)          RequestId      uuid, null, unique
-Details     varchar(200), null   At             timestamptz
-Lng, Lat    double precision     Before_Condition, Before_Presence,
-Condition   text                   Before_UpdatedAt, Before_Removed
-Presence    text                 After_Condition, After_Presence,
-UpdatedAt   timestamptz, null      After_UpdatedAt, After_Removed
-Removed     boolean
+Details     varchar(200), null   RequestFingerprint  varchar(64), null
+Lng, Lat    double precision     At             timestamptz
+Condition   text                 Before_Condition, Before_Presence,
+Presence    text                   Before_UpdatedAt, Before_Removed
+UpdatedAt   timestamptz, null    After_Condition, After_Presence,
+Removed     boolean                After_UpdatedAt, After_Removed
 ```
 
 - **`Facilities` holds the current state.** Reading the list needs no history. `Removed` marks an undone addition; the row stays, so its history stays whole.
 - **`FacilityEvents` is the history.** Every addition, change and undo adds one row in the same transaction as the change to `Facilities`. `Before` and `After` record the state either side of the change, including the time and whether the facility was removed, so an undo copies `Before` back exactly.
 - **`UndoesEventId` is unique,** so the database itself stops one update being undone twice.
-- **`RequestId` is unique,** so one save is recorded once, however often it is retried. It is the app's `Idempotency-Key`.
+- **`RequestId` is unique,** so one save is recorded once, however often it is retried. It is the app's `Idempotency-Key`. `RequestFingerprint` is a SHA-256 of what that save asked for, so a repeat is answered from it only when it asks for the same thing.
 - **Each change locks the facility's row** (`SELECT ... FOR UPDATE`), so two changes to one facility never interleave.
 
 ## Secrets and settings
@@ -226,5 +226,5 @@ To run everything locally, see the README. The API tests create a database of th
 
 - **Seed data (#133).** Until it is loaded, the app also shows made-up demo facilities. They are not saved and cannot be updated.
 - **Official facilities from the map data,** the `kind: official | added` split, outdoor facilities and the `other` type are in the ADR 0002 proposal (#228), not in this build.
-- **Checking an added facility's place on the server** (raised on #236). The API does not yet check that the point lies on the chosen floor, that the room exists, or that a `study` facility is in a room that may be listed as a study space. These checks need the floor shapes and room kinds, which only the browser reads from the map data (ADR 0001). Until the server can read them too, the add form (#150) must apply the study-space rule, and the team's undo removes mistakes.
+- **Checking an added facility's place on the server** (#238, raised on #236). The API does not yet check that the point lies on the chosen floor, that the room exists, or that a `study` facility is in a room that may be listed as a study space. These checks need the floor shapes and room kinds, which only the browser reads from the map data (ADR 0001). Until the server can read them too, the add form (#150) must apply the study-space rule, and the team's undo removes mistakes.
 - **Rate limits are in memory,** so they hold for one API instance only. Several instances would need a shared store.
