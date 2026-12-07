@@ -80,10 +80,10 @@ describe('filterPlaces', () => {
     expect(matchedRoomIds(results).sort()).toEqual(['f0/D01-001', 'f1/D01-101'])
   })
 
-  it('leaves out the demo facility until verified data arrives', () => {
+  it('includes demo facilities, so the MVP demo can show filter results until real data replaces them', () => {
     const demo = facility('demo-water-f1/D01-102', { type: 'water', roomId: 'f1/D01-102' })
     const results = filterPlaces(building, [demo], { types: ['water'], onlyWorking: false })
-    expect(results).toEqual([])
+    expect(matchedFacilityIds(results)).toEqual(['demo-water-f1/D01-102'])
   })
 })
 

@@ -15,16 +15,19 @@ import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import type { CampusMapProps, MapSelection } from '../../shared/types'
+import type { CampusMapProps, FacilityType, MapSelection } from '../../shared/types'
 import { Icon } from '../../shared/brand'
 import '../../theme/tokens.css'
 import './building3d.css'
 import { panBuilding, planPointAt, projector, roomFraming } from './camera'
+import { facilityTypeIcons, markerState, markerStateLabels, stateCounts, type MarkerState } from './facilityState'
 import { FloorSwitcher } from './FloorSwitcher'
+import { StateBadge, StateKey } from './StateKey'
 import { TILE_ZOOM, makeFrame, type XY } from './frame'
 import { PALETTE } from './palette'
 import { LAYERS, SLAB, STOREY, buildScene, inPolygon, roomAt, type RoomPlan } from './scene'
 import { BASE, floorForKey, floorPoses, floorUnder, type FloorPose } from './stack'
+import { compactMarkers, minZoom } from './zoom'
 
 const BACKGROUND = PALETTE.background
 const OVERVIEW = { pitch: 58, bearing: -32 }
@@ -73,7 +76,8 @@ const EDGE = PALETTE.edgeOther
 type Camera = { center: maplibregl.LngLatLike; zoom: number; pitch: number; bearing: number; elevation: number; padding?: Required<maplibregl.PaddingOptions> }
 type Marker = {
   key: string; f: number; xy: XY; lift: number; text: string; area: number
-  sub?: string; pinned?: boolean; matched?: boolean; wayfinding?: boolean; facilityId?: string; highlighted?: boolean
+  sub?: string; pinned?: boolean; matched?: boolean; wayfinding?: boolean; highlighted?: boolean
+  facility?: { id: string; type: FacilityType; state: MarkerState }
 }
 
 type Props = CampusMapProps & {
@@ -115,15 +119,17 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const [focus, setFocus] = useState<number | null>(entrance)
   const [inside, setInside] = useState(true)
   const [flat, setFlat] = useState(false)
-  const live = useRef({ focus, inside, flat })
+  const live = useRef({ focus, inside, flat, selected })
   useLayoutEffect(() => {
-    live.current = { focus, inside, flat }
+    live.current = { focus, inside, flat, selected }
   })
   // Floors start together, then come apart as the view opens on the entrance floor.
   const poses = useRef<FloorPose[]>(floorPoses(count, null, false, false))
   const roof = useRef(1)
   const fitZoom = useRef(17.5)
   const planZoom = useRef(18)
+  // A floor opens a little closer than the whole building, so the floor fills the screen.
+  const floorZoom = useRef(18)
   const reduced = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, [])
 
   // ------------------------------------------------------------ the map
@@ -180,7 +186,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const overviewCam = (): Camera => ({ center: centre, zoom: fitZoom.current, ...OVERVIEW, elevation: BASE + (count * STOREY) / 2 })
   const insideCam = (f: number): Camera => ({
     center: centre, ...INSIDE, elevation: floorPoses(count, f, true, false)[f].o + 1,
-    zoom: fitZoom.current + (window.innerWidth < 600 ? 0.4 : 0.75),
+    zoom: floorZoom.current,
   })
   const planCam = (f: number): Camera => ({ center: centre, zoom: planZoom.current, pitch: 0, bearing: 0, elevation: floorPoses(count, f, true, true)[f].o })
 
@@ -223,6 +229,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     // room above and below the building, so it can stay bigger there.
     const fit = map.cameraForBounds(box, { padding: padding(el), ...OVERVIEW })?.zoom ?? 17.5
     fitZoom.current = fit + (el.clientWidth < 600 ? 0.1 : -0.45)
+    floorZoom.current = fitZoom.current + (el.clientWidth < 600 ? 0.4 : 0.75)
     planZoom.current = map.cameraForBounds(box, { padding: padding(el), bearing: 0, pitch: 0 })?.zoom ?? 18
     map.setMinZoom(fitZoom.current - 1.5)
     map.setMaxZoom(fitZoom.current + 4)
@@ -241,6 +248,29 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     // frame and the cameras are always this building's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map])
+
+  // Inside a floor, zooming out stops a little past the whole floor (#156):
+  // further out the floor is too small to read. The limit is raised only once
+  // the camera has reached it, so it never cuts short the move into a floor.
+  useEffect(() => {
+    if (!map) return
+    const limit = minZoom({
+      inside: inside && focus !== null, flat,
+      buildingZoom: fitZoom.current, floorZoom: floorZoom.current, planZoom: planZoom.current,
+    })
+    let set = map.getMinZoom()
+    const apply = () => {
+      const next = Math.min(limit, map.getZoom())
+      if (next === set) return
+      set = next
+      map.setMinZoom(next)
+    }
+    apply()
+    map.on('zoom', apply)
+    return () => {
+      map.off('zoom', apply)
+    }
+  }, [map, inside, focus, flat])
 
   useEffect(() => {
     if (!map) return
@@ -390,6 +420,25 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     pendingRoom.current = room
     select({ kind: 'room', id: room.id })
   }
+  // The place card and the filter sheet start below the header and, when it sits
+  // above the map, the floor rail. The header grows with the state key (#157),
+  // so its real height is kept in a CSS variable.
+  const shell = useRef<HTMLDivElement>(null)
+  const bar = useRef<HTMLElement>(null)
+  const side = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = shell.current, header = bar.current, controls = side.current
+    if (!el || !header || !controls) return
+    const measure = () => {
+      const rail = controls.getBoundingClientRect()
+      const railAbove = rail.width > rail.height
+      const bottom = Math.max(header.getBoundingClientRect().bottom, railAbove ? rail.bottom : 0)
+      el.style.setProperty('--b3d-overlay-top', `${Math.ceil(bottom) + 12}px`)
+    }
+    const observer = new ResizeObserver(measure)
+    for (const box of [el, header, controls]) observer.observe(box)
+    return () => observer.disconnect()
+  }, [])
   // The map's event handlers are added once and call the latest versions.
   const actions = useRef({ enter, back, preview, select, selectRoom, onClose })
   useLayoutEffect(() => {
@@ -399,9 +448,9 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     if (!map || !room || selected?.kind !== 'room' || selected.id !== room.id) return
 
     // The card now has its final size, so the room can be framed in the visible map.
-    const floorZoom = flat ? planCam(room.f).zoom : insideCam(room.f).zoom
+    const openZoom = flat ? planCam(room.f).zoom : insideCam(room.f).zoom
     moveTo({
-      ...roomFraming(map, frame, room, floorZoom + 1.5),
+      ...roomFraming(map, frame, room, openZoom + 1.5),
       bearing: map.getBearing(),
       pitch: map.getPitch(),
       elevation: floorPoses(count, room.f, true, flat)[room.f].o + TILE_TOP,
@@ -610,21 +659,35 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       }))
     const facs = facilities
       .filter((x) => floorIndex.get(x.floorId) === focus)
-      .map((x): Marker => ({ key: `f:${x.id}`, f: focus, xy: frame.toLocal(x.point), lift: 2.2, text: x.name, facilityId: x.id, highlighted: highlighted.has(x.id), area: Infinity }))
+      .map((x): Marker => ({
+        key: `f:${x.id}`, f: focus, xy: frame.toLocal(x.point), lift: 2.2, text: x.name, area: Infinity,
+        highlighted: highlighted.has(x.id), facility: { id: x.id, type: x.type, state: markerState(x.state) },
+      }))
     // Facilities and the selected room stay visible. Rooms that match the filter come next;
     // on selection, wayfinding labels come before other rooms.
-    const rank = (marker: Marker) => marker.facilityId ? 4 : marker.pinned ? 3 : marker.matched ? 2 : selectedRoomId !== null && marker.wayfinding ? 1 : 0
+    const rank = (marker: Marker) => marker.facility ? 4 : marker.pinned ? 3 : marker.matched ? 2 : selectedRoomId !== null && marker.wayfinding ? 1 : 0
     return [...facs, ...rooms].sort((a, b) => rank(b) - rank(a) || b.area - a.area)
   }, [inside, focus, scene, facilities, floorIndex, frame, highlighted, selectedRoomId, matchedRooms])
 
   const markerEls = useRef(new Map<string, HTMLElement>())
+  const markerLayer = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!map) return
-    // Label sizes do not change, so each is measured once. Reading a size right
-    // after moving another label makes the browser lay the page out again, once
-    // per label per frame.
+    // Label sizes change only when markers switch to compact dots, so each is
+    // measured once per look. Reading a size right after moving another label
+    // makes the browser lay the page out again, once per label per frame.
     const sizes = new Map<string, { w: number; h: number }>()
+    let compact: boolean | null = null
     const place = () => {
+      // Zoomed out, facility markers shrink to state dots, and a dot that would
+      // cover another gives way unless it is selected or highlighted (#156).
+      const nowCompact = compactMarkers(map.getZoom(), { flat: live.current.flat, floorZoom: floorZoom.current, planZoom: planZoom.current })
+      if (nowCompact !== compact) {
+        compact = nowCompact
+        markerLayer.current?.classList.toggle('is-compact', compact)
+        sizes.clear()
+      }
+      const chosen = live.current.selected?.kind === 'facility' ? live.current.selected.id : null
       // All reads first, then all writes.
       const els = markers.flatMap((mk) => {
         const el = markerEls.current.get(mk.key)
@@ -638,8 +701,11 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       for (const { mk, el, size: { w, h } } of els) {
         const p = project(mk.xy, poses.current[mk.f].o + mk.lift)
         const box = { l: p.x - w, t: p.y - h, r: p.x + w, b: p.y + h }
-        const clash = !mk.facilityId && !mk.pinned && placed.some((q) => box.l < q.r && box.r > q.l && box.t < q.b && box.b > q.t)
-        el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`
+        const alwaysShown = mk.pinned || (mk.facility && (!compact || mk.highlighted || mk.facility.id === chosen))
+        const clash = !alwaysShown && placed.some((q) => box.l < q.r && box.r > q.l && box.t < q.b && box.b > q.t)
+        // Markers grow through --marker-scale inside this transform: a separate CSS
+        // scale would also scale this position and push the marker off its place.
+        el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%) scale(var(--marker-scale, 1))`
         el.style.visibility = clash ? 'hidden' : 'visible'
         if (!clash) placed.push(box)
       }
@@ -650,6 +716,12 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       map.off('render', place)
     }
   }, [map, frame, markers])
+
+  // How many facilities on the floor in view show each state, for the key (#157).
+  const floorStates = useMemo(
+    () => (focus === null ? [] : stateCounts(facilities.filter((x) => floorIndex.get(x.floorId) === focus).map((x) => x.state))),
+    [facilities, floorIndex, focus],
+  )
 
   // Floors holding a highlighted facility, marked in the floor switcher.
   const highlightedFloors = useMemo(
@@ -678,17 +750,17 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     </div>
   )
   return (
-    <div className="b3d" style={{ background: BACKGROUND }}>
+    <div ref={shell} className="b3d" style={{ background: BACKGROUND }}>
       <div ref={container} className="b3d-map" style={{ opacity: ready ? 1 : 0 }} />
       {/* MapLibre counts touches that start inside its canvas container. */}
       {map && createPortal(
-        <div className={selectedRoomId === null ? 'b3d-markers' : 'b3d-markers has-selected-room'}>
+        <div ref={markerLayer} className={selectedRoomId === null ? 'b3d-markers' : 'b3d-markers has-selected-room'}>
           {markers.map((mk) => {
             const ref = (el: HTMLElement | null) => {
               if (el) markerEls.current.set(mk.key, el)
               else markerEls.current.delete(mk.key)
             }
-            if (!mk.facilityId) {
+            if (!mk.facility) {
               const className = `b3d-label${mk.pinned ? ' is-selected' : ''}${mk.matched ? ' is-match' : ''}${mk.wayfinding ? ' is-wayfinding' : ''}`
               return (
                 <div key={mk.key} ref={ref} className={className} aria-hidden="true">
@@ -697,22 +769,27 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
                 </div>
               )
             }
-            const id = mk.facilityId
+            const { id, type, state } = mk.facility
             const on = selected?.kind === 'facility' && selected.id === id
+            // The state is said in words and shown by the badge's icon, not by colour alone (#156).
+            const label = `${mk.text}, ${markerStateLabels[state]}`
             return (
-              <button key={mk.key} ref={ref} type="button" aria-label={mk.text} aria-pressed={on} title={mk.text}
-                className={`b3d-facility${mk.highlighted ? ' is-highlighted' : ''}${on ? ' is-selected' : ''}`}
+              <button key={mk.key} ref={ref} type="button" aria-label={label} aria-pressed={on} title={label}
+                className={`b3d-facility is-${state}${mk.highlighted ? ' is-highlighted' : ''}${on ? ' is-selected' : ''}`}
                 onClick={(event) => {
                   // Keyboard activation has no pointer click count.
                   if (event.detail === 0 || !suppressPointerClick.current) select({ kind: 'facility', id })
-                }} />
+                }}>
+                <Icon name={facilityTypeIcons[type]} size={16} className="b3d-facility-type" />
+                <StateBadge state={state} className="b3d-facility-state" />
+              </button>
             )
           })}
         </div>,
         map.getCanvasContainer(),
       )}
 
-      <header className="b3d-bar">
+      <header ref={bar} className="b3d-bar">
         {inside && current ? (
           <button ref={entryFocus} type="button" className="b3d-back" onClick={back} aria-label="Back to all levels" title="Back to all levels (Esc)">
             <Icon name="back" size={20} />
@@ -729,9 +806,10 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
           <strong>{current ? `Floor ${current.name}` : 'All floors'}</strong>
           {!inside && <small>{current ? 'Click or tap again to go in' : 'Choose a floor'}</small>}
         </div>
+        {inside && floorStates.length > 0 && <StateKey counts={floorStates} />}
       </header>
 
-      <div className="b3d-side">
+      <div ref={side} className="b3d-side">
         <FloorSwitcher
           names={floors.map((f) => f.name)}
           focus={focus}

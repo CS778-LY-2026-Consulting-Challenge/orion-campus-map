@@ -88,33 +88,86 @@
   .b3d-markers.has-selected-room .b3d-label:not(.is-selected, .is-wayfinding) strong { color: var(--ink-muted); }
 }
 
+/* Facility markers (#156, design in #94): a white head with the facility's
+   icon, and a state badge on its top right. The badge has its own colour and
+   its own glyph (tick, cross, question mark, slashed circle), so the state
+   never depends on colour alone. */
 .b3d-facility {
-  width: 16px;
-  height: 16px;
+  display: grid;
+  place-items: center;
+  width: calc(var(--pin-head) + 6px);
+  height: calc(var(--pin-head) + 6px);
   padding: 0;
-  border: 2px solid var(--ink);
+  border: var(--pin-outline) solid var(--pin-outline-color);
   border-radius: 50%;
   background: var(--surface-raised);
+  color: var(--brand-plum);
   box-shadow: var(--shadow-float);
   cursor: pointer;
   pointer-events: auto;
 }
 
-/* A larger target on touch screens, without a larger dot. */
+/* A larger target on touch screens, without a larger marker. */
 @media (pointer: coarse) {
-  .b3d-facility::after { content: ''; position: absolute; inset: -12px; }
+  .b3d-facility::after { content: ''; position: absolute; inset: -10px; }
 }
 
+.b3d-facility-state {
+  position: absolute;
+  top: calc(var(--pin-dot) / -2.5);
+  right: calc(var(--pin-dot) / -2.5);
+}
+
+/* A state badge, on markers and in the key: each state has its own colour and
+   its own glyph (tick, cross, question mark, slashed circle). */
+.b3d-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--pin-dot);
+  height: var(--pin-dot);
+  border: var(--pin-outline) solid var(--pin-outline-color);
+  border-radius: 50%;
+}
+
+.b3d-badge.is-working { background: var(--state-working); color: var(--state-working-ink); }
+.b3d-badge.is-not-working { background: var(--state-not-working); color: var(--state-not-working-ink); }
+.b3d-badge.is-unknown { background: var(--state-unknown); color: var(--state-unknown-ink); }
+/* Not there: a dashed outline and a white badge, so it reads as "absent", not as another colour. */
+.b3d-badge.is-absent { background: var(--surface-raised); border-style: dashed; color: var(--ink); }
+.b3d-facility.is-absent { border-style: dashed; }
+
 .b3d-facility.is-highlighted {
-  width: 22px;
-  height: 22px;
-  background: var(--accent-star);
-  box-shadow: 0 0 0 4px rgba(254, 210, 77, 0.45);
+  --marker-scale: 1.2;
+  box-shadow: 0 0 0 4px rgba(254, 210, 77, 0.55), var(--shadow-float);
 }
 
 .b3d-facility.is-selected {
+  --marker-scale: 1.2;
+  color: var(--surface-raised);
+  background: var(--brand-plum);
   outline: var(--focus-ring-width) solid var(--brand-plum);
   outline-offset: 2px;
+}
+
+/* Zoomed out below the floor's opening view, markers that are not selected or
+   highlighted shrink to their state badge: the colour and glyph stay, the
+   facility icon goes (#156). */
+.b3d-markers.is-compact .b3d-facility:not(.is-selected):not(.is-highlighted) {
+  width: calc(var(--pin-dot) + 2px);
+  height: calc(var(--pin-dot) + 2px);
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+.b3d-markers.is-compact .b3d-facility:not(.is-selected):not(.is-highlighted) .b3d-facility-type { display: none; }
+
+.b3d-markers.is-compact .b3d-facility:not(.is-selected):not(.is-highlighted) .b3d-facility-state {
+  position: static;
+  width: 100%;
+  height: 100%;
+  box-shadow: var(--shadow-float);
 }
 
 .b3d-bar,
@@ -139,7 +192,39 @@
   padding: var(--space-2) var(--space-3);
 }
 
-.b3d-title { display: grid; min-width: 0; }
+.b3d-bar { flex-wrap: wrap; }
+.b3d-title { display: grid; flex: 1; min-width: 0; }
+
+/* The state key (#157): a second row under the floor title. */
+.b3d-key {
+  flex-basis: 100%;
+  min-width: 0;
+  border-top: 1px solid var(--divider);
+  padding-top: var(--space-2);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.b3d-key summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.b3d-key summary::-webkit-details-marker { display: none; }
+.b3d-key-counts { display: flex; flex: 1; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
+.b3d-key-count { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.b3d-key-open { flex: none; padding: 4px 10px; border-radius: var(--radius-pill); background: var(--surface-kiwi); color: var(--primary); }
+.b3d-key[open] .b3d-key-open { background: var(--brand-plum); color: var(--surface-raised); }
+.b3d-key summary:focus-visible { outline: var(--focus-ring-width) solid var(--brand-plum); outline-offset: 2px; border-radius: var(--radius-sm); }
+
+.b3d-key ul { display: grid; gap: var(--space-2); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.b3d-key li { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: var(--space-2); }
+.b3d-key li span:last-child { color: var(--ink-muted); font-weight: 600; }
 .b3d-title strong { color: var(--brand-plum); font: 600 21px/1.15 var(--font-display); }
 .b3d-title span, .b3d-title small { color: var(--ink-muted); font-size: 12px; font-weight: 800; }
 .b3d-title > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -371,7 +456,6 @@
 }
 
 @media (orientation: portrait) {
-  .indoor-view { --b3d-overlay-clearance: 216px; }
   .b3d {
     display: flex;
     flex-direction: column;
