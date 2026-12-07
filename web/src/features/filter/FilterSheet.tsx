@@ -1,7 +1,7 @@
 // The facility type filter in the 3D view (#160), after the #94 design: pick
 // several types, then see the places that matched and which types each has.
 // It sits where the place card sits (the place-sheet layout from #210).
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Icon, type IconName } from '../../shared/brand'
 import { facilityTypeLabels } from '../../shared/placeLabels'
 import type { BuildingData, Facility, FacilityType } from '../../shared/types'
@@ -24,9 +24,11 @@ type Props = {
   onChange: (choice: FilterChoice) => void
   onOpenPlace: (place: PlaceResult) => void
   onClose: () => void
+  /** The map actions, which sit beside the sheet on phones (#226). */
+  children?: ReactNode
 }
 
-export function FilterSheet({ building, facilities, choice, results, onChange, onOpenPlace, onClose }: Props) {
+export function FilterSheet({ building, facilities, choice, results, onChange, onOpenPlace, onClose, children }: Props) {
   const [editing, setEditing] = useState(false)
   // With no type chosen there are no results to show, so the sheet asks for one.
   const picking = editing || choice.types.length === 0
@@ -48,6 +50,7 @@ export function FilterSheet({ building, facilities, choice, results, onChange, o
             onApply={(next) => { onChange(next); setEditing(false) }} onClose={onClose} />
         : <Results building={building} choice={choice} results={results} headingRef={headingRef}
             onChange={onChange} onEdit={() => setEditing(true)} onOpenPlace={onOpenPlace} onClose={onClose} />}
+      {children}
     </section>
   )
 }

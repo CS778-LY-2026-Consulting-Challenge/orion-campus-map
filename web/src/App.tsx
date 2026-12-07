@@ -159,16 +159,19 @@ function App() {
               setFilterOpen(true)
               setPlace((p) => p && { ...p, showDetails: false })
             }}
+            renderPlaceDetails={(mapActions) => place?.showDetails ? (
+              <PlaceDetailsSheet key={`${place.details.kind}:${place.details.item.id}`}
+                details={place.details} building={building.building}
+                onClose={() => setPlace({ ...place, showDetails: false })}>
+                {mapActions}
+              </PlaceDetailsSheet>
+            ) : filterOpen && (
+              <FilterSheet building={building} facilities={facilities} choice={filter} results={results}
+                onChange={setFilter} onOpenPlace={openResult} onClose={() => setFilterOpen(false)}>
+                {mapActions}
+              </FilterSheet>
+            )}
           />
-          {place?.showDetails && (
-            <PlaceDetailsSheet key={`${place.details.kind}:${place.details.item.id}`}
-              details={place.details} building={building.building}
-              onClose={() => setPlace({ ...place, showDetails: false })} />
-          )}
-          {!place?.showDetails && filterOpen && (
-            <FilterSheet building={building} facilities={facilities} choice={filter} results={results}
-              onChange={setFilter} onOpenPlace={openResult} onClose={() => setFilterOpen(false)} />
-          )}
         </div>
       )}
       {open !== null && entryStage !== 'visible' && (

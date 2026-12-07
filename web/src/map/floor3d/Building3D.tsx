@@ -13,7 +13,7 @@
 // orbits. Use one finger to pan and two to zoom and rotate. Arrow keys switch floors.
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { CampusMapProps, MapSelection } from '../../shared/types'
 import { Icon } from '../../shared/brand'
@@ -66,7 +66,10 @@ const COLOUR = ['case',
 const EDGE = PALETTE.edgeOther
 
 type Camera = { center: maplibregl.LngLatLike; zoom: number; pitch: number; bearing: number; elevation: number; padding?: Required<maplibregl.PaddingOptions> }
-type Marker = { key: string; f: number; xy: XY; lift: number; text: string; sub?: string; roomId?: string; pinned?: boolean; facilityId?: string; highlighted?: boolean; area: number }
+type Marker = {
+  key: string; f: number; xy: XY; lift: number; text: string; area: number
+  sub?: string; pinned?: boolean; wayfinding?: boolean; facilityId?: string; highlighted?: boolean
+}
 
 type Props = CampusMapProps & {
   selected: MapSelection
@@ -81,9 +84,11 @@ type Props = CampusMapProps & {
   filterCount?: number
   /** The filter sheet is showing. */
   filterOpen?: boolean
+  /** The place card or the filter sheet; it shows the map actions beside it. */
+  renderPlaceDetails: (mapActions: ReactNode) => ReactNode
 }
 
-export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, onReady, onClose, matchCounts, onFilter, filterCount = 0, filterOpen = false }: Props) {
+export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, onReady, onClose, renderPlaceDetails, matchCounts, onFilter, filterCount = 0, filterOpen = false }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const count = floors.length
   const entrance = useMemo(() => {
@@ -568,21 +573,25 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   // Drawn as HTML at the floor's height: MapLibre's own labels stay on the ground.
   const highlighted = useMemo(() => new Set(highlightedFacilityIds), [highlightedFacilityIds])
   const floorIndex = useMemo(() => new Map(floors.map((f, i) => [f.id, i])), [floors])
+  const selectedRoomId = selected?.kind === 'room' ? selected.id : null
   const markers = useMemo((): Marker[] => {
     if (!inside || focus === null) return []
-    const selectedRoom = selected?.kind === 'room' ? selected.id : null
     const rooms = scene.rooms
       .filter((r) => r.f === focus && (r.label || r.name))
       // Name over code (#212); just the code when the name adds nothing.
-      .map((r): Marker => ({ key: `r:${r.id}`, f: r.f, xy: r.point, lift: 1.4, text: r.name ?? r.label ?? '', sub: r.name ? r.code ?? undefined : undefined, roomId: r.id, pinned: r.id === selectedRoom, area: r.area }))
+      .map((r): Marker => ({
+        key: `r:${r.id}`, f: r.f, xy: r.point, lift: 1.4, text: r.name ?? r.label ?? '', area: r.area,
+        sub: r.name ? r.code ?? undefined : undefined,
+        pinned: r.id === selectedRoomId,
+        wayfinding: r.kind === 'toilet' || r.kind === 'lift' || r.kind === 'stairs',
+      }))
     const facs = facilities
       .filter((x) => floorIndex.get(x.floorId) === focus)
       .map((x): Marker => ({ key: `f:${x.id}`, f: focus, xy: frame.toLocal(x.point), lift: 2.2, text: x.name, facilityId: x.id, highlighted: highlighted.has(x.id), area: Infinity }))
-    // Facilities first, then the selected room, then larger rooms: a label that
-    // would overlap one placed before it is hidden. The selected room's never is.
-    const rank = (m: Marker) => (m.facilityId ? 2 : m.pinned ? 1 : 0)
+    // Facilities and the selected room stay visible. On selection, place wayfinding labels before other rooms.
+    const rank = (marker: Marker) => marker.facilityId ? 3 : marker.pinned ? 2 : selectedRoomId !== null && marker.wayfinding ? 1 : 0
     return [...facs, ...rooms].sort((a, b) => rank(b) - rank(a) || b.area - a.area)
-  }, [inside, focus, scene, facilities, floorIndex, frame, highlighted, selected])
+  }, [inside, focus, scene, facilities, floorIndex, frame, highlighted, selectedRoomId])
 
   const markerEls = useRef(new Map<string, HTMLElement>())
   useEffect(() => {
@@ -625,21 +634,40 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   )
 
   const current = focus === null ? null : floors[focus]
+  const mapActions = (
+    <div className="b3d-map-actions" role="group" aria-label="Map controls">
+      {onFilter && (
+        <button type="button" className={`b3d-filter${filterCount ? ' is-active' : ''}`} onClick={onFilter} aria-expanded={filterOpen}
+          aria-label={filterCount ? `Filter facility types, ${filterCount} chosen` : 'Filter facility types'} title="Filter facility types">
+          <Icon name="filter" size={22} />
+          {filterCount > 0 && <span className="b3d-filter-count" aria-hidden="true">{filterCount}</span>}
+        </button>
+      )}
+      <button type="button" className="b3d-reset" onClick={resetView} aria-label="Reset view" title="Reset view">
+        <Icon name="locate" size={22} />
+      </button>
+      {inside && (
+        <button type="button" className="b3d-flat" onClick={toggleFlat} aria-label={flat ? 'Show the 3D view' : 'Show the floor plan'} title={flat ? 'Show the 3D view' : 'Show the floor plan'}>
+          {flat ? '3D' : '2D'}
+        </button>
+      )}
+    </div>
+  )
   return (
     <div className="b3d" style={{ background: BACKGROUND }}>
       <div ref={container} className="b3d-map" style={{ opacity: ready ? 1 : 0 }} />
       {/* MapLibre counts touches that start inside its canvas container. */}
       {map && createPortal(
-        <div className="b3d-markers">
+        <div className={selectedRoomId === null ? 'b3d-markers' : 'b3d-markers has-selected-room'}>
           {markers.map((mk) => {
             const ref = (el: HTMLElement | null) => {
               if (el) markerEls.current.set(mk.key, el)
               else markerEls.current.delete(mk.key)
             }
             if (!mk.facilityId) {
-              const on = selected?.kind === 'room' && selected.id === mk.roomId
+              const className = `b3d-label${mk.pinned ? ' is-selected' : ''}${mk.wayfinding ? ' is-wayfinding' : ''}`
               return (
-                <div key={mk.key} ref={ref} className={`b3d-label${on ? ' is-selected' : ''}`} aria-hidden="true">
+                <div key={mk.key} ref={ref} className={className} aria-hidden="true">
                   <strong>{mk.text}</strong>
                   {mk.sub && <small>{mk.sub}</small>}
                 </div>
@@ -690,26 +718,13 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
           onStep={step}
           counts={matchCounts && floors.map((fl) => matchCounts[fl.id] ?? 0)}
         />
-        {onFilter && (
-          <button type="button" className={`b3d-filter${filterCount ? ' is-active' : ''}`} onClick={onFilter} aria-expanded={filterOpen}
-            aria-label={filterCount ? `Filter facility types, ${filterCount} chosen` : 'Filter facility types'} title="Filter facility types">
-            <Icon name="filter" size={22} />
-            {filterCount > 0 && <span className="b3d-filter-count" aria-hidden="true">{filterCount}</span>}
-          </button>
-        )}
-        <button type="button" className="b3d-reset" onClick={resetView} aria-label="Reset view" title="Reset view">
-          <Icon name="locate" size={22} />
-        </button>
-        {inside && (
-          <button type="button" className="b3d-flat" onClick={toggleFlat} aria-label={flat ? 'Show the 3D view' : 'Show the floor plan'} title={flat ? 'Show the 3D view' : 'Show the floor plan'}>
-            {flat ? '3D' : '2D'}
-          </button>
-        )}
+        {mapActions}
       </div>
       <p className="b3d-gestures">
         <span className="b3d-mouse-gestures">{flat ? 'Left drag to pan · Scroll to zoom' : 'Left drag to pan · Right drag to orbit · Scroll to zoom'}</span>
         <span className="b3d-touch-gestures">{flat ? 'One finger to pan · Pinch to zoom' : 'One finger to pan · Pinch to zoom · Twist to rotate'}</span>
       </p>
+      {renderPlaceDetails(mapActions)}
     </div>
   )
 }
