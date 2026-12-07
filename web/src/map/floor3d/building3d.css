@@ -198,6 +198,9 @@
 .b3d-bar { flex-wrap: wrap; }
 .b3d-title { display: grid; flex: 1; min-width: 0; }
 
+/* Floor progress (#179): its own row under the floor title. */
+.b3d-bar > .floor-progress { flex-basis: 100%; }
+
 /* The state key (#157): a second row under the floor title. */
 .b3d-key {
   flex-basis: 100%;

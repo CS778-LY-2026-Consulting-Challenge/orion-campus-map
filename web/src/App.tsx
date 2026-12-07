@@ -9,6 +9,8 @@ import { Building3D } from './map/floor3d/Building3D'
 import { demoFacilitiesFor } from './features/places/demoFacilities'
 import { resolvePlaceDetails, type PlaceDetails } from './features/places/placeDetails'
 import { PlaceDetailsSheet } from './features/places/PlaceDetailsSheet'
+import { FloorProgress } from './features/progress/FloorProgress'
+import { guardianHidden, rememberGuardianHidden } from './features/progress/progress'
 import { FILTER_TYPES, countByFloor, filterPlaces, matchedFacilityIds, matchedRoomIds, type FilterChoice, type PlaceResult } from './features/filter/filter'
 import { FilterSheet } from './features/filter/FilterSheet'
 import { AddLocationSheet } from './features/add/AddLocationSheet'
@@ -42,6 +44,8 @@ function App() {
   // The facility type filter (#160): chosen on the campus map or in 3D.
   const [filter, setFilter] = useState<FilterChoice>({ types: [], onlyWorking: false })
   const [filterOpen, setFilterOpen] = useState(false)
+  // The floor guardian (#179) can be hidden, and stays hidden on this device.
+  const [hideGuardian, setHideGuardian] = useState(() => guardianHidden())
   // Adding a facility (#168): while adding, a tap on the 3D floor picks its
   // location. The add form (#150) will choose the type and save it.
   const [adding, setAdding] = useState(false)
@@ -214,6 +218,13 @@ function App() {
               setAdding(false)
               setPlace((p) => p && { ...p, showDetails: false })
             }}
+            renderFloorInfo={(floorId) => (
+              <FloorProgress facilities={facilities} floorId={floorId} guardianHidden={hideGuardian}
+                onToggleGuardian={() => {
+                  rememberGuardianHidden(!hideGuardian)
+                  setHideGuardian(!hideGuardian)
+                }} />
+            )}
             renderPlaceDetails={(mapActions) => adding ? (
               <AddLocationSheet building={building} location={picked} onClose={() => setAdding(false)}>
                 {mapActions}
