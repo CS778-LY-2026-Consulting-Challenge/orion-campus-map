@@ -4,6 +4,16 @@ How the app saves facilities and their states for everyone (#104, #105), and the
 
 **Status:** Sprint 2, 8 December 2026. Only the pilot building (315) is set up.
 
+## Decisions for Sprint 2
+
+| Decision | Why | Where it is settled |
+|---|---|---|
+| No sign-in. Students add facilities and update states without an account. | The Sprint 2 spec asks for no sign-in and no names (#104, #105). Sign-in raises account, privacy and storage questions that the release plan leaves for later. | #104, #105 |
+| **Any student can add a facility,** as the spec says (#105, S2-AC03). The team's undo removes wrong ones. | This keeps the add form (#150) and the demo working before the freeze. | For now, by the backend owner. **The team makes the final call on [#228](https://github.com/CS778-LY-2026-Consulting-Challenge/orion-campus-map/pull/228)**, whose ADR 0002 proposal lets only the team add in Sprint 2. |
+| Only the team sees the recent updates and can undo. They send a shared passphrase, which only the server keeps. | Undo changes what everyone sees, so it needs a check, but not accounts. | #104 |
+
+If the team decides on #228 that only the team adds facilities, the change is small: `POST /api/facilities` will need the team passphrase too, and the add form (#150) will ask for it. The rest of the API stays the same.
+
 ## The path of one update
 
 ```text
@@ -25,7 +35,7 @@ Moving to AWS later only means changing the connection string and the API addres
 
 ## Rules that hold for every request
 
-- **No sign-in.** Students add facilities and update states without an account. Only the team's actions (the recent-updates list and undo) need the team passphrase.
+- **No sign-in** (see [Decisions](#decisions-for-sprint-2)). Only the team's actions, the recent-updates list and undo, need the team passphrase.
 - **Nothing about people is stored:** no names, accounts, IP addresses or devices. An update records only `student` or `team`.
 - **Input is checked twice,** with the same rules: by the browser (`web/src/shared/types.ts`) and by the API (`FacilityEndpoints.cs`). The API's check is the one that counts.
 - **Only the pilot building's shown floors are accepted:** `315-0` to `315-5`, from `ShownFloors` in `appsettings.json`. Hidden floors (#77) are refused.
@@ -64,7 +74,7 @@ The building's facilities and their current states (#147). Facilities removed by
 
 ### `POST /api/facilities`
 
-Adds a facility (#150). Anyone can add one. It starts as Unknown and comes back with status 201.
+Adds a facility (#150). Any student can add one, with no passphrase, until the team decides otherwise on #228. It starts as Unknown and comes back with status 201.
 
 ```json
 { "type": "water", "floorId": "315-1", "roomId": null, "point": [174.7709, -36.8522], "name": "Drinking water", "details": null }
@@ -79,7 +89,7 @@ Adds a facility (#150). Anyone can add one. It starts as Unknown and comes back 
 | `name` | 1–60 characters after trimming spaces | Give the facility a name of 1 to 60 characters. |
 | `details` | Up to 200 characters, or `null` | Keep the details to 200 characters. |
 
-The API does not check that the point lies inside the building, or that the room exists. Team undo is the safety net for now.
+The API does not check that the point lies inside the building, or that the room exists. For now, the team's undo removes a facility added in the wrong place.
 
 ### `PATCH /api/facilities/{id}/state`
 
@@ -197,10 +207,18 @@ Never commit a connection string or the passphrase. `VITE_` variables are built 
 
 To run everything locally, see the README. The API tests empty their database before each test, so they refuse to run against the development database.
 
-## Not built yet, and open questions
+## Building on this
 
-- **Who may add facilities.** The Sprint 2 spec (#105, S2-AC03) lets any student add one, and the API follows it. The ADR 0002 proposal in #228 says only the team adds in Sprint 2, and Volunteers sign in from Sprint 3. The team needs to choose one before release.
+| Ticket | Start from | Notes |
+|---|---|---|
+| #150 Add form | `addFacility(input)`, with the location from #168's `onPickLocation` | Check the fields with `newFacilitySchema` before sending, so the form shows messages without a round trip. The new facility appears on the next refresh; to show it at once, give `useSharedFacilities` an `add` function like its `updateState`. |
+| #148, #151 Team screen | `listRecentUpdates` and `undoUpdate` | After an undo, load the list again. Show the 409 message as it is. Suggested: keep the passphrase in memory only, not in `localStorage`, so it is not left on a borrowed phone. |
+| #157 3D refresh after updates | The `facilities` prop of `Building3D` | The list now changes after every save and refresh, so markers and the key redraw from it. |
+| #133 Seed data | `POST /api/facilities`, run by the team | Then delete `demoFacilities.ts` and its use in `App.tsx`. |
+
+## Not built yet
+
 - **Seed data (#133).** Until it is loaded, the app also shows made-up demo facilities. They are not saved and cannot be updated.
-- **Official facilities from the map data,** the `kind: official | added` split, outdoor facilities and the `other` type are in the ADR 0002 proposal, not in this build.
+- **Official facilities from the map data,** the `kind: official | added` split, outdoor facilities and the `other` type are in the ADR 0002 proposal (#228), not in this build.
+- **Checking an added facility's place.** The API does not yet check that the point lies inside the building, or that the room exists.
 - **Rate limits are in memory,** so they hold for one API instance only. Several instances would need a shared store.
-- **The team screen (#148)** and **the add form (#150)** are not connected yet. The functions above are ready for them.
