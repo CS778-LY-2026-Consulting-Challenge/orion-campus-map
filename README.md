@@ -4,6 +4,8 @@ React frontend and C# ASP.NET Core API starter. The app reads University map dat
 
 **Live app:** https://cs778-ly-2026-consulting-challenge.github.io/orion-campus-map/ , deployed from `main` on every merge by `.github/workflows/pages.yml`.
 
+**Preview:** https://cs778-ly-2026-consulting-challenge.github.io/orion-campus-map/preview/ , the unmerged `goal/3d-diorama` branch (the 3D diorama with day/night, weather and building styles), built by the same workflow. Pushing to that branch does not update it; run "Deploy to GitHub Pages" from the Actions tab to refresh it. The preview is removed once the branch is merged or dropped.
+
 ## Run locally
 
 Install Node.js compatible with Vite and the .NET 10 SDK. Open two terminals from the repository root:
