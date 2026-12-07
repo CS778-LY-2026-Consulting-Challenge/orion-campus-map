@@ -11,6 +11,13 @@ namespace Orion.Api.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.AddColumn<string>(
+                name: "RequestFingerprint",
+                table: "FacilityEvents",
+                type: "character varying(64)",
+                maxLength: 64,
+                nullable: true);
+
             migrationBuilder.AddColumn<Guid>(
                 name: "RequestId",
                 table: "FacilityEvents",
@@ -29,6 +36,10 @@ namespace Orion.Api.Migrations
         {
             migrationBuilder.DropIndex(
                 name: "IX_FacilityEvents_RequestId",
+                table: "FacilityEvents");
+
+            migrationBuilder.DropColumn(
+                name: "RequestFingerprint",
                 table: "FacilityEvents");
 
             migrationBuilder.DropColumn(

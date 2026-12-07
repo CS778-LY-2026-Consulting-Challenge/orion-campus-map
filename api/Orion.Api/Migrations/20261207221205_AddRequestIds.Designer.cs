@@ -13,7 +13,7 @@ using Orion.Api;
 namespace Orion.Api.Migrations
 {
     [DbContext(typeof(OrionDb))]
-    [Migration("20261207214602_AddRequestIds")]
+    [Migration("20261207221205_AddRequestIds")]
     partial class AddRequestIds
     {
         /// <inheritdoc />
@@ -104,6 +104,10 @@ namespace Orion.Api.Migrations
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("RequestFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<Guid?>("RequestId")
                         .HasColumnType("uuid");

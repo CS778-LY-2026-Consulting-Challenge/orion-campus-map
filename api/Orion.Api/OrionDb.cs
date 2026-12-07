@@ -27,6 +27,7 @@ public class OrionDb(DbContextOptions<OrionDb> options) : DbContext(options)
             e.HasIndex(x => x.UndoesEventId).IsUnique();
             // A save is recorded at most once, however often it is retried.
             e.HasIndex(x => x.RequestId).IsUnique();
+            e.Property(x => x.RequestFingerprint).HasMaxLength(64);
         });
     }
 }

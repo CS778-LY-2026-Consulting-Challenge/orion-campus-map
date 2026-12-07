@@ -196,6 +196,66 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
     }
 
     [Fact]
+    public async Task A_request_ID_sent_again_with_changed_values_is_refused_and_nothing_changes()
+    {
+        var addition = Guid.NewGuid();
+        await client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewWater(name: "Drinking water"), addition));
+
+        var renamed = await client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewWater(name: "Water fountain"), addition));
+
+        Assert.Equal(HttpStatusCode.Conflict, renamed.StatusCode);
+        var listed = Assert.Single(await List());
+        Assert.Equal("Drinking water", Text(listed, "name"));
+
+        var id = Text(listed, "id");
+        var change = Guid.NewGuid();
+        await client.SendAsync(Save(HttpMethod.Patch, $"/api/facilities/{id}/state", new { condition = "working" }, change));
+
+        var changed = await client.SendAsync(Save(HttpMethod.Patch, $"/api/facilities/{id}/state", new { condition = "not-working" }, change));
+
+        Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
+        Assert.Equal("working", Text(Assert.Single(await List()).GetProperty("state"), "condition"));
+        Assert.Equal(2, (await Updates()).Length);
+    }
+
+    [Fact]
+    public async Task The_same_addition_sent_at_once_is_saved_once()
+    {
+        var requestId = Guid.NewGuid();
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ =>
+            client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewWater(), requestId))));
+
+        Assert.All(responses, r => Assert.Equal(HttpStatusCode.Created, r.StatusCode));
+        var ids = await Task.WhenAll(responses.Select(async r => Text(await r.Content.ReadFromJsonAsync<JsonElement>(), "id")));
+        Assert.Single(ids.Distinct());
+        Assert.Single(await List());
+        Assert.Single(await Updates());
+    }
+
+    [Fact]
+    public async Task Different_saves_sent_at_once_with_one_request_ID_keep_one_and_refuse_the_other()
+    {
+        var id = Text(await Add(NewWater()), "id");
+
+        // Repeated, so that some rounds meet at the unique index rather than at the first check.
+        for (var round = 0; round < 10; round++)
+        {
+            var requestId = Guid.NewGuid();
+            var updatesBefore = (await Updates()).Length;
+
+            var responses = await Task.WhenAll(
+                client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewWater(name: $"Water {round}"), requestId)),
+                client.SendAsync(Save(HttpMethod.Patch, $"/api/facilities/{id}/state", new { condition = round % 2 == 0 ? "working" : "not-working" }, requestId)));
+
+            var statuses = responses.Select(r => r.StatusCode).ToArray();
+            Assert.Single(statuses, s => s == HttpStatusCode.Conflict);
+            Assert.Single(statuses, s => s is HttpStatusCode.Created or HttpStatusCode.OK);
+            Assert.Equal(updatesBefore + 1, (await Updates()).Length);
+        }
+    }
+
+    [Fact]
     public void The_API_does_not_start_with_a_blank_team_passphrase()
     {
         using var blank = factory.WithWebHostBuilder(builder => builder.UseSetting("Team:Passphrase", "   "));

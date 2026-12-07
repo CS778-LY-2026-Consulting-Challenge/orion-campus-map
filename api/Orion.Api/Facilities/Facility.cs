@@ -58,6 +58,12 @@ public class FacilityEvent
     /// about who sent it.
     /// </summary>
     public Guid? RequestId { get; set; }
+    /// <summary>
+    /// A hash of what the request asked for: the operation, its target and its
+    /// values. A repeat with the same ID is answered from this save only if it
+    /// asks for exactly the same thing.
+    /// </summary>
+    public string? RequestFingerprint { get; set; }
     public DateTime At { get; set; }
     public required FacilitySnapshot Before { get; set; }
     public required FacilitySnapshot After { get; set; }
