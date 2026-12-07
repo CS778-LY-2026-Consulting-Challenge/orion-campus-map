@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest'
+import type { FacilityState } from '../../shared/types'
+import { MARKER_STATES, markerState, markerStateIcons, markerStateLabels, markerStateMeanings, stateCounts } from './facilityState'
+
+const state = (condition: FacilityState['condition'], presence: FacilityState['presence']): FacilityState =>
+  ({ condition, presence, updatedAt: null })
+
+describe('markerState', () => {
+  it('shows the reported condition while the facility is there or its presence is unknown', () => {
+    expect(markerState(state('working', 'present'))).toBe('working')
+    expect(markerState(state('not-working', 'unknown'))).toBe('not-working')
+    expect(markerState(state('unknown', 'unknown'))).toBe('unknown')
+  })
+
+  it('shows Not there when the facility is reported absent, even if it was last reported working', () => {
+    expect(markerState(state('working', 'absent'))).toBe('absent')
+    expect(markerState(state('unknown', 'absent'))).toBe('absent')
+  })
+
+  it('gives every marker state its own word and its own icon, so colour is never the only cue', () => {
+    const states = ['working', 'not-working', 'unknown', 'absent'] as const
+    expect(states.map((s) => markerStateLabels[s])).toEqual(['Working', 'Not working', 'Unknown', 'Not there'])
+    expect(new Set(states.map((s) => markerStateIcons[s])).size).toBe(states.length)
+  })
+})
+
+describe('stateCounts', () => {
+  it('counts the facilities in each state, in key order, leaving out states with none', () => {
+    expect(stateCounts([state('unknown', 'unknown'), state('working', 'present'), state('working', 'absent'), state('working', 'unknown')])).toEqual([
+      { state: 'working', count: 2 },
+      { state: 'unknown', count: 1 },
+      { state: 'absent', count: 1 },
+    ])
+    expect(stateCounts([])).toEqual([])
+  })
+})
+
+it('explains every state in the key, and Unknown says there are no reports rather than a date', () => {
+  for (const s of MARKER_STATES) expect(markerStateMeanings[s]).toBeTruthy()
+  expect(markerStateMeanings.unknown).toBe('No reports yet')
+})

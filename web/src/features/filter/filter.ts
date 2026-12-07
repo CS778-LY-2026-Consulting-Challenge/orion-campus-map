@@ -3,6 +3,7 @@
 // which chosen types it has, and places that have all of them come first. The
 // same results drive the list, the count on the button and the floor counts
 // (decided in #94).
+import { isDemo } from '../places/demoFacilities'
 import { roomKindLabels } from '../../shared/placeLabels'
 import type { BuildingData, Facility, FacilityState, FacilityType, Room, RoomKind } from '../../shared/types'
 
@@ -20,7 +21,11 @@ export function shownState(state: FacilityState): ShownState {
 }
 
 /** One chosen type a place has. A room counted by its own kind has no state. */
-export type TypeMatch = { type: FacilityType; facilityIds: string[]; state: ShownState | null }
+export type TypeMatch = {
+  type: FacilityType; facilityIds: string[]; state: ShownState | null
+  /** Every facility behind the match is a made-up demo record, so the result says so. */
+  demo: boolean
+}
 
 export type PlaceResult = {
   key: string
@@ -48,15 +53,6 @@ const RESTRICTED = /\b(restricted|staff only|staff use|authori[sz]ed|no public a
 
 export function isRestricted(room: Room) {
   return RESTRICTED.test(`${room.name} ${room.details ?? ''}`)
-}
-
-/**
- * The preview record that stands in until #133 brings verified facilities. It
- * stays on the map with its "(demo)" name, but a filter result must not suggest
- * a real facility, so it is left out.
- */
-export function isDemo(facility: Facility) {
-  return facility.id.startsWith('demo-')
 }
 
 /** Names the map source gives spaces it has no real name for. */
@@ -91,7 +87,7 @@ export function filterPlaces(building: BuildingData, facilities: Facility[], { t
   }
 
   for (const f of facilities) {
-    if (!chosen.has(f.type) || !floorOrder.has(f.floorId) || isDemo(f)) continue
+    if (!chosen.has(f.type) || !floorOrder.has(f.floorId)) continue
     if (onlyWorking && shownState(f.state) !== 'working') continue
     const room = f.roomId === null ? undefined : rooms.get(f.roomId)
     if (room && isRestricted(room)) continue
@@ -115,7 +111,7 @@ export function filterPlaces(building: BuildingData, facilities: Facility[], { t
     .map(({ byType, ...place }): PlaceResult => {
       const matches = types.filter((t) => byType.has(t)).map((type): TypeMatch => {
         const list = byType.get(type) ?? []
-        return { type, facilityIds: list.map((f) => f.id), state: list.length ? bestState(list) : null }
+        return { type, facilityIds: list.map((f) => f.id), state: list.length ? bestState(list) : null, demo: list.length > 0 && list.every(isDemo) }
       })
       return { ...place, matches, hasAll: matches.length === types.length }
     })

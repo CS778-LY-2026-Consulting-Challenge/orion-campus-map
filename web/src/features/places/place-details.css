@@ -79,7 +79,7 @@
 
 @media (orientation: portrait), (width < 760px) and (height > 420px) {
   .place-sheet {
-    --place-sheet-max-height: calc(100dvh - var(--b3d-overlay-clearance, 112px) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    --place-sheet-max-height: calc(100dvh - var(--b3d-overlay-top, 112px) - max(var(--space-3), env(safe-area-inset-bottom)));
     inset: auto var(--b3d-rail-clearance) max(var(--space-3), env(safe-area-inset-bottom)) var(--space-3);
     max-width: 416px;
     max-height: min(380px, var(--place-sheet-max-height));
@@ -133,10 +133,10 @@
     --place-controls-end: max(var(--space-3), env(safe-area-inset-right));
   }
   .place-sheet {
-    inset: 92px auto auto var(--place-sheet-inset);
+    inset: var(--b3d-overlay-top, 92px) auto auto var(--place-sheet-inset);
     width: var(--place-sheet-width);
     height: auto;
-    max-height: calc(100dvh - 116px);
+    max-height: calc(100dvh - var(--b3d-overlay-top, 92px) - 24px);
     padding: var(--space-5) var(--space-6) var(--space-4);
   }
   .place-sheet-scroll { flex: 0 1 auto; }
