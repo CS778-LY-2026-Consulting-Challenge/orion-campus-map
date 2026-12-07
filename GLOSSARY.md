@@ -12,7 +12,7 @@ _Avoid_: Report, post, comment
 An update that wears off with time: a facility state, a busy-now update or a tag. It needs no sign-in.
 
 **Lasting change**:
-An update that stays until someone changes it: a new facility or new room details. Until sign-in exists, anyone can make one and it shows as an Unconfirmed change.
+An update that stays until someone changes it: a new facility or new room details. Only the team or a Volunteer can add a facility.
 
 **Busy-now update**:
 A quick update saying how busy an open study space is at that moment.
@@ -44,7 +44,7 @@ _Avoid_: Amenity, POI
 A facility listed on the University's official map. Its name, type and position come only from the map; students update its state but cannot change what it is.
 
 **Added facility**:
-A facility that a student or the team adds to the map, such as a microwave, printer or vending machine. A type outside the fixed list is added as Other with a short label, and shows as an Unconfirmed change until the team checks it.
+A facility that the team or a Volunteer adds to the map, such as a microwave, printer or vending machine. A type outside the fixed list is added as Other with a short label. Other is handled like any fixed type.
 
 **Room**:
 A space on a floor, as listed on the University's official map. Split shapes with the same room code are one room.
@@ -59,10 +59,10 @@ Whether a facility is there at all: Unknown, Present or Absent. Floor progress c
 A lasting change that the team or a Volunteer has not checked yet.
 
 **Team**:
-The project members. Until sign-in exists, the team is recognised by a shared passphrase checked on the server, which unlocks undo.
+The project members. Until sign-in exists, the team is recognised by a shared passphrase checked on the server, which unlocks undo and adding facilities.
 
 **Volunteer** (later, Sprint 3):
-A signed-in student whom the team has approved to check changes.
+A signed-in student whom the team has approved to add facilities and check changes.
 
 **Flag**:
 A student's "This looks wrong", asking the team to check something. It removes nothing.

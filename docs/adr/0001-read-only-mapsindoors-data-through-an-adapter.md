@@ -4,9 +4,11 @@ status: proposed
 
 # Our backend reads MapsIndoors UoA data and keeps no copy
 
-Map data (buildings, floors, rooms and Official facilities) comes from the read-only MapsIndoors UoA API, without the MapsIndoors SDK. Our C# API fetches one building at a time, converts it to our own types and removes accommodation floors and childcare centres, so the browser never calls MapsIndoors and never receives hidden places. Map data is held only in a short-lived cache, never in the database; the database stores references to it (ADR 0002). Student updates are never sent back to MapsIndoors.
+This replaces the decision recorded at #79 that the browser calls MapsIndoors and converts the data itself.
 
-We build this in two steps: first the API passes one building's source data through to the browser's existing adapter, then the conversion and filtering move into C#.
+Map data (buildings, floors, rooms and Official facilities) comes from the read-only MapsIndoors UoA API, without the MapsIndoors SDK. Our C# API fetches one building at a time and converts it to our own types, so the server can check that every room or facility ID in an update is real. The browser never calls MapsIndoors. The API also removes accommodation floors and childcare centres, so the browser never receives hidden places; this is a smaller benefit, because the official public map downloads the same data. Map data is held only in a short-lived cache, never in the database; the database stores references to it (ADR 0002). Student updates are never sent back to MapsIndoors.
+
+We build this in two steps: first the API passes one building's source data through to the browser's existing adapter, then the conversion and filtering move into C#. In step 2 the header comment in `web/src/map/adapter.ts` ("Map data enters the app only here") is updated.
 
 ## IDs
 
@@ -15,7 +17,7 @@ We build this in two steps: first the API passes one building's source data thro
 
 ## Considered Options
 
-- **The browser calls MapsIndoors (the previous design).** The per-building request (`locations?building=`) makes this small: Kate Edger is about 38 KB compressed, against 3.3 MB for the whole City Campus. Rejected because the server could not check that an ID in an update is real, and hidden floors would still reach the browser.
+- **The browser calls MapsIndoors (the previous design).** The per-building request (`locations?building=`) makes this small: Kate Edger is about 38 KB compressed, against 3.3 MB for the whole City Campus. Rejected mainly because the server could not check that an ID in an update is real. Hidden floors would also still reach the browser.
 - **The MapsIndoors SDK.** Ties the app to its map view and to Google or Mapbox.
 - **A stored copy in PostgreSQL.** The permission recorded in #80 covers storing room IDs, not a copy, and a copy needs a sync job.
 - **Key rooms by MapsIndoors ID.** A split room would have several keys, and an update would show on only one of its shapes.
