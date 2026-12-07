@@ -19,6 +19,10 @@ export const PALETTE_TOKENS = {
   selected: ['--room-selected', '#B9A4E6'],
   selectedWall: ['--building-selected-outline', '#7B5CB8'],
   hover: ['--map-building-side', '#D7CEE9'],
+  /** A room that matches the facility filter (#160). */
+  match: ['--accent-star', '#FED24D'],
+  /** Rooms that do not match while the filter is on (#94: the rest fade). */
+  dimmed: ['--room-dimmed', '#F3F0F5'],
 } as const satisfies Record<string, readonly [string, string]>
 
 /** Room colours by kind, from the #112 room tokens. */

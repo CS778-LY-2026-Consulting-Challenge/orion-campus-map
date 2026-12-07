@@ -8,7 +8,7 @@ import { Building3D } from './map/floor3d/Building3D'
 import { demoFacilitiesFor } from './features/places/demoFacilities'
 import { resolvePlaceDetails, type PlaceDetails } from './features/places/placeDetails'
 import { PlaceDetailsSheet } from './features/places/PlaceDetailsSheet'
-import { FILTER_TYPES, countByFloor, filterPlaces, matchedFacilityIds, type FilterChoice, type PlaceResult } from './features/filter/filter'
+import { FILTER_TYPES, countByFloor, filterPlaces, matchedFacilityIds, matchedRoomIds, type FilterChoice, type PlaceResult } from './features/filter/filter'
 import { FilterSheet } from './features/filter/FilterSheet'
 import type { BuildingData, FacilityType, MapSelection } from './shared/types'
 
@@ -37,6 +37,7 @@ function App() {
   const [filterOpen, setFilterOpen] = useState(false)
   const results = useMemo(() => building ? filterPlaces(building, facilities, filter) : [], [building, facilities, filter])
   const highlightedFacilityIds = useMemo(() => matchedFacilityIds(results), [results])
+  const highlightedRoomIds = useMemo(() => matchedRoomIds(results), [results])
   const matchCounts = useMemo(() => filter.types.length ? countByFloor(results) : undefined, [filter.types.length, results])
   const toggleType = useCallback((type: FacilityType) => setFilter((f) => ({
     ...f, types: f.types.includes(type) ? f.types.filter((t) => t !== type) : FILTER_TYPES.filter((t) => t === type || f.types.includes(t)),
@@ -148,6 +149,7 @@ function App() {
             onReady={revealBuilding}
             onClose={close3D}
             matchCounts={matchCounts}
+            highlightedRoomIds={highlightedRoomIds}
             filterCount={filter.types.length}
             filterOpen={filterOpen && !place?.showDetails}
             onFilter={() => {

@@ -71,6 +71,12 @@
   background: var(--label-selected-bg);
 }
 
+.b3d-label.is-match:not(.is-selected) {
+  /* A room that matches the facility filter (#160). */
+  border: 2px solid var(--brand-plum);
+  background: var(--accent-star);
+}
+
 .b3d-label.is-selected strong { color: var(--on-primary); }
 .b3d-label.is-selected small { color: var(--label-selected-code); }
 

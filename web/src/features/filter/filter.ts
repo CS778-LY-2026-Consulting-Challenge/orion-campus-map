@@ -50,6 +50,15 @@ export function isRestricted(room: Room) {
   return RESTRICTED.test(`${room.name} ${room.details ?? ''}`)
 }
 
+/**
+ * The preview record that stands in until #133 brings verified facilities. It
+ * stays on the map with its "(demo)" name, but a filter result must not suggest
+ * a real facility, so it is left out.
+ */
+export function isDemo(facility: Facility) {
+  return facility.id.startsWith('demo-')
+}
+
 /** Names the map source gives spaces it has no real name for. */
 const PLACEHOLDER_NAME = /^(unclassified|nonasgn|non-assignable|unassigned)\b/i
 
@@ -82,7 +91,7 @@ export function filterPlaces(building: BuildingData, facilities: Facility[], { t
   }
 
   for (const f of facilities) {
-    if (!chosen.has(f.type) || !floorOrder.has(f.floorId)) continue
+    if (!chosen.has(f.type) || !floorOrder.has(f.floorId) || isDemo(f)) continue
     if (onlyWorking && shownState(f.state) !== 'working') continue
     const room = f.roomId === null ? undefined : rooms.get(f.roomId)
     if (room && isRestricted(room)) continue
@@ -120,6 +129,11 @@ export function countByFloor(results: PlaceResult[]) {
   const counts: Record<string, number> = {}
   for (const r of results) counts[r.floorId] = (counts[r.floorId] ?? 0) + 1
   return counts
+}
+
+/** The rooms in the results, to highlight on the 3D floor. */
+export function matchedRoomIds(results: PlaceResult[]) {
+  return results.flatMap((r) => (r.roomId === null ? [] : [r.roomId]))
 }
 
 /** The facilities behind the results, to highlight on the 3D floor. */

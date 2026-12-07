@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BuildingData, Facility, Room } from '../../shared/types'
-import { countByFloor, filterPlaces, isRestricted, matchedFacilityIds, placeName } from './filter'
+import { countByFloor, filterPlaces, isRestricted, matchedFacilityIds, matchedRoomIds, placeName } from './filter'
 
 const room = (id: string, floorId: string, extra: Partial<Room> = {}): Room => ({
   id: `${floorId}/${id}`, floorId, code: id, name: 'Room', kind: 'teaching', shape: null, point: [174.7, -36.8], details: null, ...extra,
@@ -73,10 +73,17 @@ describe('filterPlaces', () => {
     expect(results[0].matches).toEqual([{ type: 'microwave', facilityIds: ['mw-1'], state: 'working' }])
   })
 
-  it('counts results per floor and collects the facilities to highlight', () => {
+  it('counts results per floor and collects the facilities and rooms to highlight', () => {
     const results = filterPlaces(building, facilities, { types: ['water', 'toilet'], onlyWorking: false })
     expect(countByFloor(results)).toEqual({ f0: 1, f1: 2 })
     expect(matchedFacilityIds(results).sort()).toEqual(['water-1', 'water-2'])
+    expect(matchedRoomIds(results).sort()).toEqual(['f0/D01-001', 'f1/D01-101'])
+  })
+
+  it('leaves out the demo facility until verified data arrives', () => {
+    const demo = facility('demo-water-f1/D01-102', { type: 'water', roomId: 'f1/D01-102' })
+    const results = filterPlaces(building, [demo], { types: ['water'], onlyWorking: false })
+    expect(results).toEqual([])
   })
 })
 
