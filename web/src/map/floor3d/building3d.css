@@ -71,6 +71,12 @@
   background: var(--label-selected-bg);
 }
 
+.b3d-label.is-match:not(.is-selected) {
+  /* A room that matches the facility filter (#160). */
+  border: 2px solid var(--brand-plum);
+  background: var(--accent-star);
+}
+
 .b3d-label.is-selected strong { color: var(--on-primary); }
 .b3d-label.is-selected small { color: var(--label-selected-code); }
 
@@ -275,6 +281,54 @@
 }
 
 .b3d-floor[aria-pressed='true'] .b3d-dot { border-color: var(--on-primary); }
+
+/* How many filter results a floor has (#160). */
+.b3d-count {
+  /* Inside the button's top-right corner: the floor list scrolls, so anything outside the button is cut off. */
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  border-radius: var(--radius-pill);
+  background: var(--brand-plum);
+  color: var(--on-primary);
+  font: 800 10px/16px var(--font-body);
+  text-align: center;
+}
+
+.b3d-floor[aria-pressed='true'] .b3d-count { box-shadow: 0 0 0 2px var(--on-primary); }
+
+.b3d .b3d-filter {
+  position: relative;
+  display: grid;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-kiwi);
+  color: var(--brand-plum);
+  cursor: pointer;
+}
+
+.b3d .b3d-filter.is-active { background: var(--brand-plum); color: var(--on-primary); }
+
+.b3d-filter-count {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-star);
+  color: var(--ink);
+  font: 800 10px/16px var(--font-body);
+}
 
 .b3d-gestures {
   position: absolute;

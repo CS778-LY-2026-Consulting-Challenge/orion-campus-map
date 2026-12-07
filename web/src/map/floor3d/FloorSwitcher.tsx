@@ -17,9 +17,11 @@ type Props = {
   onEnter: (f: number) => void
   /** Move one floor up or down, like the arrow keys. */
   onStep: (dir: 'up' | 'down') => void
+  /** Filter results per floor, bottom floor first (#160); shown in place of the dot. */
+  counts?: number[]
 }
 
-export function FloorSwitcher({ names, focus, inside, marked, onPreview, onEnter, onStep }: Props) {
+export function FloorSwitcher({ names, focus, inside, marked, onPreview, onEnter, onStep, counts }: Props) {
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -36,17 +38,21 @@ export function FloorSwitcher({ names, focus, inside, marked, onPreview, onEnter
       <div ref={list} className="b3d-floors">
         {names.map((name, f) => ({ name, f })).reverse().map(({ name, f }) => {
           const on = f === focus
+          const n = counts?.[f] ?? 0
+          const extra = n > 0 ? `, ${n} ${n === 1 ? 'match' : 'matches'}` : marked.has(f) ? ', has highlighted places' : ''
           return (
             <button key={f} type="button" className="b3d-floor"
               aria-current={on && inside ? 'location' : undefined}
               aria-pressed={on}
-              aria-label={`Level ${name}${marked.has(f) ? ', has highlighted places' : ''}`}
+              aria-label={`Level ${name}${extra}`}
               title={`Go to level ${name}`}
               onMouseEnter={() => { if (!inside) onPreview(f) }}
               onFocus={() => { if (!inside) onPreview(f) }}
               onClick={() => onEnter(f)}>
               {name}
-              {marked.has(f) && <span className="b3d-dot" aria-hidden="true" />}
+              {n > 0
+                ? <span className="b3d-count" aria-hidden="true">{n}</span>
+                : marked.has(f) && <span className="b3d-dot" aria-hidden="true" />}
             </button>
           )
         })}

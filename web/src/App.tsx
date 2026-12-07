@@ -8,6 +8,8 @@ import { Building3D } from './map/floor3d/Building3D'
 import { demoFacilitiesFor } from './features/places/demoFacilities'
 import { resolvePlaceDetails, type PlaceDetails } from './features/places/placeDetails'
 import { PlaceDetailsSheet } from './features/places/PlaceDetailsSheet'
+import { FILTER_TYPES, countByFloor, filterPlaces, matchedFacilityIds, matchedRoomIds, type FilterChoice, type PlaceResult } from './features/filter/filter'
+import { FilterSheet } from './features/filter/FilterSheet'
 import type { BuildingData, FacilityType, MapSelection } from './shared/types'
 
 // The pilot building, Kate Edger Information Commons (#79): the only building
@@ -29,10 +31,17 @@ function App() {
   const [buildingError, setBuildingError] = useState(false)
   const [entryStage, setEntryStage] = useState<'preparing' | 'revealing' | 'visible'>('preparing')
   const [place, setPlace] = useState<{ details: PlaceDetails; showDetails: boolean } | null>(null)
-  const [selectedType, setSelectedType] = useState<FacilityType | null>(null)
   const facilities = useMemo(() => building ? demoFacilitiesFor(building) : [], [building])
-  const highlightedFacilityIds = useMemo(() => selectedType === null ? []
-    : facilities.filter((facility) => facility.type === selectedType).map((facility) => facility.id), [facilities, selectedType])
+  // The facility type filter (#160): chosen on the campus map or in 3D.
+  const [filter, setFilter] = useState<FilterChoice>({ types: [], onlyWorking: false })
+  const [filterOpen, setFilterOpen] = useState(false)
+  const results = useMemo(() => building ? filterPlaces(building, facilities, filter) : [], [building, facilities, filter])
+  const highlightedFacilityIds = useMemo(() => matchedFacilityIds(results), [results])
+  const highlightedRoomIds = useMemo(() => matchedRoomIds(results), [results])
+  const matchCounts = useMemo(() => filter.types.length ? countByFloor(results) : undefined, [filter.types.length, results])
+  const toggleType = useCallback((type: FacilityType) => setFilter((f) => ({
+    ...f, types: f.types.includes(type) ? f.types.filter((t) => t !== type) : FILTER_TYPES.filter((t) => t === type || f.types.includes(t)),
+  })), [])
   const selectedBuilding = campus?.buildings.find((item) => item.code === selectedBuildingCode) ?? null
   const selectBuilding = useCallback((code: string | null) => {
     setSelectedBuildingCode(code)
@@ -44,8 +53,10 @@ function App() {
     openingFocus.current = active instanceof HTMLElement ? active : null
     setView(mapRef.current.getView())
     selectBuilding(code)
+    // Types chosen on the campus map show their results once inside (#160).
+    setFilterOpen(filter.types.length > 0)
     setOpen(code)
-  }, [selectBuilding])
+  }, [selectBuilding, filter.types.length])
   const revealBuilding = useCallback(() => setEntryStage('revealing'), [])
 
   useEffect(() => {
@@ -79,6 +90,13 @@ function App() {
     setBuildingError(false)
     setEntryStage('preparing')
     setPlace(null)
+    setFilterOpen(false)
+  }
+
+  const openResult = (result: PlaceResult) => {
+    if (!building) return
+    const selection = result.roomId !== null ? { kind: 'room' as const, id: result.roomId } : { kind: 'facility' as const, id: result.facilityId ?? '' }
+    setPlace({ details: resolvePlaceDetails(selection, building, facilities), showDetails: true })
   }
 
   const selected: MapSelection = place && { kind: place.details.kind, id: place.details.item.id }
@@ -88,7 +106,7 @@ function App() {
       {entryStage !== 'visible' && (
         <div className="campus-stage" inert={open !== null}>
           <AppShell buildings={campus?.buildings ?? []} loading={!campus && !campusError}
-            selectedType={selectedType} onSelectType={setSelectedType}
+            selectedTypes={filter.types} onToggleType={toggleType}
             selectedBuilding={selectedBuilding} has3D={selectedBuildingCode === PILOT_BUILDING_CODE}
             showWelcome={showWelcome} onDismissWelcome={() => setShowWelcome(false)}
             onCloseBuilding={() => setSelectedBuildingCode(null)}
@@ -130,12 +148,30 @@ function App() {
             onPickLocation={() => {}}
             onReady={revealBuilding}
             onClose={close3D}
-            renderPlaceDetails={(mapActions) => place?.showDetails && (
+            matchCounts={matchCounts}
+            highlightedRoomIds={highlightedRoomIds}
+            filterCount={filter.types.length}
+            filterOpen={filterOpen && !place?.showDetails}
+            onFilter={() => {
+              // The button opens and closes the filter; it also brings it back over a place card.
+              if (filterOpen && !place?.showDetails) {
+                setFilterOpen(false)
+                return
+              }
+              setFilterOpen(true)
+              setPlace((p) => p && { ...p, showDetails: false })
+            }}
+            renderPlaceDetails={(mapActions) => place?.showDetails ? (
               <PlaceDetailsSheet key={`${place.details.kind}:${place.details.item.id}`}
                 details={place.details} building={building.building}
                 onClose={() => setPlace({ ...place, showDetails: false })}>
                 {mapActions}
               </PlaceDetailsSheet>
+            ) : filterOpen && (
+              <FilterSheet building={building} facilities={facilities} choice={filter} results={results}
+                onChange={setFilter} onOpenPlace={openResult} onClose={() => setFilterOpen(false)}>
+                {mapActions}
+              </FilterSheet>
             )}
           />
         </div>

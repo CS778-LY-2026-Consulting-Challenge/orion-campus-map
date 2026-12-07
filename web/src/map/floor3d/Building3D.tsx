@@ -31,6 +31,7 @@ const OVERVIEW = { pitch: 58, bearing: -32 }
 const INSIDE = { pitch: 50, bearing: -24 }
 const SELECTED = ['boolean', ['feature-state', 'selected'], false] as maplibregl.ExpressionSpecification
 const HOVER = ['boolean', ['feature-state', 'hover'], false] as maplibregl.ExpressionSpecification
+const MATCH = ['boolean', ['feature-state', 'match'], false] as maplibregl.ExpressionSpecification
 const COLLAPSE_DELAY = 200 // ms on an empty area before the building closes up
 const TILE_TOP = SLAB + 0.08
 const DRAG_THRESHOLD = 4
@@ -58,17 +59,21 @@ const heights = (o: number) => ({
   'fill-extrusion-height': ['+', ['get', 'h'], o, ['case', SELECTED_TILE, 0.3, 0]] as maplibregl.ExpressionSpecification,
 })
 // The selected room's tile and walls stand out; a hovered tile is lightly tinted.
-const COLOUR = ['case',
+// While the facility filter is on (#160), matching rooms are yellow and the
+// others fade, as in the #94 design.
+const colour = (filtering: boolean) => ['case',
   SELECTED, ['match', ['get', 'part'], 'tile', PALETTE.selected, 'wall', PALETTE.selectedWall, ['get', 'c']],
   HOVER, ['match', ['get', 'part'], 'tile', PALETTE.hover, ['get', 'c']],
-  ['get', 'c'],
+  MATCH, ['match', ['get', 'part'], 'tile', PALETTE.match, ['get', 'c']],
+  filtering ? ['match', ['get', 'part'], 'tile', PALETTE.dimmed, ['get', 'c']] : ['get', 'c'],
 ] as maplibregl.ExpressionSpecification
+const COLOUR = colour(false)
 const EDGE = PALETTE.edgeOther
 
 type Camera = { center: maplibregl.LngLatLike; zoom: number; pitch: number; bearing: number; elevation: number; padding?: Required<maplibregl.PaddingOptions> }
 type Marker = {
   key: string; f: number; xy: XY; lift: number; text: string; area: number
-  sub?: string; pinned?: boolean; wayfinding?: boolean; facilityId?: string; highlighted?: boolean
+  sub?: string; pinned?: boolean; matched?: boolean; wayfinding?: boolean; facilityId?: string; highlighted?: boolean
 }
 
 type Props = CampusMapProps & {
@@ -77,10 +82,20 @@ type Props = CampusMapProps & {
   onReady: () => void
   /** Leave the 3D view for the outdoor map (#126). */
   onClose: () => void
+  /** Filter results per floor, by floor ID, shown on the floor rail (#160). */
+  matchCounts?: Record<string, number>
+  /** Open the facility type filter (#160); how many types are chosen. */
+  onFilter?: () => void
+  filterCount?: number
+  /** The filter sheet is showing. */
+  filterOpen?: boolean
+  /** Rooms that match the facility filter (#160), highlighted like matching facilities. */
+  highlightedRoomIds?: string[]
+  /** The place card or the filter sheet; it shows the map actions beside it. */
   renderPlaceDetails: (mapActions: ReactNode) => ReactNode
 }
 
-export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, onReady, onClose, renderPlaceDetails }: Props) {
+export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, onReady, onClose, renderPlaceDetails, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const count = floors.length
   const entrance = useMemo(() => {
@@ -298,6 +313,41 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     }
     shownRoom.current = room
   }, [map, selected])
+
+  // Rooms that match the facility filter (#160).
+  const matchedRooms = useMemo(() => new Set(highlightedRoomIds), [highlightedRoomIds])
+  const shownMatches = useRef(new Set<string>())
+  useEffect(() => {
+    if (!map) return
+    for (const id of shownMatches.current) if (!matchedRooms.has(id)) map.setFeatureState({ source: 'scene', id }, { match: false })
+    for (const id of matchedRooms) if (!shownMatches.current.has(id)) map.setFeatureState({ source: 'scene', id }, { match: true })
+    shownMatches.current = new Set(matchedRooms)
+  }, [map, matchedRooms])
+  const filtering = highlightedRoomIds !== undefined && highlightedRoomIds.length > 0
+  useEffect(() => {
+    if (!map) return
+    for (let f = 0; f < count; f++) map.setPaintProperty(`solid-${f}`, 'fill-extrusion-color', colour(filtering))
+  }, [map, count, filtering])
+
+  // A place chosen outside the map, such as a filter result (#160), can be on
+  // another floor: go in to that floor and keep it selected.
+  const floorOf = useMemo(() => new Map(floors.map((fl, i) => [fl.id, i])), [floors])
+  const selectedFloor = useMemo(() => {
+    if (!selected) return null
+    const floorId = selected.kind === 'room'
+      ? building.rooms.find((r) => r.id === selected.id)?.floorId
+      : facilities.find((x) => x.id === selected.id)?.floorId
+    return floorId === undefined ? null : floorOf.get(floorId) ?? null
+  }, [selected, building, facilities, floorOf])
+  useEffect(() => {
+    const { inside: isInside, focus: f, flat: isFlat } = live.current
+    if (!map || selectedFloor === null || (isInside && selectedFloor === f)) return
+    setFocus(selectedFloor)
+    setInside(true)
+    moveTo(isFlat ? planCam(selectedFloor) : insideCam(selectedFloor), 900)
+    // Runs when the selected place's floor changes; the camera helpers are this render's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, selectedFloor])
 
   const enter = (f: number) => {
     onSelect(null)
@@ -555,15 +605,17 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         key: `r:${r.id}`, f: r.f, xy: r.point, lift: 1.4, text: r.name ?? r.label ?? '', area: r.area,
         sub: r.name ? r.code ?? undefined : undefined,
         pinned: r.id === selectedRoomId,
+        matched: matchedRooms.has(r.id),
         wayfinding: r.kind === 'toilet' || r.kind === 'lift' || r.kind === 'stairs',
       }))
     const facs = facilities
       .filter((x) => floorIndex.get(x.floorId) === focus)
       .map((x): Marker => ({ key: `f:${x.id}`, f: focus, xy: frame.toLocal(x.point), lift: 2.2, text: x.name, facilityId: x.id, highlighted: highlighted.has(x.id), area: Infinity }))
-    // Facilities and the selected room stay visible. On selection, place wayfinding labels before other rooms.
-    const rank = (marker: Marker) => marker.facilityId ? 3 : marker.pinned ? 2 : selectedRoomId !== null && marker.wayfinding ? 1 : 0
+    // Facilities and the selected room stay visible. Rooms that match the filter come next;
+    // on selection, wayfinding labels come before other rooms.
+    const rank = (marker: Marker) => marker.facilityId ? 4 : marker.pinned ? 3 : marker.matched ? 2 : selectedRoomId !== null && marker.wayfinding ? 1 : 0
     return [...facs, ...rooms].sort((a, b) => rank(b) - rank(a) || b.area - a.area)
-  }, [inside, focus, scene, facilities, floorIndex, frame, highlighted, selectedRoomId])
+  }, [inside, focus, scene, facilities, floorIndex, frame, highlighted, selectedRoomId, matchedRooms])
 
   const markerEls = useRef(new Map<string, HTMLElement>())
   useEffect(() => {
@@ -608,6 +660,13 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const current = focus === null ? null : floors[focus]
   const mapActions = (
     <div className="b3d-map-actions" role="group" aria-label="Map controls">
+      {onFilter && (
+        <button type="button" className={`b3d-filter${filterCount ? ' is-active' : ''}`} onClick={onFilter} aria-expanded={filterOpen}
+          aria-label={filterCount ? `Filter facility types, ${filterCount} chosen` : 'Filter facility types'} title="Filter facility types">
+          <Icon name="filter" size={22} />
+          {filterCount > 0 && <span className="b3d-filter-count" aria-hidden="true">{filterCount}</span>}
+        </button>
+      )}
       <button type="button" className="b3d-reset" onClick={resetView} aria-label="Reset view" title="Reset view">
         <Icon name="locate" size={22} />
       </button>
@@ -630,7 +689,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
               else markerEls.current.delete(mk.key)
             }
             if (!mk.facilityId) {
-              const className = `b3d-label${mk.pinned ? ' is-selected' : ''}${mk.wayfinding ? ' is-wayfinding' : ''}`
+              const className = `b3d-label${mk.pinned ? ' is-selected' : ''}${mk.matched ? ' is-match' : ''}${mk.wayfinding ? ' is-wayfinding' : ''}`
               return (
                 <div key={mk.key} ref={ref} className={className} aria-hidden="true">
                   <strong>{mk.text}</strong>
@@ -681,6 +740,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
           onPreview={preview}
           onEnter={(f) => (inside && f === focus ? undefined : enter(f))}
           onStep={step}
+          counts={matchCounts && floors.map((fl) => matchCounts[fl.id] ?? 0)}
         />
         {mapActions}
       </div>
