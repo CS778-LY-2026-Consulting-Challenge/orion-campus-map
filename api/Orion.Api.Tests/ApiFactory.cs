@@ -60,6 +60,9 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Orion", TestDatabase);
         builder.UseSetting("Team:Passphrase", Passphrase);
+        // All the tests share one address, so the normal limits would refuse later tests.
+        builder.UseSetting("RateLimits:WritesPerMinute", "10000");
+        builder.UseSetting("RateLimits:TeamPerMinute", "10000");
     }
 
     /// <summary>Deletes every facility and event, after checking the API uses the database made for this run.</summary>

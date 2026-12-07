@@ -39,11 +39,17 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 
 // Limits per address, kept in memory (one API instance; ADR 0002). Students on
-// campus Wi-Fi can share one address, so the write limit is generous.
+// campus Wi-Fi can share one address, so the write limit is generous. The
+// numbers are in appsettings.json; the tests raise them.
+var limits = builder.Configuration.GetSection("RateLimits");
+var writesPerMinute = limits.GetValue<int>("WritesPerMinute");
+var teamPerMinute = limits.GetValue<int>("TeamPerMinute");
+if (writesPerMinute < 1 || teamPerMinute < 1)
+    throw new InvalidOperationException("Set RateLimits in appsettings.json.");
 builder.Services.AddRateLimiter(options =>
 {
-    options.AddPolicy(FacilityEndpoints.WritePolicy, http => PerAddress(http, permitPerMinute: 60));
-    options.AddPolicy(FacilityEndpoints.TeamPolicy, http => PerAddress(http, permitPerMinute: 20));
+    options.AddPolicy(FacilityEndpoints.WritePolicy, http => PerAddress(http, writesPerMinute));
+    options.AddPolicy(FacilityEndpoints.TeamPolicy, http => PerAddress(http, teamPerMinute));
     options.OnRejected = (context, cancel) => new ValueTask(
         FacilityEndpoints.Error(StatusCodes.Status429TooManyRequests, "too-many-requests", "Too many requests. Try again in a minute.")
             .ExecuteAsync(context.HttpContext));
