@@ -14,6 +14,8 @@ export type XY = [x: number, y: number]
 export type Frame = {
   /** Plan position of a real-world point. */
   toLocal: (p: LngLat) => XY
+  /** The real-world point at a plan position, the inverse of toLocal. Saved and shared positions use this, never toMap. */
+  toLngLat: (p: XY) => LngLat
   /** Where a plan position is drawn on the map. */
   toMap: (p: XY) => LngLat
   /** The plan position drawn at a map position. */
@@ -34,6 +36,7 @@ export function makeFrame(shape: Shape): Frame {
   const drawAt = tileCentre(centre, TILE_ZOOM)
 
   const toLocal = ([lng, lat]: LngLat): XY => [(lng - centre[0]) * perLng, (lat - centre[1]) * METRES_PER_DEGREE]
+  const toLngLat = ([x, y]: XY): LngLat => [centre[0] + x / perLng, centre[1] + y / METRES_PER_DEGREE]
   const toMap = ([x, y]: XY): LngLat => [drawAt[0] + x / perLng, drawAt[1] + y / METRES_PER_DEGREE]
   const fromMap = ([lng, lat]: LngLat): XY => [(lng - drawAt[0]) * perLng, (lat - drawAt[1]) * METRES_PER_DEGREE]
   const local = points.map(toLocal)
@@ -41,6 +44,7 @@ export function makeFrame(shape: Shape): Frame {
   const ys = local.map((p) => p[1])
   return {
     toLocal,
+    toLngLat,
     toMap,
     fromMap,
     bounds: { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) },

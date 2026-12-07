@@ -120,6 +120,8 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const [focus, setFocus] = useState<number | null>(null)
   const [inside, setInside] = useState(false)
   const [flat, setFlat] = useState(false)
+  // A location picked for a new facility (#168), on floor `f`.
+  const [picked, setPicked] = useState<{ f: number; xy: XY } | null>(null)
   const live = useRef({ focus, inside, flat, picking: pickingLocation })
   useLayoutEffect(() => {
     live.current = { focus, inside, flat, picking: pickingLocation }
@@ -379,13 +381,22 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, selectedFloor])
 
+  // A pin on a floor the student has left is no longer the place being added:
+  // drop it, and tell the app so its sheet asks again.
+  const clearPick = () => {
+    if (!picked) return
+    setPicked(null)
+    onPickLocation(null)
+  }
   const enter = (f: number) => {
+    if (picked?.f !== f) clearPick()
     onSelect(null)
     setFocus(f)
     setInside(true)
     moveTo(live.current.flat ? planCam(f) : insideCam(f), 900)
   }
   const back = () => {
+    clearPick()
     onSelect(null)
     setInside(false)
     setFlat(false)
@@ -423,12 +434,12 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   // While the app's add form is open, a tap on the floor in view places a pin
   // there and sends the floor, the room and the position (#168). The building
   // data has no hidden floors, so they can never be picked.
-  const [picked, setPicked] = useState<{ f: number; xy: XY } | null>(null)
   const pick = (f: number, p: XY) => {
     const at = pickAt(scene, f, p)
     if (!at) return
     setPicked({ f, xy: p })
-    onPickLocation({ floorId: floors[f].id, roomId: at.roomId, point: frame.toMap(p) })
+    // A real position, so a facility saved here shows on this spot again (toMap is only where it is drawn).
+    onPickLocation({ floorId: floors[f].id, roomId: at.roomId, point: frame.toLngLat(p) })
   }
   const shownPick = pickingLocation ? picked : null
   // A pin from an earlier form does not come back when the form opens again.

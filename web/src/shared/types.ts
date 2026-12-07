@@ -123,7 +123,8 @@ export type CampusMapProps = {
   onSelect: (selection: MapSelection) => void
   /** The app turns picking on while its add form is open. */
   pickingLocation: boolean
-  onPickLocation: (location: PickedLocation) => void
+  /** Null when the pick is dropped, for example when the student leaves its floor. */
+  onPickLocation: (location: PickedLocation | null) => void
   /** Facilities to highlight, for the type filter (#160). */
   highlightedFacilityIds: string[]
 }

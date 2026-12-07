@@ -31,7 +31,7 @@ function App() {
   const mapRef = useRef<CampusMapHandle>(null)
   const openingFocus = useRef<HTMLElement | null>(null)
   const [selectedBuildingCode, setSelectedBuildingCode] = useState<string | null>(null)
-  const [showWelcome, setShowWelcome] = useState(() => !welcomeClosed(localStorage))
+  const [showWelcome, setShowWelcome] = useState(() => !welcomeClosed())
   // The building open in 3D, if any.
   const [open, setOpen] = useState<string | null>(null)
   const [building, setBuilding] = useState<BuildingData | null>(null)
@@ -93,6 +93,11 @@ function App() {
     loadBuilding(open, controller.signal).then((data) => {
       if (controller.signal.aborted) return
       setBuilding(data)
+      // The pilot's rooms also serve room search, even if the first load for search failed.
+      if (open === PILOT_BUILDING_CODE) {
+        setPilot(data)
+        setPilotFailed(false)
+      }
       // A room found by search (#159) opens on its floor, selected, with its card.
       const roomId = pendingRoom.current
       pendingRoom.current = null
@@ -136,7 +141,7 @@ function App() {
             selectedTypes={filter.types} onToggleType={toggleType}
             selectedBuilding={selectedBuilding} has3D={selectedBuildingCode === PILOT_BUILDING_CODE}
             showWelcome={showWelcome} onDismissWelcome={() => {
-              rememberWelcomeClosed(localStorage)
+              rememberWelcomeClosed()
               setShowWelcome(false)
             }}
             onCloseBuilding={() => setSelectedBuildingCode(null)}
