@@ -6,7 +6,15 @@ React frontend and C# ASP.NET Core API starter. The app reads University map dat
 
 ## Run locally
 
-Install Node.js compatible with Vite and the .NET 10 SDK. Open two terminals from the repository root:
+Install Node.js compatible with Vite and the .NET 10 SDK.
+
+The API needs a PostgreSQL connection string. Ask the backend owner for the development database's string (never the production one), and store it once with user secrets, which keep it outside the repository. Use the key=value form that Npgsql reads, not a `postgresql://` URL:
+
+```powershell
+dotnet user-secrets set "ConnectionStrings:Orion" "Host=<host>;Database=<database>;Username=<user>;Password=<password>;SSL Mode=Require" --project api/Orion.Api
+```
+
+Then open two terminals from the repository root:
 
 ```powershell
 dotnet run --project api/Orion.Api --no-launch-profile --urls http://localhost:5216
@@ -18,7 +26,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite (normally `http://localhost:5173`). The API listens on `http://localhost:5216`; Vite forwards `/api` requests to it during development. Check the API directly at `http://localhost:5216/api/health`.
+Open the local URL printed by Vite (normally `http://localhost:5173`). The API listens on `http://localhost:5216`; Vite forwards `/api` requests to it during development. Check the API directly at `http://localhost:5216/api/health`, and its database connection at `http://localhost:5216/api/health/database`.
 
 ### Open on a phone
 
