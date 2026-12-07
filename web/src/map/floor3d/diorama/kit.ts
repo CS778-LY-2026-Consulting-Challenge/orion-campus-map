@@ -189,6 +189,54 @@ export function flakeTexture() {
 
 // ------------------------------------------------------------ opacity
 
+/**
+ * Writes depth only, exactly where the surface is: the faded colour pass then
+ * draws at equal depth, and glass in the same plane is kept out, as it is
+ * when the surface is solid. Pushing this depth back even slightly lets that
+ * glass through, and the building changes colour the moment it turns solid.
+ */
+const DEPTH_ONLY = new THREE.MeshBasicMaterial({ colorWrite: false })
+
+/** A depth-only copy of a mesh, shown while the mesh's material is see-through. */
+export type Twin = { twin: THREE.Mesh; material: THREE.Material }
+
+/**
+ * Give every mesh under `root` whose material passes `include` a depth-only
+ * twin. A see-through material does not write depth, so its far surfaces can
+ * paint over its near ones; the twin fills the depth first, after the opaque
+ * scene, so a faded object shows only its front surfaces, like the solid
+ * object it fades into, and nothing jumps when it turns solid again.
+ */
+export function depthTwins(root: THREE.Object3D, include: (m: THREE.Material) => boolean): Twin[] {
+  const sources: THREE.Mesh[] = []
+  root.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (m.isMesh && !Array.isArray(m.material) && include(m.material)) sources.push(m)
+  })
+  return sources.map((src) => {
+    const instanced = src as THREE.InstancedMesh
+    let twin: THREE.Mesh
+    if (instanced.isInstancedMesh) {
+      const copy = new THREE.InstancedMesh(src.geometry, DEPTH_ONLY, instanced.count)
+      copy.instanceMatrix = instanced.instanceMatrix
+      twin = copy
+    } else {
+      twin = new THREE.Mesh(src.geometry, DEPTH_ONLY)
+    }
+    // After the opaque scene, before the see-through one.
+    twin.renderOrder = 1
+    twin.visible = false
+    twin.frustumCulled = src.frustumCulled
+    src.add(twin)
+    return { twin, material: src.material as THREE.Material }
+  })
+}
+
+/** Show each twin only while its mesh's material is faded. */
+export function showTwins(twins: Twin[]) {
+  for (const { twin, material } of twins) twin.visible = material.transparent && material.visible
+}
+
 export function fade(m: THREE.Material, opacity: number) {
   const see = opacity < 0.999
   if (m.transparent !== see) {

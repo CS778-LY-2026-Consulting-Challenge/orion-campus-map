@@ -19,7 +19,7 @@ import type { FloorPose } from '../stack'
 import { atmosphereGoal, lookOf, settled, stepAtmosphere, type Atmosphere, type Look, type TimeOfDay, type Weather } from './atmosphere'
 import { buildFacade } from './facade'
 import { furnishRoom, type Part } from './furniture'
-import { bands, colourOf, extrude, fade, flakeTexture, instanced, mergeAll, mesh, random, shapeOf, std, tmp, UNIT } from './kit'
+import { bands, colourOf, depthTwins, extrude, fade, flakeTexture, instanced, mergeAll, mesh, random, shapeOf, showTwins, std, tmp, UNIT, type Twin } from './kit'
 import { Island } from './island'
 import { buildingBox, centreOf, islandBox, turn, turnAll, type IslandBox } from './layout'
 import { tree } from './nature'
@@ -34,6 +34,9 @@ const SKY_TOP = 75
 
 export type FloorView = { focus: number | null; inside: boolean; flat: boolean }
 
+/** Glass draws after the other see-through parts of a floor. */
+const GLASS_LAST = 2
+
 type FloorParts = {
   group: THREE.Group
   /** Slab, tiles, walls and furniture. */
@@ -43,6 +46,8 @@ type FloorParts = {
   glass: THREE.MeshStandardMaterial
   edge: THREE.MeshStandardMaterial
   tiles: THREE.BufferGeometry
+  /** Depth-only copies that keep the floor looking solid while it fades. */
+  twins: Twin[]
 }
 
 
@@ -70,8 +75,10 @@ export class Diorama {
   private readonly fill = new THREE.AmbientLight('#FFF3E0', 0)
   private readonly roofMat = std('#DCD8D1', { roughness: 0.9 })
   private readonly cloudMat = std('#FFFFFF', { roughness: 1, transparent: true, opacity: 0.96 })
-  /** The entrance canopy's glass, shown only while the ground floor's outside is. */
-  private entrancePane: THREE.Mesh | null = null
+  private roofTwins: Twin[] = []
+  /** The floor last in focus, kept while the floors close up so its look can blend away. */
+  private lastFocus: number | null = null
+  private readonly edgeWhole = new THREE.Color('#E6DFD2')
   private readonly rain: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>
   private readonly snow: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>
   private readonly clouds: THREE.Group[] = []
@@ -177,68 +184,22 @@ export class Diorama {
 
     // The outside, in the building's style.
     const { glass, frame } = buildFacade(group, outline, this.style, f === this.options.count - 1)
+    // Glass draws after everything else that can be see-through, as it does over the solid
+    // building; otherwise a fading floor's walls draw over it and the facade changes colour
+    // the moment the floor turns solid.
+    group.traverse((o) => { if ((o as THREE.Mesh).material === glass) o.renderOrder = GLASS_LAST })
     const frameMats = [...frame]
-    if (f === 0) frameMats.push(...this.buildEntrance(group))
     // A lid over the floor, so a lower wing has a roof where the floor above does not cover it.
     // It shares the roof's material, so it goes when the roof does and the floors open.
     if (f < this.options.count - 1) group.add(mesh(extrude(outline, 0.28, STOREY - 0.3, 0.05), this.roofMat))
 
     this.scene.add(group)
-    const parts2: FloorParts = { group, solid: [slab, tileMat, wall, wallTop, furnitureBox, furnitureCyl, furnitureLeaf], frame: frameMats, glass, edge, tiles }
+    const solid = [slab, tileMat, wall, wallTop, furnitureBox, furnitureCyl, furnitureLeaf]
+    const fading = new Set<THREE.Material>([...solid, ...frameMats, edge, this.roofMat])
+    const twins = depthTwins(group, (m) => fading.has(m))
+    const parts2: FloorParts = { group, solid, frame: frameMats, glass, edge, tiles, twins }
     this.recolourFloor(f, parts2)
     return parts2
-  }
-
-  /**
-   * A glass canopy over the entrance, against the front wall where the path
-   * arrives: a slim frame in the building's accent colour, timber slats under
-   * the glass and two posts.
-   */
-  private buildEntrance(floor: THREE.Group) {
-    // Laid out in the building's own direction, like the island's path.
-    const group = new THREE.Group()
-    group.rotation.z = this.isle.angle
-    floor.add(group)
-    const outline = turnAll(this.options.scene.outlines[0], -this.isle.angle)
-    const x = this.isle.cx
-    // The front wall straight up the path from the island's edge.
-    let wall = Infinity
-    let front = Infinity
-    for (const poly of outline) {
-      for (const ring of poly) {
-        ring.forEach((p, i) => {
-          const q = ring[(i + 1) % ring.length]
-          if ((p[0] - x) * (q[0] - x) > 0 || p[0] === q[0]) return
-          const y = p[1] + ((x - p[0]) / (q[0] - p[0])) * (q[1] - p[1])
-          wall = Math.min(wall, y)
-        })
-        for (const p of ring) front = Math.min(front, p[1])
-      }
-    }
-    if (!Number.isFinite(wall)) wall = front
-    const accent = std(this.style.accent, { roughness: 0.5, metalness: 0.2 })
-    const steel = std('#3A3F47', { roughness: 0.45, metalness: 0.4 })
-    const slat = std('#B58A5E', { roughness: 0.7 })
-    const pane = new THREE.MeshStandardMaterial({ color: '#CFE3EE', roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.4, depthWrite: false })
-    const w = 8
-    const d = 3.4
-    const z = 3.5
-    const y = wall - d / 2
-    const parts: Part[] = [
-      // The frame: front and back beams, side beams, and a deep fascia on the front.
-      { shape: 'box', x, y: wall - d + 0.1, z: z - 0.05, sx: w, sy: 0.2, sz: 0.5, rot: 0, colour: '#FFFFFF' },
-      { shape: 'box', x, y: wall - 0.1, z, sx: w, sy: 0.2, sz: 0.25, rot: 0, colour: '#FFFFFF' },
-      ...[-1, 1].map((side): Part => ({ shape: 'box', x: x + side * (w / 2 - 0.1), y, z, sx: 0.2, sy: d, sz: 0.25, rot: 0, colour: '#FFFFFF' })),
-    ]
-    const slats: Part[] = []
-    for (let k = -w / 2 + 0.5; k < w / 2 - 0.3; k += 0.45) slats.push({ shape: 'box', x: x + k, y, z: z - 0.12, sx: 0.12, sy: d - 0.3, sz: 0.08, rot: 0, colour: '#FFFFFF' })
-    const posts: Part[] = [-1, 1].map((side) => ({ shape: 'cyl', x: x + side * (w / 2 - 0.35), y: wall - d + 0.35, z: z / 2, sx: 0.18, sy: 0.18, sz: z, rot: 0, colour: '#FFFFFF' }))
-    for (const m of [instanced(parts, 'box', accent), instanced(slats, 'box', slat), instanced(posts, 'cyl', steel)]) if (m) group.add(m)
-    const glass = mesh(new THREE.BoxGeometry(w - 0.3, d - 0.3, 0.05), pane, false)
-    glass.position.set(x, y, z + 0.14)
-    group.add(glass)
-    this.entrancePane = glass
-    return [accent, steel, slat]
   }
 
   private buildRoof() {
@@ -309,6 +270,8 @@ export class Diorama {
       const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
       if (m && !this.roofMats.includes(m)) this.roofMats.push(m)
     })
+    const mats = new Set<THREE.Material>(this.roofMats)
+    this.roofTwins = depthTwins(this.roof, (m) => mats.has(m))
   }
 
   private buildSky() {
@@ -366,32 +329,46 @@ export class Diorama {
 
   // ---------------------------------------------------------- state from the view
 
-  /** Where each floor is and how see-through, from the view's floor animation. */
+  /**
+   * Where each floor is and how see-through, from the view's floor animation.
+   * `roof` eases from 1 with the floors together to 0 with them apart, and the
+   * outside of each floor (its glass, frames and edge) blends between its two
+   * looks by the same amount, so opening and closing never jump.
+   */
   setFloors(poses: FloorPose[], roof: number, view: FloorView) {
     this.poses = poses
     const { focus, inside } = view
     this.insideGoal = inside ? 1 : 0
+    // While the floors close up, the floor that was in focus keeps its look until it blends away.
+    if (focus !== null) this.lastFocus = focus
+    else if (roof >= 0.999) this.lastFocus = null
+    const shown = focus ?? this.lastFocus
+    const together = (apart: number, whole: number) => apart + (whole - apart) * roof
     this.floors.forEach((parts, f) => {
       const { o, a } = poses[f]
       parts.group.position.z = o
       parts.group.visible = a > 0.01
-      const on = f === focus
+      const on = f === shown
       const above = inside && focus !== null && f > focus
       const solid = above ? a * 0.4 : a
       for (const m of parts.solid) fade(m, solid)
-      for (const m of parts.frame) fade(m, above || (on && inside) ? 0 : focus === null || on ? a : a * 0.35)
-      if (f === 0 && this.entrancePane) this.entrancePane.visible = parts.frame[0].visible && parts.frame[0].opacity > 0.5
-      const glass = above ? 0 : on ? (inside ? 0.05 : 0.14) : focus === null ? this.style.glassOpacity : a * 0.3
+      // Apart, the frames stay faint, even on the floor in focus, so its edge is not ringed with dark mullions.
+      const frameApart = above || (on && inside) ? 0 : on ? a * 0.22 : a * 0.35
+      for (const m of parts.frame) fade(m, together(frameApart, a))
+      const glassApart = above ? 0 : on ? (inside ? 0.05 : 0.14) : a * 0.3
+      const glass = together(glassApart, this.style.glassOpacity * a)
       parts.glass.opacity = glass
       parts.glass.visible = glass > 0.005
-      parts.edge.color.set(focus === null ? '#E6DFD2' : on ? PALETTE.edgeCurrent : PALETTE.edgeOther)
-      fade(parts.edge, focus === null || on ? a : Math.min(0.5, a * 3.5))
+      parts.edge.color.set(on ? PALETTE.edgeCurrent : PALETTE.edgeOther).lerp(this.edgeWhole, roof)
+      fade(parts.edge, together(on ? a : Math.min(0.5, a * 3.5), a))
       if (this.selection?.f === f) for (const m of this.selection.mats) fade(m, solid)
     })
     const top = poses[poses.length - 1]
     this.roof.position.z = top.o + STOREY
     for (const m of this.roofMats) fade(m, roof)
     this.roof.visible = roof > 0.01
+    for (const parts of this.floors) showTwins(parts.twins)
+    showTwins(this.roofTwins)
     // The island stands under the ground floor; inside a floor it fades away so the floor is clear.
     this.island.group.position.z = poses[0].o
     this.island.lamps.position.z = poses[0].o
@@ -640,7 +617,11 @@ export class Diorama {
         flipped.add(m)
       }
     })
+    // The depth-only twins are hidden until something fades; compile theirs too.
+    const twins = [...this.roofTwins, ...this.floors.flatMap((p) => p.twins)].map(({ twin }) => twin)
+    for (const t of twins) t.visible = true
     renderer.compile(this.scene, this.camera)
+    for (const t of twins) t.visible = false
     for (const m of flipped) {
       m.transparent = false
       m.needsUpdate = true

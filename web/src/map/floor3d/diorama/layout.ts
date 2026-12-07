@@ -35,8 +35,8 @@ export type IslandBox = TurnedBox
 
 /** How far the island reaches past the building on each side, in metres. */
 export const ISLAND_MARGIN = 18
-/** How much further it reaches in front, where the path comes in, for a small square by the entrance. */
-export const ISLAND_FRONT = 9
+/** How much further it reaches in front. None: the island is the same on every side, so no side reads as the front. */
+export const ISLAND_FRONT = 0
 
 /** The building's own box, square to its walls. */
 export function buildingBox(footprint: XY[][][]): TurnedBox {

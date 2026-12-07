@@ -150,12 +150,13 @@ export class People {
   private readonly walkers: Walker[] = []
   private readonly idlers: Idler[] = []
 
-  constructor(rnd: Random, routes: { route: XY[]; loop: boolean; count: number }[], spots: { p: XY; facing: number }[]) {
-    for (const { route, loop, count } of routes) {
+  /** `pace` scales a route's walking speed: below 1 for a stroll. */
+  constructor(rnd: Random, routes: { route: XY[]; loop: boolean; count: number; pace?: number }[], spots: { p: XY; facing: number }[]) {
+    for (const { route, loop, count, pace = 1 } of routes) {
       const length = routeLength(route, loop)
       if (length < 2) continue
       for (let k = 0; k < count; k++) {
-        const w: Walker = { ...person(rnd), route, length, loop, s: rnd() * length, speed: 1.4 + rnd() * 0.8, phase: rnd() * 6, dir: rnd() < 0.5 ? 1 : -1 }
+        const w: Walker = { ...person(rnd), route, length, loop, s: rnd() * length, speed: (1.4 + rnd() * 0.8) * pace, phase: rnd() * 6, dir: rnd() < 0.5 ? 1 : -1 }
         this.walkers.push(w)
         this.group.add(w.root)
       }

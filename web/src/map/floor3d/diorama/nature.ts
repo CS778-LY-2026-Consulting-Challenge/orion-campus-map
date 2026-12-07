@@ -111,26 +111,6 @@ function flower(rnd: Random, x: number, y: number, colours: string[], parts: Par
   parts.push({ shape: 'leaf', x, y, z: h + r * 0.4, sx: r * 2.4, sy: r * 2.4, sz: r * 1.4, rot: rnd() * 6, colour: pick(rnd, colours) })
 }
 
-/** A raised bed of flowers inside a rectangle, with a dark soil top and a timber edge. */
-export function flowerBed(rnd: Random, x0: number, y0: number, x1: number, y1: number, colours: string[]): Part[] {
-  const parts: Part[] = []
-  const cx = (x0 + x1) / 2
-  const cy = (y0 + y1) / 2
-  const w = x1 - x0
-  const d = y1 - y0
-  parts.push({ shape: 'box', x: cx, y: cy, z: 0.18, sx: w, sy: d, sz: 0.36, rot: 0, colour: '#7A5A43' })
-  parts.push({ shape: 'box', x: cx, y: cy, z: 0.37, sx: w - 0.24, sy: d - 0.24, sz: 0.04, rot: 0, colour: '#5A4334' })
-  const n = Math.round((w * d) / 0.12)
-  for (let k = 0; k < n; k++) {
-    const fx = x0 + 0.2 + rnd() * (w - 0.4)
-    const fy = y0 + 0.2 + rnd() * (d - 0.4)
-    const before = parts.length
-    flower(rnd, fx, fy, colours, parts)
-    for (let i = before; i < parts.length; i++) parts[i].z += 0.38
-  }
-  return parts
-}
-
 /** Wild flowers dotted through the grass. */
 export function wildFlowers(rnd: Random, count: number, colours: string[], spot: () => XY | null): Part[] {
   const parts: Part[] = []

@@ -1,8 +1,12 @@
 // The island the building stands on: a stone plinth with a grassy top, paving
-// and a path, flower beds, trees, grass, rocks, a fence, street lamps, café
-// tables, bikes and a sign, and the life on it (people, gulls, butterflies
-// and falling petals). Built by rule around the building's outline, in the
-// building's style.
+// round the building, trees, hedges, grass, flowers, rocks, a fence, street
+// lamps, benches and a name sign, and the life on it (people, gulls,
+// butterflies and falling petals). Built by rule around the building's
+// outline, in the building's style.
+//
+// The scenery is the same on every side and holds nothing that could pass for
+// a real feature of the site: the data has no doors, gardens or cafés, so the
+// island shows none. People walk round the building and stroll on the lawn.
 import * as THREE from 'three'
 import type { XY } from '../frame'
 import { inPolygon } from '../scene'
@@ -10,7 +14,7 @@ import type { Atmosphere, Look } from './atmosphere'
 import type { Part } from './furniture'
 import { bands, colourOf, extrude, fade, instanced, leafTexture, mesh, open, random, roundedRect, signTexture, std, UNIT } from './kit'
 import { Birds, Butterflies, People, Petals, peopleMaterials } from './life'
-import { fallenPetals, flowerBed, grass, rocks, shrub, tree, wildFlowers, type Shedder } from './nature'
+import { fallenPetals, grass, rocks, shrub, tree, wildFlowers, type Shedder } from './nature'
 import { turnAll, type IslandBox } from './layout'
 import type { BuildingStyle } from './styles'
 
@@ -196,13 +200,9 @@ export class Island {
     lawn.translate(0, 0, -0.52)
     add(mesh(lawn, this.grassMat))
 
-    // Paving around the building, and a path out to the edge facing the camera.
-    add(mesh(extrude(footprint.flatMap((poly) => bands([poly[0]], 9)), 0.12, 0), this.pavingMat))
-    const pathTop = b.minY - 4.2
-    const pathBottom = cy - hy + 0.4
-    const pathW = 2.6
-    if (pathTop > pathBottom) add(mesh(extrude([[[[cx - pathW, pathBottom], [cx + pathW, pathBottom], [cx + pathW, pathTop], [cx - pathW, pathTop], [cx - pathW, pathBottom]]]], 0.12, 0), this.pavingMat))
-    const onPath = (x: number, y: number) => Math.abs(x - cx) < pathW + 1.2 && y < b.minY - 3
+    // Paving around the building.
+    const paving = 9
+    add(mesh(extrude(footprint.flatMap((poly) => bands([poly[0]], paving)), 0.12, 0), this.pavingMat))
     // Near the building's real outline, not its bounding box, so an L-shaped building keeps its lawn.
     const walls = footprint.flatMap((poly) => open(poly[0]).map((a, i, ring): [XY, XY] => [a, ring[(i + 1) % ring.length]]))
     const nearBuilding = (x: number, y: number, m: number) => {
@@ -216,32 +216,23 @@ export class Island {
       })
     }
     const onIsland = (x: number, y: number, m: number) => Math.abs(x - cx) < hx - m && Math.abs(y - cy) < hy - m
-    const beds: [number, number, number, number][] = []
-    const inBed = (x: number, y: number) => beds.some(([x0, y0, x1, y1]) => x > x0 - 0.6 && x < x1 + 0.6 && y > y0 - 0.6 && y < y1 + 0.6)
     const open_ = (m: number) => (): XY | null => {
       for (let tries = 0; tries < 12; tries++) {
         const x = cx + (rnd() * 2 - 1) * (hx - 1.4)
         const y = cy + (rnd() * 2 - 1) * (hy - 1.4)
-        if (!nearBuilding(x, y, m) && !onPath(x, y) && !inBed(x, y)) return [x, y]
+        if (!nearBuilding(x, y, m)) return [x, y]
       }
       return null
-    }
-
-    // Flower beds along both sides of the path.
-    const bedParts: Part[] = []
-    if (pathTop - pathBottom > 6) {
-      for (const side of [-1, 1]) {
-        const x0 = side < 0 ? cx - pathW - 2.4 : cx + pathW + 0.6
-        const bed: [number, number, number, number] = [x0, pathBottom + 2, x0 + 1.8, Math.min(pathTop - 1, pathBottom + 2 + (pathTop - pathBottom) * 0.6)]
-        beds.push(bed)
-        bedParts.push(...flowerBed(rnd, ...bed, style.flowers))
-      }
     }
 
     // Trees: a ring just inside the fence, then a few in any wider open ground.
     const treeParts: Part[] = []
     const shedders: Shedder[] = []
+    // Where the trunks stand, so benches and people keep clear of them.
+    const trunks: XY[] = []
+    const clearOfTrees = (x: number, y: number, m: number) => trunks.every(([tx, ty]) => Math.hypot(x - tx, y - ty) > m)
     const plant = (x: number, y: number, kind = style.trees[Math.floor(rnd() * style.trees.length)]) => {
+      trunks.push([x, y])
       const t = tree(rnd, x, y, kind, 0.9 + rnd() * 0.25)
       treeParts.push(...t.parts)
       if (t.shed) shedders.push(t.shed)
@@ -249,18 +240,18 @@ export class Island {
     for (const p of roundedRect(cx, cy, hx - 4.8, hy - 4.8, 5).getSpacedPoints(Math.round(((hx + hy) * 2) / 6))) {
       const x = p.x + (rnd() - 0.5) * 1.6
       const y = p.y + (rnd() - 0.5) * 1.6
-      if (!nearBuilding(x, y, 7.5) && !onPath(x, y) && !inBed(x, y) && rnd() > 0.1) plant(x, y)
+      if (!nearBuilding(x, y, 7.5) && rnd() > 0.1) plant(x, y)
     }
     // Inside the ring, a looser scatter of mostly green trees, with open lawn between them.
     for (let gx = -hx + 12; gx <= hx - 12; gx += 11) {
       for (let gy = -hy + 12; gy <= hy - 12; gy += 11) {
         const x = cx + gx + (rnd() - 0.5) * 5
         const y = cy + gy + (rnd() - 0.5) * 5
-        if (!nearBuilding(x, y, 11) && !onPath(x, y) && !inBed(x, y) && rnd() < 0.5) plant(x, y, rnd() < 0.7 ? 'green' : undefined)
+        if (!nearBuilding(x, y, 11) && rnd() < 0.5) plant(x, y, rnd() < 0.7 ? 'green' : undefined)
       }
     }
 
-    // Hedges along the paving's edge, broken by the path.
+    // Hedges along the paving's edge.
     const hedgeParts: Part[] = []
     for (const poly of footprint) {
       const ring = open(bands([poly[0]], 11)[0]?.[0] ?? [])
@@ -270,7 +261,7 @@ export class Island {
         for (let t = 0; t < len; t += 1.5) {
           const x = a[0] + ((q[0] - a[0]) * t) / len
           const y = a[1] + ((q[1] - a[1]) * t) / len
-          if (onPath(x, y) || !onIsland(x, y, 1.5) || nearBuilding(x, y, 2)) continue
+          if (!onIsland(x, y, 1.5) || nearBuilding(x, y, 2)) continue
           const r = 0.75 + rnd() * 0.3
           hedgeParts.push({ shape: 'leaf', x, y, z: r * 0.75, sx: r * 2, sy: r * 2, sz: r * 1.5, rot: rnd() * 6, colour: rnd() < 0.5 ? '#5E9150' : '#6C9F59' })
           if (rnd() < 0.25) hedgeParts.push({ shape: 'leaf', x: x + (rnd() - 0.5) * 0.6, y: y + (rnd() - 0.5) * 0.6, z: r * 1.45, sx: 0.4, sy: 0.4, sz: 0.3, rot: 0, colour: style.flowers[Math.floor(rnd() * style.flowers.length)] })
@@ -311,18 +302,14 @@ export class Island {
     frost(blades, 'blade', leafy(0.22, true), 0.95, false)
     frost(meadow, 'leaf', std('#FFFFFF', { roughness: 0.8 }), 0.55, false)
     frost(meadow, 'blade', leafy(0.15, true), 0.9, false)
-    frost(bedParts, 'leaf', std('#FFFFFF', { roughness: 0.8 }), 0.5, false)
-    frost(bedParts, 'blade', leafy(0.12, true), 0.85, false)
-    add(instanced(bedParts, 'box', std('#FFFFFF', { roughness: 0.9 })))
     frost(fallen, 'disc', std('#FFFFFF', { roughness: 0.8, side: THREE.DoubleSide }), 1, false)
     add(instanced(stones, 'rock', std('#FFFFFF', { roughness: 0.95, flatShading: true })))
 
-    // A low timber fence along the edge, open where the path meets it.
+    // A low timber fence along the edge.
     const edge = roundedRect(cx, cy, hx - 0.9, hy - 0.9, 5.5).getSpacedPoints(Math.round(((hx + hy) * 2) / 1.8))
     const fence: Part[] = []
     edge.forEach((p, i) => {
       const q = edge[(i + 1) % edge.length]
-      if (onPath(p.x, p.y) || onPath(q.x, q.y)) return
       fence.push({ shape: 'box', x: p.x, y: p.y, z: 0.55, sx: 0.16, sy: 0.16, sz: 1.1, rot: 0, colour: '#FFFFFF' })
       const len = Math.hypot(q.x - p.x, q.y - p.y)
       const rot = Math.atan2(q.y - p.y, q.x - p.x)
@@ -342,14 +329,13 @@ export class Island {
           since += 1
           const x = a[0] + ((q[0] - a[0]) * t) / len
           const y = a[1] + ((q[1] - a[1]) * t) / len
-          if (since >= 9 && !onPath(x, y) && onIsland(x, y, 2.5) && !nearBuilding(x, y, 3)) {
+          if (since >= 9 && onIsland(x, y, 2.5) && !nearBuilding(x, y, 3)) {
             lampSpots.push([x, y])
             since = 0
           }
         }
       })
     }
-    for (let y = pathBottom + 3; y < pathTop - 1; y += 9) lampSpots.push([cx - pathW - 0.5, y], [cx + pathW + 0.5, y])
     const posts: Part[] = []
     const heads: Part[] = []
     for (const [x, y] of lampSpots) {
@@ -366,7 +352,6 @@ export class Island {
       add(pool)
     }
     // Low bollard lights along the paving's outer edge, each with a small pool of light.
-    const bulbs: Part[] = []
     for (const poly of footprint) {
       const ring = open(bands([poly[0]], 8.6)[0]?.[0] ?? [])
       let since = 4
@@ -377,7 +362,7 @@ export class Island {
           since += 1
           const x = a[0] + ((q[0] - a[0]) * t) / len
           const y = a[1] + ((q[1] - a[1]) * t) / len
-          if (since < 7 || onPath(x, y) || !onIsland(x, y, 2) || nearBuilding(x, y, 1.5)) continue
+          if (since < 7 || !onIsland(x, y, 2) || nearBuilding(x, y, 1.5)) continue
           since = 0
           posts.push({ shape: 'cyl', x, y, z: 0.4, sx: 0.26, sy: 0.26, sz: 0.8, rot: 0, colour: '#FFFFFF' })
           heads.push({ shape: 'box', x, y, z: 0.86, sx: 0.3, sy: 0.3, sz: 0.14, rot: 0, colour: '#FFFFFF' })
@@ -392,31 +377,9 @@ export class Island {
         }
       })
     }
-    // Strings of festoon bulbs across the path, from one lamp to the one opposite.
-    const wire: THREE.Vector3[] = []
-    for (let y = pathBottom + 3; y < pathTop - 1; y += 9) {
-      const from = new THREE.Vector3(cx - pathW - 0.5, y, 4.3)
-      const to = new THREE.Vector3(cx + pathW + 0.5, y, 4.3)
-      const n = 10
-      let prev = from
-      for (let k = 1; k <= n; k++) {
-        const t = k / n
-        const p = from.clone().lerp(to, t)
-        p.z -= Math.sin(t * Math.PI) * 0.9
-        wire.push(prev, p)
-        prev = p
-        if (k < n) bulbs.push({ shape: 'leaf', x: p.x, y: p.y, z: p.z - 0.14, sx: 0.2, sy: 0.2, sz: 0.24, rot: 0, colour: '#FFFFFF' })
-      }
-    }
-    if (wire.length) add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wire), new THREE.LineBasicMaterial({ color: '#2B2F36' })))
     add(instanced(posts, 'cyl', metal))
     add(instanced(posts, 'box', metal))
     add(instanced(heads, 'box', this.lampMat))
-    const festoon = instanced(bulbs, 'leaf', this.lampMat)
-    if (festoon) {
-      festoon.castShadow = false
-      add(festoon)
-    }
     // Real lights on the lamps nearest the front, so they light what is around them.
     for (const [x, y] of [...lampSpots].sort((a, c) => a[1] - c[1]).slice(0, 6)) {
       const light = new THREE.PointLight('#FFB866', 0, 22, 1.5)
@@ -425,68 +388,37 @@ export class Island {
       this.lamps.add(light)
     }
 
-    // Café tables with umbrellas, benches and a bike rack by the entrance.
-    const cafe: Part[] = []
-    const umbrellas: { x: number; y: number; colour: string }[] = []
-    for (const [dx, k] of [[-11, 0], [-16, 1], [11, 2]] as const) {
-      const x = cx + dx
-      const y = b.minY - 2.6
-      if (footprint.some((poly) => inPolygon([x, y], poly))) continue
-      cafe.push({ shape: 'cyl', x, y, z: 0.75, sx: 1, sy: 1, sz: 0.06, rot: 0, colour: '#F6F2EA' }, { shape: 'cyl', x, y, z: 1.5, sx: 0.08, sy: 0.08, sz: 3, rot: 0, colour: '#3A3F47' })
-      for (const a of [0, 2.1, 4.2]) cafe.push({ shape: 'cyl', x: x + Math.cos(a) * 0.85, y: y + Math.sin(a) * 0.85, z: 0.24, sx: 0.4, sy: 0.4, sz: 0.48, rot: 0, colour: style.accent })
-      umbrellas.push({ x, y, colour: k % 2 ? '#F4F1EA' : style.accent })
-    }
-    add(instanced(cafe, 'cyl', std('#FFFFFF', { roughness: 0.6 })))
-    const canopy = new THREE.ConeGeometry(1.7, 0.7, 10)
-    canopy.rotateX(Math.PI / 2)
-    for (const u of umbrellas) {
-      const m = mesh(canopy, std(u.colour, { roughness: 0.7 }))
-      m.position.set(u.x, u.y, 3.1)
-      add(m)
-    }
+    // Benches spaced round the lawn, facing the building, clear of the trees.
     const benches: Part[] = []
-    for (const [x, y, rot] of [[cx - pathW - 3.2, pathBottom + 4, Math.PI / 2], [cx + pathW + 3.2, pathBottom + 6, -Math.PI / 2]] as const) {
-      if (!onIsland(x, y, 1)) continue
+    const benchSpots: XY[] = []
+    for (const p of roundedRect(cx, cy, hx - 9, hy - 9, 6).getSpacedPoints(Math.max(4, Math.round(((hx + hy) * 2) / 16)))) {
+      const [x, y] = [p.x, p.y]
+      if (nearBuilding(x, y, 11.5) || !clearOfTrees(x, y, 3) || !onIsland(x, y, 2)) continue
+      const d = Math.hypot(cx - x, cy - y) || 1
+      // The seat faces the building; its back is to the lawn.
+      const rot = Math.atan2((cx - x) / d, -(cy - y) / d)
+      benchSpots.push([x, y])
       benches.push({ shape: 'box', x, y, z: 0.5, sx: 2.2, sy: 0.65, sz: 0.09, rot, colour: '#FFFFFF' })
       benches.push({ shape: 'box', x: x - Math.sin(rot) * 0.3, y: y + Math.cos(rot) * 0.3, z: 0.88, sx: 2.2, sy: 0.08, sz: 0.55, rot, colour: '#FFFFFF' })
+      for (const side of [-0.9, 0.9]) benches.push({ shape: 'box', x: x + Math.cos(rot) * side, y: y + Math.sin(rot) * side, z: 0.24, sx: 0.08, sy: 0.55, sz: 0.48, rot, colour: '#FFFFFF' })
     }
     add(instanced(benches, 'box', wood))
-    const wheel = new THREE.TorusGeometry(0.34, 0.035, 6, 18)
-    wheel.rotateX(Math.PI / 2)
-    const bikeColours = ['#C0504D', '#3F6FA8', '#2F3640', '#E3A33B']
-    for (let k = 0; k < 4; k++) {
-      const x = cx + pathW + 2 + k * 0.9
-      const y = b.minY - 1.6
-      const colour = std(bikeColours[k], { roughness: 0.5, metalness: 0.3 })
-      for (const dy of [-0.55, 0.55]) {
-        const w = mesh(wheel, metal)
-        w.position.set(x, y + dy, 0.42)
-        w.rotation.z = Math.PI / 2
-        add(w)
-      }
-      const frame = mesh(UNIT.box, colour)
-      frame.scale.set(0.06, 1.1, 0.06)
-      frame.position.set(x, y, 0.62)
-      add(frame)
-      const seat = mesh(UNIT.box, metal)
-      seat.scale.set(0.12, 0.26, 0.06)
-      seat.position.set(x, y - 0.3, 0.98)
-      add(seat)
-    }
 
-    // The building's sign beside the path.
+    // The building's name on a sign by the island's edge, like a label on a model.
+    const signSpots: XY[] = [[cx - hx + 7, cy - hy + 2.6], [cx + hx - 7, cy - hy + 2.6], [cx - hx + 14, cy - hy + 2.6], [cx + hx - 14, cy - hy + 2.6]]
+    const [signX, signY] = signSpots.find(([x, y]) => clearOfTrees(x, y, 4.5)) ?? signSpots[0]
     const sign = new THREE.Mesh(new THREE.BoxGeometry(7, 0.25, 1.75), [metal, metal, metal, std('#FFFFFF', { map: signTexture(name, code, style.accent), roughness: 0.6 }), metal, metal])
-    sign.position.set(cx + 6.8, pathBottom + 2.4, 1.7)
+    sign.position.set(signX, signY, 1.7)
     sign.castShadow = true
     add(sign)
     for (const dx of [-2.8, 2.8]) {
       const leg = mesh(UNIT.box, metal)
       leg.scale.set(0.14, 0.14, 0.9)
-      leg.position.set(cx + 6.8 + dx, pathBottom + 2.4, 0.45)
+      leg.position.set(signX + dx, signY, 0.45)
       add(leg)
     }
 
-    // Life: people walking round the paving and along the path, people chatting, gulls, butterflies, petals.
+    // Life: people walking round the paving and strolling on the lawn, people chatting, gulls, butterflies, petals.
     // Walkers circle each block whose walkway stays clear of the others.
     const clear = (ring: XY[]) => ring.every((a, i) => {
       const q = ring[(i + 1) % ring.length]
@@ -498,18 +430,59 @@ export class Island {
       return true
     })
     const loops = footprint.map((poly) => open(bands([poly[0]], 6.5)[0]?.[0] ?? [])).filter((ring) => ring.length > 2 && clear(ring))
+    // Strolls on the lawn: small loops round open grass, every leg clear of trees and the building.
+    const lawnPoint = (): XY | null => {
+      for (let tries = 0; tries < 30; tries++) {
+        const x = cx + (rnd() * 2 - 1) * (hx - 3)
+        const y = cy + (rnd() * 2 - 1) * (hy - 3)
+        if (!nearBuilding(x, y, 12.5) && clearOfTrees(x, y, 2.2)) return [x, y]
+      }
+      return null
+    }
+    const clearLeg = (a: XY, q: XY) => {
+      const steps = Math.ceil(Math.hypot(q[0] - a[0], q[1] - a[1]) / 0.8)
+      for (let k = 0; k <= steps; k++) {
+        const x = a[0] + ((q[0] - a[0]) * k) / steps
+        const y = a[1] + ((q[1] - a[1]) * k) / steps
+        if (nearBuilding(x, y, 12) || !clearOfTrees(x, y, 1.4) || !onIsland(x, y, 2)) return false
+      }
+      return true
+    }
+    const strolls: XY[][] = []
+    for (let tries = 0; tries < 16 && strolls.length < 3; tries++) {
+      const c = lawnPoint()
+      if (!c) continue
+      const route: XY[] = []
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2 + rnd() * 0.6
+        const r = 3.5 + rnd() * 4
+        const p: XY = [c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r]
+        if (route.length === 0 || clearLeg(route[route.length - 1], p)) route.push(p)
+      }
+      if (route.length >= 3 && clearLeg(route[route.length - 1], route[0])) strolls.push(route)
+    }
+    // People standing about on the grass: a few pairs chatting, and one by each of two benches.
+    const standing: { p: XY; facing: number }[] = []
+    for (let k = 0; k < 3; k++) {
+      const c = lawnPoint()
+      if (!c) continue
+      const a = rnd() * Math.PI * 2
+      const other: XY = [c[0] + Math.cos(a) * 1.2, c[1] + Math.sin(a) * 1.2]
+      if (!clearOfTrees(other[0], other[1], 1.5)) continue
+      standing.push({ p: c, facing: a }, { p: other, facing: a + Math.PI })
+    }
+    for (const [x, y] of benchSpots.slice(0, 2)) standing.push({ p: [x + (cx - x) * 0.06, y + (cy - y) * 0.06], facing: Math.atan2(cy - y, cx - x) })
     this.people = new People(rnd, [
       ...loops.map((route) => ({ route, loop: true, count: Math.max(2, Math.round(6 / loops.length)) })),
-      { route: [[cx - 0.9, pathBottom + 1], [cx - 0.9, pathTop + 2.5]], loop: false, count: 2 },
-      { route: [[cx + 1, pathTop + 2.5], [cx + 1, pathBottom + 1]], loop: false, count: 2 },
-    ], [
-      { p: [cx - 4.6, b.minY - 2.4], facing: 0 }, { p: [cx - 3.4, b.minY - 2.4], facing: Math.PI },
-      { p: [cx + 5.6, b.minY - 3.6], facing: Math.PI / 2 },
-    ])
+      ...strolls.map((route) => ({ route, loop: true, count: 1 + Math.floor(rnd() * 2), pace: 0.6 })),
+    ], standing)
     add(this.people.group)
     this.birds = new Birds(rnd, cx, cy, Math.min(hx, hy))
     add(this.birds.group)
-    this.butterflies = new Butterflies(rnd, beds.length ? beds.flatMap(([x0, y0, x1, y1]) => [[(x0 + x1) / 2, y0 + 2] as XY, [(x0 + x1) / 2, y1 - 2] as XY]) : [[cx, cy - hy + 6]], style.flowers)
+    // Butterflies over the wild flowers in the grass.
+    const flowerSpots = meadow.filter((m) => m.shape === 'leaf').map((m): XY => [m.x, m.y])
+    const homes = [0, 1, 2].map((k) => flowerSpots[Math.floor(((k + 0.5) / 3) * flowerSpots.length)]).filter((p): p is XY => p !== undefined)
+    this.butterflies = new Butterflies(rnd, homes.length ? homes : [[cx, cy - hy + 6]], style.flowers)
     add(this.butterflies.group)
     this.petals = shedders.length ? new Petals(rnd, shedders, 220) : null
     if (this.petals) add(this.petals.mesh)
