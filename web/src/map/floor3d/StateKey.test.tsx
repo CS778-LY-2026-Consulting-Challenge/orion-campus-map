@@ -1,24 +1,18 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { StateKey } from './StateKey'
-import { MARKER_STATES, markerStateLabels, markerStateMeanings } from './facilityState'
+
+const counts = [{ state: 'working' as const, count: 2 }]
 
 describe('StateKey', () => {
-  it('starts collapsed with a native keyboard-operable Map key disclosure', () => {
-    const html = renderToStaticMarkup(<StateKey />)
-    expect(html).toContain('<details class="b3d-key">')
-    expect(html).toMatch(/<summary><span>Map key<\/span>/)
-    expect(html).not.toMatch(/<details[^>]* open/)
+  it('shows the explanations only while open, so the view can close them when a card opens', () => {
+    const closed = renderToStaticMarkup(<StateKey counts={counts} open={false} onToggle={() => {}} />)
+    const opened = renderToStaticMarkup(<StateKey counts={counts} open onToggle={() => {}} />)
+    expect(closed).not.toMatch(/<details[^>]* open/)
+    expect(opened).toMatch(/<details[^>]* open/)
   })
 
-  it('explains every marker state with the matching badge and no facility counts', () => {
-    const html = renderToStaticMarkup(<StateKey />)
-    for (const state of MARKER_STATES) {
-      expect(html).toContain(`b3d-badge is-${state}`)
-      expect(html).toContain(markerStateLabels[state])
-      expect(html).toContain(markerStateMeanings[state])
-    }
-    expect(html).not.toContain('b3d-key-count')
-    expect(html).not.toContain('No facilities on this floor')
+  it('still counts the states on the floor while closed', () => {
+    expect(renderToStaticMarkup(<StateKey counts={counts} open={false} onToggle={() => {}} />)).toContain('2 working')
   })
 })

@@ -45,7 +45,4 @@ it('does not repeat a zero count or an empty list underneath the purple explorat
   expect(html).not.toContain('Recorded facilities')
   expect(html).not.toContain('No facilities recorded yet')
   expect(html).not.toContain('floor-summary-actions')
-  expect(html).toContain('<details class="b3d-key">')
-  expect(html.match(/Map key/g)).toHaveLength(1)
-  expect(html).not.toContain('b3d-key-count')
 })

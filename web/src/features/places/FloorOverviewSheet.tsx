@@ -6,7 +6,6 @@ import { floorOverview } from './floorOverview'
 import { FacilityCollection } from './FacilityCollection'
 import type { FacilityLoadStatus } from './sharedFacilities'
 import { OverviewSheet } from './OverviewSheet'
-import { StateKey } from '../../map/floor3d/StateKey'
 
 type Props = {
   floor: Floor
@@ -35,6 +34,5 @@ export function FloorOverviewSheet({ floor, floorInfo, rooms, facilities, highli
     {showCollection && <FacilityCollection facilities={floorFacilities}
       studyRooms={studyRooms} rooms={floorRooms} highlightedIds={highlightedIds}
       status={status} onRetry={onRetry} onSelect={onSelect} onHighlight={onHighlight} />}
-    <StateKey />
   </OverviewSheet>
 }

@@ -179,31 +179,39 @@
 .b3d-bar { flex-wrap: wrap; }
 .b3d-title { display: grid; flex: 1; min-width: 0; }
 
-/* Marker meanings live in the floor card without repeating its facility totals. */
+/* More about the floor in view, such as floor progress (#179): its own row under the floor title. */
+
+/* The state key (#157): a second row under the floor title. */
 .b3d-key {
-  margin-top: var(--space-3);
+  flex-basis: 100%;
+  min-width: 0;
   border-top: 1px solid var(--divider);
   padding-top: var(--space-2);
   font-size: 12px;
+  font-weight: 800;
   color: var(--ink);
 }
+
 .b3d-key summary {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
-  min-height: var(--tap-min);
-  color: var(--primary);
-  font-weight: 700;
+  min-height: 32px;
   cursor: pointer;
   list-style: none;
 }
+
 .b3d-key summary::-webkit-details-marker { display: none; }
-.b3d-key[open] .b3d-key-chevron { transform: rotate(180deg); }
+.b3d-key-counts { display: flex; flex: 1; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
+.b3d-key-count { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.b3d-key-count.is-none { color: var(--ink-muted); font-weight: 600; }
+.b3d-key-open { flex: none; padding: 4px 10px; border-radius: var(--radius-pill); background: var(--surface-kiwi); color: var(--primary); }
+.b3d-key[open] .b3d-key-open { background: var(--brand-plum); color: var(--surface-raised); }
 .b3d-key summary:focus-visible { outline: var(--focus-ring-width) solid var(--brand-plum); outline-offset: 2px; border-radius: var(--radius-sm); }
-.b3d-key ul { display: grid; gap: var(--space-3); margin: var(--space-2) 0; padding: 0; list-style: none; }
-.b3d-key li { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px var(--space-2); }
-.b3d-key li span:last-child { grid-column: 2; color: var(--ink-muted); line-height: 1.5; }
+
+.b3d-key ul { display: grid; gap: var(--space-2); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.b3d-key li { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: var(--space-2); }
+.b3d-key li span:last-child { color: var(--ink-muted); font-weight: 600; }
 .b3d-title strong { color: var(--brand-plum); font: 600 21px/1.15 var(--font-display); }
 .b3d-title span, .b3d-title small { color: var(--ink-muted); font-size: 12px; font-weight: 800; }
 .b3d-title > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
