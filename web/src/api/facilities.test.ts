@@ -128,3 +128,27 @@ it('undoes an update', async () => {
   await expect(undoUpdate('42', 'test-passphrase')).resolves.toBeUndefined()
   expect(fetch.mock.calls[0][0]).toBe('/api/updates/42/undo')
 })
+
+it('saves and reads an Other facility with its custom name', async () => {
+  const other = { ...facility, type: 'other', name: 'Printer' } as const
+  const fetch = stubFetch(Response.json(other, { status: 201 }))
+  const input: NewFacility = { ...other, point: [...facility.point] }
+  await expect(addFacility(input, REQUEST_ID)).resolves.toMatchObject({ type: 'other', name: 'Printer' })
+  expect(JSON.parse(fetch.mock.calls[0][1].body).type).toBe('other')
+})
+
+it('retries a failed addition with the same request ID and unchanged input', async () => {
+  const fetch = vi.fn()
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockResolvedValueOnce(Response.json(facility, { status: 201 }))
+  vi.stubGlobal('fetch', fetch)
+  const input: NewFacility = { type: 'water', floorId: facility.floorId, roomId: null, point: facility.point, name: 'Water', details: null }
+  await expect(addFacility(input, REQUEST_ID)).rejects.toBeInstanceOf(ApiError)
+  await expect(addFacility(input, REQUEST_ID)).resolves.toEqual(facility)
+  const first = fetch.mock.calls[0][1]
+  const retry = fetch.mock.calls[1][1]
+  expect(first.headers['Idempotency-Key']).toBe(REQUEST_ID)
+  expect(retry.headers).toEqual(first.headers)
+  expect(retry.body).toBe(first.body)
+  expect(retry.method).toBe(first.method)
+})

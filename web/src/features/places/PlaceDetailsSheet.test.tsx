@@ -29,7 +29,7 @@ describe('place detail cards', () => {
     expect(html).toContain('Cold drinking water.')
     expect(html).toContain('Condition')
     expect(html).toContain('Presence')
-    expect(html.match(/Unknown/g)).toHaveLength(2)
+    expect(html.match(/>Unknown</g)).toHaveLength(2)
     expect(html).toContain('Condition and presence unknown')
     expect(html).not.toContain('Last updated')
     expect(html).not.toContain('<time')
@@ -54,14 +54,15 @@ describe('place detail cards', () => {
     expect(html).not.toContain('Condition and presence unknown')
   })
 
-  it('shows a room card with its type and an honest unknown state without a date', () => {
+  it('shows room information without inventing facility states', () => {
     const details = resolvePlaceDetails({ kind: 'room', id: building.rooms[0].id }, building, [])!
     const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
     expect(html).toContain('Study room')
     expect(html).toContain('Study space')
     expect(html).toContain('D01-001')
     expect(html).toContain('Quiet study area.')
-    expect(html.match(/Unknown/g)).toHaveLength(2)
+    expect(html).not.toContain('Condition and presence unknown')
+    expect(html).not.toContain('class="place-states"')
     expect(html).not.toContain('Last updated')
   })
 
@@ -100,7 +101,7 @@ describe('place detail cards', () => {
   })
 
   it('shows Not saved with Retry after a failed save, with the choice kept', () => {
-    const html = renderToStaticMarkup(<StateUpdate onChoose={() => {}} onRetry={() => {}}
+    const html = renderToStaticMarkup(<StateUpdate current={facility.state} onChoose={() => {}} onRetry={() => {}}
       status={{ phase: 'failed', choice: 'not-working', requestId: 'request-1', reason: 'Check your connection and try again.' }} />)
     expect(html).toContain('Not saved yet.')
     expect(html).toContain('Your choice is kept.')
@@ -109,7 +110,7 @@ describe('place detail cards', () => {
   })
 
   it('shows Saving while a save is on its way, with the answers paused', () => {
-    const html = renderToStaticMarkup(<StateUpdate onChoose={() => {}} onRetry={() => {}} status={{ phase: 'saving', choice: 'working' }} />)
+    const html = renderToStaticMarkup(<StateUpdate current={facility.state} onChoose={() => {}} onRetry={() => {}} status={{ phase: 'saving', choice: 'working' }} />)
     expect(html).toContain('Saving…')
     expect(html.match(/disabled=""/g)).toHaveLength(3)
     expect(html).not.toContain('Retry')
@@ -134,4 +135,54 @@ describe('place detail cards', () => {
     expect(html).toContain('<strong>Demo Hall</strong>')
     expect(html).toContain('Floor 0 · No room code')
   })
+})
+
+it('makes confirming a known state primary and keeps adding nearby a secondary action', () => {
+  const saved: Facility = { ...facility, state: { condition: 'not-working', presence: 'present', updatedAt: '2026-12-08T01:00:00Z' } }
+  const details = resolvePlaceDetails({ kind: 'facility', id: saved.id }, building, [saved])!
+  const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} onUpdateState={async () => {}} onAddHere={() => {}} />)
+  expect(html).toContain('Confirm status')
+  expect(html).toContain('Update status')
+  expect(html).toContain('Condition: Not working')
+  expect(html).toContain('Presence: Present')
+  expect(html).toContain('class="state-update-choices" hidden=""')
+  expect(html.indexOf('Confirm status')).toBeLessThan(html.indexOf('Add another facility nearby'))
+})
+
+it('lists all recorded room facilities and their states without requiring a map filter', () => {
+  const details = resolvePlaceDetails({ kind: 'room', id: building.rooms[0].id }, building, [])!
+  const other: Facility = { ...facility, id: 'printer', type: 'other', name: 'Printer', state: { condition: 'not-working', presence: 'present', updatedAt: null } }
+  const elsewhere: Facility = { ...facility, id: 'elsewhere', name: 'Outside this room', roomId: null }
+  const demo: Facility = { ...facility, id: 'demo-example', name: 'Example only (demo)' }
+  const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} facilityCollection={{ facilities: [facility, other, elsewhere, demo], status: 'ready', retry: () => {} }} onSelectFacility={() => {}} onClose={() => {}} />)
+  expect(html).toContain('Recorded facilities <span>2</span>')
+  expect(html).toContain('Bottle refill')
+  expect(html).toContain('Printer')
+  expect(html).toContain('Not working')
+  expect(html).not.toContain('Outside this room')
+  expect(html).toContain('Demo examples')
+  expect(html).not.toContain('class="place-states"')
+})
+
+it('says no facilities are recorded rather than claiming the room has none', () => {
+  const details = resolvePlaceDetails({ kind: 'room', id: building.rooms[0].id }, building, [])!
+  const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} facilityCollection={{ facilities: [], status: 'ready', retry: () => {} }} onSelectFacility={() => {}} onClose={() => {}} />)
+  expect(html).toContain('No facilities recorded yet.')
+  expect(html).not.toContain('Condition and presence unknown')
+})
+
+it('shows information needing an update independently of whether the facility is working', () => {
+  const renderReport = (updatedAt: string) => {
+    const item: Facility = { ...facility, state: { condition: 'working', presence: 'present', updatedAt } }
+    const details = resolvePlaceDetails({ kind: 'facility', id: item.id }, building, [item])!
+    return renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
+  }
+  const old = renderReport(new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString())
+  expect(old).toContain('Working')
+  expect(old).toContain('Needs update')
+  expect(old).toContain('Last report is over 24 hours old')
+  const fresh = renderReport(new Date().toISOString())
+  expect(fresh).toContain('Working')
+  expect(fresh).not.toContain('Needs update')
+  expect(fresh).toContain('Recently checked')
 })

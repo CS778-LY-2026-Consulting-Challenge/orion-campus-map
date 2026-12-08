@@ -8,6 +8,8 @@ import type { Facility, StateChange } from '../../shared/types'
 /** How often other people's updates are fetched (#147, decided at #104). */
 export const REFRESH_MS = 30_000
 
+export type FacilityLoadStatus = 'loading' | 'ready' | 'failed'
+
 type Load = (signal: AbortSignal) => Promise<Facility[]>
 type Save = (facilityId: string, change: StateChange, requestId: string) => Promise<Facility>
 
@@ -15,8 +17,9 @@ type Save = (facilityId: string, change: StateChange, requestId: string) => Prom
  * Keeps one building's facility list. A refresh that was sent before a save
  * finished is dropped, so it cannot show the old state again over the new one.
  */
-export function createFacilityFeed(load: Load, save: Save, onChange: (facilities: Facility[]) => void) {
+export function createFacilityFeed(load: Load, save: Save, onChange: (facilities: Facility[]) => void, onStatus: (status: FacilityLoadStatus) => void = () => {}) {
   let facilities: Facility[] = []
+  let hasLoaded = false
   let saves = 0
   let loading: AbortController | null = null
   let stopped = false
@@ -25,10 +28,10 @@ export function createFacilityFeed(load: Load, save: Save, onChange: (facilities
   // list of the building opened again since.
   const show = (next: Facility[]) => {
     facilities = next
-    if (!stopped) onChange(next)
+    if (!stopped) { onChange(next); onStatus('ready') }
   }
 
-  return {
+  const feed = {
     /** Loads the list again. Leaves the list as it is when the server cannot be reached; the next refresh tries again. */
     async refresh() {
       loading?.abort()
@@ -37,9 +40,13 @@ export function createFacilityFeed(load: Load, save: Save, onChange: (facilities
       const savesAtStart = saves
       try {
         const next = await load(controller.signal)
-        if (saves === savesAtStart) show(next)
+        if (!controller.signal.aborted && saves === savesAtStart) {
+          hasLoaded = true
+          show(next)
+        }
       } catch (error) {
-        if (controller.signal.aborted || error instanceof ApiError) return
+        if (controller.signal.aborted) return
+        if (error instanceof ApiError) { if (!stopped && !hasLoaded && facilities.length === 0) onStatus('failed'); return }
         throw error
       }
     },
@@ -51,22 +58,34 @@ export function createFacilityFeed(load: Load, save: Save, onChange: (facilities
       show(facilities.map((facility) => facility.id === saved.id ? saved : facility))
     },
 
+    /** Shows an addition at once and prevents an older refresh from hiding it. */
+    acceptAddition(saved: Facility) {
+      saves += 1
+      show([...facilities.filter((facility) => facility.id !== saved.id), saved])
+      if (!hasLoaded && !stopped) void feed.refresh()
+    },
+
     /** Stops loading and showing. A save already sent still finishes, but its feed shows nothing more. */
     stop() {
       stopped = true
       loading?.abort()
     },
   }
+  return feed
 }
 
 /** The saved facilities of the open building, or none while no building is open. */
 export function useSharedFacilities(buildingId: string | null) {
-  const [facilities, setFacilities] = useState<Facility[]>([])
+  const [snapshot, setSnapshot] = useState<{ buildingId: string | null; facilities: Facility[]; status: FacilityLoadStatus }>({ buildingId: null, facilities: [], status: 'loading' })
   const feed = useRef<ReturnType<typeof createFacilityFeed> | null>(null)
 
   useEffect(() => {
     if (buildingId === null) return
-    const current = createFacilityFeed((signal) => listFacilities(buildingId, signal), updateFacilityState, setFacilities)
+    const current = createFacilityFeed(
+      (signal) => listFacilities(buildingId, signal), updateFacilityState,
+      (facilities) => setSnapshot({ buildingId, facilities, status: 'ready' }),
+      (status) => setSnapshot((previous) => ({ buildingId, facilities: previous.buildingId === buildingId ? previous.facilities : [], status })),
+    )
     feed.current = current
     const refreshInView = () => {
       if (document.visibilityState === 'visible') void current.refresh()
@@ -80,7 +99,6 @@ export function useSharedFacilities(buildingId: string | null) {
       document.removeEventListener('visibilitychange', refreshInView)
       current.stop()
       feed.current = null
-      setFacilities([])
     }
   }, [buildingId])
 
@@ -93,5 +111,14 @@ export function useSharedFacilities(buildingId: string | null) {
     if (feed.current !== sentFrom) void feed.current?.refresh()
   }, [])
 
-  return { facilities, updateState }
+  const acceptAddition = useCallback((facility: Facility) => {
+    const current = feed.current
+    if (!current) throw new Error('No building is open')
+    current.acceptAddition(facility)
+  }, [])
+
+  const retry = useCallback(() => { void feed.current?.refresh() }, [])
+  const facilities = snapshot.buildingId === buildingId ? snapshot.facilities : []
+  const status = snapshot.buildingId === buildingId ? snapshot.status : 'loading'
+  return { facilities, status, retry, updateState, acceptAddition }
 }

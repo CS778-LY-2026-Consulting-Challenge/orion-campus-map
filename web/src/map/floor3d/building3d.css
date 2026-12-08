@@ -71,8 +71,9 @@
   background: var(--label-selected-bg);
 }
 
-.b3d-label.is-match:not(.is-selected) {
-  /* A room that matches the facility filter (#160). */
+.b3d-label.is-match:not(.is-selected),
+.b3d-facility.is-highlighted:not(.is-selected) {
+  /* One match style for room labels and individual facility tags. */
   border: 2px solid var(--brand-plum);
   background: var(--accent-star);
 }
@@ -81,11 +82,11 @@
 .b3d-label.is-selected small { color: var(--label-selected-code); }
 
 @media (orientation: landscape) and (width >= 760px) {
-  .b3d-markers.has-selected-room .b3d-label:not(.is-selected, .is-wayfinding) {
+  .b3d-markers.has-selected-room .b3d-label:not(.is-selected, .is-wayfinding, .is-match) {
     background: rgba(255, 255, 255, 0.52);
     box-shadow: none;
   }
-  .b3d-markers.has-selected-room .b3d-label:not(.is-selected, .is-wayfinding) strong { color: var(--ink-muted); }
+  .b3d-markers.has-selected-room .b3d-label:not(.is-selected, .is-wayfinding, .is-match) strong { color: var(--ink-muted); }
 }
 
 /* Facility markers (#156, design in #94): a white head with the facility's
@@ -139,7 +140,7 @@
 
 .b3d-facility.is-highlighted {
   --marker-scale: 1.2;
-  box-shadow: 0 0 0 4px rgba(254, 210, 77, 0.55), var(--shadow-float);
+  box-shadow: var(--shadow-float);
 }
 
 .b3d-facility.is-selected {
@@ -148,26 +149,6 @@
   background: var(--brand-plum);
   outline: var(--focus-ring-width) solid var(--brand-plum);
   outline-offset: 2px;
-}
-
-/* Zoomed out below the floor's opening view, markers that are not selected or
-   highlighted shrink to their state badge: the colour and glyph stay, the
-   facility icon goes (#156). */
-.b3d-markers.is-compact .b3d-facility:not(.is-selected):not(.is-highlighted) {
-  width: calc(var(--pin-dot) + 2px);
-  height: calc(var(--pin-dot) + 2px);
-  border: none;
-  background: transparent;
-  box-shadow: none;
-}
-
-.b3d-markers.is-compact .b3d-facility:not(.is-selected):not(.is-highlighted) .b3d-facility-type { display: none; }
-
-.b3d-markers.is-compact .b3d-facility:not(.is-selected):not(.is-highlighted) .b3d-facility-state {
-  position: static;
-  width: 100%;
-  height: 100%;
-  box-shadow: var(--shadow-float);
 }
 
 /* The header and the floor rail come before the map in the page (#230), so
@@ -199,7 +180,6 @@
 .b3d-title { display: grid; flex: 1; min-width: 0; }
 
 /* More about the floor in view, such as floor progress (#179): its own row under the floor title. */
-.b3d-floor-info { flex-basis: 100%; min-width: 0; }
 
 /* The state key (#157): a second row under the floor title. */
 .b3d-key {
@@ -541,3 +521,47 @@
   fill: var(--surface-raised);
 }
 
+
+/* A primary contribution action, separate from the floor rail and view controls. */
+.b3d .b3d-add-entry {
+  position: absolute;
+  z-index: 25;
+  left: max(20px, env(safe-area-inset-left));
+  bottom: max(30px, env(safe-area-inset-bottom));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 12px 22px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: var(--shadow-float);
+  font: 800 15px var(--font-body);
+  cursor: pointer;
+}
+.b3d-add-entry:focus-visible { outline: var(--focus-ring-width) solid var(--brand-plum); outline-offset: 3px; }
+.b3d:has(> .place-sheet) .b3d-add-entry { display: none; }
+.b3d:has(> .b3d-add-entry) .b3d-gestures { bottom: 4px; }
+@media (orientation: portrait) {
+  .b3d .b3d-add-entry { left: 50%; transform: translateX(-50%); bottom: max(22px, env(safe-area-inset-bottom)); white-space: nowrap; }
+  .b3d-side > .b3d-map-actions { bottom: calc(max(22px, env(safe-area-inset-bottom)) + 72px); }
+}
+
+.b3d-markers .b3d-facility { width: auto; min-width: 44px; padding: 7px 10px; gap: 6px; border-radius: 18px; }
+.b3d-facility-name { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 800 12px var(--font-body); }
+.b3d-markers .b3d-facility { display: inline-flex; align-items: center; justify-content: center; height: auto; min-height: 36px; }
+.b3d-markers .b3d-facility[hidden] { display: none; }
+
+/* Distance changes detail, never the identity of the facility. */
+.b3d-markers.is-compact .b3d-facility { width: 36px; min-width: 36px; height: 36px; padding: 8px; border-radius: 50%; }
+.b3d-markers.is-compact .b3d-facility .b3d-facility-type { display: block; width: 18px; height: 18px; }
+.b3d-markers.is-compact .b3d-facility .b3d-facility-name { display: none; }
+.b3d-markers.is-compact .b3d-facility .b3d-facility-state { width: 12px; height: 12px; }
+.b3d-markers.is-compact .b3d-facility .b3d-facility-state svg { width: 8px; height: 8px; }
+
+.b3d-info-toggle { position: relative; border: 0; padding: 5px 24px 5px 6px; border-radius: 10px; background: transparent; text-align: left; cursor: pointer; font: inherit; }
+.b3d-info-toggle:hover { background: var(--state-unknown-card); }
+.b3d-title .b3d-info-chevron { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); color: var(--primary); }

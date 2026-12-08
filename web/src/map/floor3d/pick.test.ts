@@ -5,7 +5,7 @@ import type { RoomPlan } from './scene'
 
 const square = (x0: number, y0: number, size: number): XY[][] => [[[x0, y0], [x0 + size, y0], [x0 + size, y0 + size], [x0, y0 + size], [x0, y0]]]
 const room = (id: string, f: number, polygon: XY[][]): RoomPlan =>
-  ({ id, f, polygons: [polygon], point: polygon[0][0], area: 1, label: null, name: null, code: null, kind: 'teaching' })
+  ({ id, f, hasGeometry: true, polygons: [polygon], point: polygon[0][0], area: 1, label: null, name: null, code: null, kind: 'teaching' })
 
 // Two floors, each a 20 m square, with one 5 m room in a corner of floor 0.
 const scene = {

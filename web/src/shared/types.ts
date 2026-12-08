@@ -77,7 +77,7 @@ export type BuildingData = {
 
 const lngLatSchema = z.tuple([z.number(), z.number()])
 
-export const facilityTypeSchema = z.enum(['water', 'microwave', 'toilet', 'study'])
+export const facilityTypeSchema = z.enum(['water', 'microwave', 'toilet', 'study', 'other'])
 export type FacilityType = z.infer<typeof facilityTypeSchema>
 
 export const facilityStateSchema = z.object({

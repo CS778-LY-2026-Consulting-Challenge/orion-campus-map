@@ -1,42 +1,25 @@
-// Floor progress and the floor guardian (#177, #179). Each floor shows how many
-// of the four basic facility types are known ("Basics known x/4"). A type is
-// known when a facility of that type on the floor is marked present or absent.
-// The guardian's look follows that number. Nothing here says a floor is
-// complete: four known types means the basics are known, not that the floor is done.
-import type { Facility, FacilityType } from '../../shared/types'
+import type { Facility } from '../../shared/types'
 import { isDemo } from '../places/demoFacilities'
+import { facilityReviewReason } from '../places/facilityReview'
 
-/** The four basic facility types, in the order the floor shows them. */
-export const BASIC_TYPES: FacilityType[] = ['water', 'microwave', 'toilet', 'study']
-
-/**
- * The basic types known on a floor, in the order of BASIC_TYPES. Only real
- * reports count (#78): a made-up demo facility never makes a type known, so the
- * guardian stays asleep until someone reports what the floor has.
- */
-export function knownTypes(facilities: Facility[], floorId: string): FacilityType[] {
-  const known = new Set(facilities
-    .filter((f) => f.floorId === floorId && !isDemo(f) && f.state.presence !== 'unknown')
-    .map((f) => f.type))
-  return BASIC_TYPES.filter((t) => known.has(t))
+/** Freshness of recorded facilities, never a claim that a floor is fully mapped. */
+export function floorInformation(facilities: Facility[], floorId: string, now: number) {
+  const recorded = facilities.filter((facility) => facility.floorId === floorId && !isDemo(facility))
+  const recentlyChecked: Facility[] = []
+  const needsCheck: Facility[] = []
+  for (const facility of recorded) {
+    if (facilityReviewReason(facility, now)) needsCheck.push(facility)
+    else recentlyChecked.push(facility)
+  }
+  return { recorded, recentlyChecked, needsCheck }
 }
 
 export type GuardianLook = 'sleeping' | 'awake' | 'active' | 'shining'
 
-/** Sleeping for 0 known types, awake for 1, active for 2 or 3, shining for 4 (#178). */
-export function guardianLook(known: number): GuardianLook {
-  if (known <= 0) return 'sleeping'
-  if (known === 1) return 'awake'
-  if (known < BASIC_TYPES.length) return 'active'
-  return 'shining'
-}
-
-/** One line for each look, after the #178 captions. None of them says the floor is complete. */
-export const guardianLines: Record<GuardianLook, string> = {
-  sleeping: 'Resting until someone reports what this floor has.',
-  awake: 'Waking up: the first basic is known here.',
-  active: 'Exploring: more basics are known here.',
-  shining: 'All four basics are known here. Things change, so keep reporting.',
+export function guardianLook(recorded: number, recentlyChecked: number): GuardianLook {
+  if (recorded === 0) return 'sleeping'
+  if (recentlyChecked === 0) return 'awake'
+  return recentlyChecked === recorded ? 'shining' : 'active'
 }
 
 const HIDDEN_KEY = 'orion.guardianHidden'

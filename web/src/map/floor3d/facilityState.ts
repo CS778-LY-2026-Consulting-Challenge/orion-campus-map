@@ -30,6 +30,7 @@ export const facilityTypeIcons: Record<FacilityType, IconName> = {
   microwave: 'microwave',
   toilet: 'toilet',
   study: 'study',
+  other: 'other',
 }
 
 /** What each state means, for the key (#157). Unknown never has a date. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BuildingData, Facility, Room } from '../../shared/types'
-import { countByFloor, filterPlaces, isRestricted, matchedFacilityIds, matchedRoomIds, placeName } from './filter'
+import { isRestricted } from '../../shared/placeEligibility'
+import { countByFloor, filterPlaces, matchedFacilityIds, matchedRoomIds, placeName } from './filter'
 
 const room = (id: string, floorId: string, extra: Partial<Room> = {}): Room => ({
   id: `${floorId}/${id}`, floorId, code: id, name: 'Room', kind: 'teaching', shape: null, point: [174.7, -36.8], details: null, ...extra,

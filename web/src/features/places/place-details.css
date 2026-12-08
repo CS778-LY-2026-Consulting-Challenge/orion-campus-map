@@ -187,3 +187,110 @@
     inset: max(var(--space-3), env(safe-area-inset-top)) var(--b3d-rail-clearance) auto var(--place-controls-start);
   }
 }
+
+/* Facility status is one quiet information strip; actions share one scale. */
+.place-detail-sheet .place-states {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0;
+  margin-top: 16px;
+  padding: 14px 0;
+  border-radius: 12px;
+  background: var(--state-unknown-card);
+}
+.place-detail-sheet .place-state {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+}
+.place-detail-sheet .place-state + .place-state { border-left: 1px solid var(--divider); }
+.place-detail-sheet .place-state-icon { display: grid; place-items: center; width: 19px; height: 19px; flex: none; background: transparent; color: var(--ink-muted); }
+.place-detail-sheet .place-state-icon svg { width: 18px; height: 18px; color: inherit; }
+.place-detail-sheet .place-state--working .place-state-icon, .place-detail-sheet .place-state--present .place-state-icon { color: var(--primary); }
+.place-detail-sheet .place-state--not-working .place-state-icon, .place-detail-sheet .place-state--absent .place-state-icon { color: var(--state-not-working-ink); }
+.place-detail-sheet .place-state small { display: block; margin-bottom: 4px; color: var(--ink-muted); font: 600 11px var(--font-body); text-transform: none; }
+.place-detail-sheet .place-state strong { display: block; font: 800 14px var(--font-body); }
+.place-detail-sheet .place-updated { margin-top: 9px; }
+.place-detail-sheet .place-description--empty { display: none; }
+.place-detail-sheet .place-sheet-actions { justify-content: space-between; }
+.place-detail-sheet .place-sheet-actions button { background: transparent; color: var(--ink-muted); font-weight: 600; }
+.place-detail-sheet .place-sheet-actions .place-add-here { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 6px; padding: 8px 12px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface-raised); color: var(--primary); font-size: 12px; font-weight: 700; }
+.place-detail-sheet .state-update h3 { font: 700 14px var(--font-body); color: var(--ink); margin-bottom: 12px; }
+.state-confirm-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.place-detail-sheet .state-confirm-actions button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 46px; padding: 10px 8px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface-raised); color: var(--ink); font: 700 13px var(--font-body); }
+.place-detail-sheet .state-confirm-actions .state-confirm { background: var(--state-working-card); color: var(--state-working-ink); border-color: var(--state-working-chip); }
+.state-confirm-actions button:disabled { opacity: .6; cursor: wait; }
+.state-confirm-actions button:focus-visible { outline: var(--focus-ring-width) solid var(--primary); outline-offset: 3px; }
+.state-update-choices[hidden] { display: none; }
+.place-detail-sheet .state-update-status:empty { display: none; }
+@media (width < 360px) {
+  .place-detail-sheet .place-state { padding-inline: 9px; gap: 6px; }
+  .place-detail-sheet .place-state strong { font-size: 13px; }
+}
+
+.room-facilities { margin-top: 18px; }
+.room-facilities h3 { display: flex; justify-content: space-between; align-items: center; margin: 0 0 8px; font: 800 15px var(--font-body); }
+.room-facilities h3 span { color: var(--primary); }
+.room-facility-list { list-style: none; padding: 0; margin: 0; }
+.room-facility-list li + li { border-top: 1px solid var(--divider); }
+.room-facility-list button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 13px 0; border: 0; background: transparent; text-align: left; color: var(--ink); min-height: 58px; }
+.room-facility-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--state-unknown-card); color: var(--primary); flex: none; }
+.room-facility-name { display: grid; flex: 1; min-width: 0; gap: 3px; }
+.room-facility-name strong { font-size: 14px; overflow-wrap: anywhere; }
+.room-facility-status { font-size: 12px; color: var(--ink-muted); }
+.room-facility-status.is-working { color: var(--primary); }
+.room-facility-status.is-not-working, .room-facility-status.is-absent { color: var(--state-not-working-ink); }
+.room-facility-chevron { transform: rotate(180deg); flex: none; }
+.room-facility-empty, .room-demo-facilities { color: var(--ink-muted); font-size: 13px; }
+.room-demo-facilities { margin-top: 12px; }
+.room-demo-facilities summary { padding: 10px 0; cursor: pointer; }
+.place-return { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--primary); font-size: 12px !important; margin-bottom: 8px; }
+.room-facility-updated { font-size: 11px; color: var(--ink-muted); }
+ .facility-category-rows button[aria-pressed="true"] { background: var(--state-working-card); border-radius: 12px; }
+.facility-category-rows button { padding-inline: 8px; }
+.facility-category-total { display: grid; place-items: center; min-width: 28px; height: 28px; border-radius: 8px; background: var(--state-unknown-card); color: var(--primary); font-size: 14px; font-weight: 800; }
+.state-update-label-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.place-report-heading { margin: 16px 0 0; font: 700 12px var(--font-body); color: var(--ink-muted); }
+.place-detail-sheet .place-report-heading + .place-status-summary + .place-states, .place-detail-sheet .place-report-heading + .place-states { margin-top: 8px; }
+.floor-overview-description { margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 1.5; }
+.floor-overview-sheet .place-sheet-heading { padding-bottom: 12px; }
+.floor-overview-sheet .room-facilities { margin-top: 16px; }
+.facility-selection-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.building-overview-sheet .building-about { margin-top: 0; }
+
+.place-sheet.is-collapsed .place-sheet-heading { padding-bottom: 0; }
+.overview-sheet-controls { display: flex; gap: 4px; }
+.overview-sheet-controls .place-sheet-close { width: 32px; }
+
+.facility-load-retry { min-height: 44px; padding: 8px 14px; border: 1px solid var(--divider); border-radius: 10px; background: var(--surface-raised); color: var(--primary); }
+.facility-load-error { color: var(--ink-muted); font-size: 13px; }
+
+.floor-overview-progress { margin-top: 16px; }
+
+/* Review information stays within its category rather than opening another card. */
+.facility-category-item.is-highlighted { border-radius: 12px; background: var(--state-working-card); }
+.facility-review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; padding: 0 8px 0 56px; }
+.facility-review-label { color: #896220; font-size: 11px; font-weight: 700; }
+.facility-category-rows .facility-review-link { display: inline-flex; width: auto; min-height: var(--tap-min); gap: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink-muted); font: 600 11px var(--font-body); text-decoration: underline; text-underline-offset: 3px; }
+.facility-category-rows .facility-review-link[aria-pressed="true"] { background: transparent; color: var(--primary); border-radius: 0; font-weight: 800; }
+.facility-review-details { margin: -2px 12px 0 56px; padding: 0 0 8px; background: transparent; }
+.facility-review-details ul { margin: 0; padding: 0; list-style: none; }
+.facility-review-details li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 4px 0; }
+.facility-review-details li + li { border-top: 1px solid var(--divider); }
+.facility-review-details small { flex-basis: 100%; }
+.facility-review-details strong { font-size: 12px; }
+.facility-review-details span, .facility-review-details small { font-size: 11px; color: var(--ink-muted); }
+.place-report-freshness { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin: 10px 0; font-size: 11px; color: var(--ink-muted); }
+.place-report-freshness strong { color: #896220; font-size: 11px; font-weight: 800; }
+
+.place-report-freshness.is-current strong { color: var(--primary); }
+
+.facility-category-item:has(.facility-review-actions) > button { min-height: 54px; padding-top: 10px; padding-bottom: 0; }
+.facility-category-item > button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }

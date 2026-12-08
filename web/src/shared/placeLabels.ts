@@ -5,6 +5,7 @@ export const facilityTypeLabels: Record<FacilityType, string> = {
   microwave: 'Microwave',
   toilet: 'Toilet',
   study: 'Study space',
+  other: 'Other facility',
 }
 
 export const roomKindLabels: Record<RoomKind, string> = {

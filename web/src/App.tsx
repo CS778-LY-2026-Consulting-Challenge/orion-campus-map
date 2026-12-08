@@ -9,11 +9,16 @@ import { Building3D } from './map/floor3d/Building3D'
 import { demoFacilitiesFor, isDemo } from './features/places/demoFacilities'
 import { resolvePlaceDetails } from './features/places/placeDetails'
 import { useSharedFacilities } from './features/places/sharedFacilities'
+import { BuildingOverviewSheet } from './features/places/BuildingOverviewSheet'
+import { useFacilityHighlighting } from './features/places/useFacilityHighlighting'
+import { FloorOverviewSheet } from './features/places/FloorOverviewSheet'
 import { PlaceDetailsSheet } from './features/places/PlaceDetailsSheet'
 import { FloorProgress } from './features/progress/FloorProgress'
 import { guardianHidden, rememberGuardianHidden } from './features/progress/progress'
-import { FILTER_TYPES, countByFloor, filterPlaces, matchedFacilityIds, matchedRoomIds, type FilterChoice, type PlaceResult } from './features/filter/filter'
+import { FILTER_TYPES, filterPlaces, type FilterChoice, type PlaceResult } from './features/filter/filter'
 import { FilterSheet } from './features/filter/FilterSheet'
+import { canAddStudySpace } from './shared/placeEligibility'
+import { useAddFacilityFlow } from './features/add/useAddFacilityFlow'
 import { AddLocationSheet } from './features/add/AddLocationSheet'
 import type { BuildingData, FacilityType, MapSelection, PickedLocation } from './shared/types'
 
@@ -51,19 +56,24 @@ function App() {
   const facilities = useMemo(() => [...shared.facilities, ...demoFacilities], [shared.facilities, demoFacilities])
   const details = place && building && resolvePlaceDetails(place.selection, building, facilities)
   const showingDetails = details !== null && place?.showDetails === true
+  const [addedNotice, setAddedNotice] = useState(false)
+  useEffect(() => {
+    if (!addedNotice) return
+    const timer = window.setTimeout(() => setAddedNotice(false), 4500)
+    return () => window.clearTimeout(timer)
+  }, [addedNotice])
   // The facility type filter (#160): chosen on the campus map or in 3D.
   const [filter, setFilter] = useState<FilterChoice>({ types: [], onlyWorking: false })
   const [filterOpen, setFilterOpen] = useState(false)
-  // The floor guardian (#179) can be hidden, and stays hidden on this device.
   const [hideGuardian, setHideGuardian] = useState(() => guardianHidden())
-  // Adding a facility (#168): while adding, a tap on the 3D floor picks its
-  // location. The add form (#150) will choose the type and save it.
-  const [adding, setAdding] = useState(false)
-  const [picked, setPicked] = useState<PickedLocation | null>(null)
+  // Both entry paths share the same location and confirmation card.
+  const { adding, entry: addEntry, type: addType, location: picked, locked: addLocked,
+    start: startAddFlow, close: closeAdding, setType: setAddType, pick: setPicked, setLocked: setAddLocked } = useAddFacilityFlow()
+  const [requestedFloorId, setRequestedFloorId] = useState<string | null>(null)
+  const [returnRoom, setReturnRoom] = useState<NonNullable<MapSelection> | null>(null)
   const results = useMemo(() => building ? filterPlaces(building, facilities, filter) : [], [building, facilities, filter])
-  const highlightedFacilityIds = useMemo(() => matchedFacilityIds(results), [results])
-  const highlightedRoomIds = useMemo(() => matchedRoomIds(results), [results])
-  const matchCounts = useMemo(() => filter.types.length ? countByFloor(results) : undefined, [filter.types.length, results])
+  const { categoryHighlights, setCategoryHighlights, highlightedFacilityIds, highlightedRoomIds, matchCounts } =
+    useFacilityHighlighting(building, facilities, results, filter.types.length > 0)
   const toggleType = useCallback((type: FacilityType) => setFilter((f) => ({
     ...f, types: f.types.includes(type) ? f.types.filter((t) => t !== type) : FILTER_TYPES.filter((t) => t === type || f.types.includes(t)),
   })), [])
@@ -128,18 +138,30 @@ function App() {
     openingFocus.current = null
   }, [open])
 
+  const startAdding = (location: PickedLocation | null, entry: 'offer' | 'types') => {
+    setReturnRoom(null)
+    setAddedNotice(false)
+    setCategoryHighlights([])
+    startAddFlow(location, entry)
+    setFilterOpen(false)
+    setPlace(null)
+  }
   const close3D = () => {
     pendingRoom.current = null
+    setReturnRoom(null)
+    setCategoryHighlights([])
+    setRequestedFloorId(null)
     setOpen(null)
     setBuilding(null)
     setBuildingError(false)
     setEntryStage('preparing')
     setPlace(null)
     setFilterOpen(false)
-    setAdding(false)
+    closeAdding()
   }
 
   const openResult = (result: PlaceResult) => {
+    setReturnRoom(null)
     const selection = result.roomId !== null ? { kind: 'room' as const, id: result.roomId } : { kind: 'facility' as const, id: result.facilityId ?? '' }
     setPlace({ selection, showDetails: true })
   }
@@ -157,7 +179,14 @@ function App() {
               rememberWelcomeClosed()
               setShowWelcome(false)
             }}
+            onBrowseFacilities={() => { closeAdding(); openBuilding3D(PILOT_BUILDING_CODE) }}
             onCloseBuilding={() => setSelectedBuildingCode(null)}
+            onHighlightBuildingFacilities={(code, ids, floorId) => {
+              setCategoryHighlights(ids)
+              setRequestedFloorId(floorId)
+              openBuilding3D(code)
+            }}
+            onAddFacility={(code) => { openBuilding3D(code); startAdding(null, 'types') }}
             onOpen3D={openBuilding3D}
             pilot={pilot} pilotFailed={pilotFailed}
             onOpenRoom={(roomId) => {
@@ -193,53 +222,90 @@ function App() {
             building={building}
             facilities={facilities}
             selected={selected}
-            highlightedFacilityIds={highlightedFacilityIds}
-            onSelect={(selection) => setPlace(selection === null ? null : { selection, showDetails: true })}
-            pickingLocation={adding}
-            onPickLocation={setPicked}
-            addOpen={adding}
-            onAddFacility={() => {
-              // The button starts and stops adding; a new start forgets the last pin.
-              if (adding) {
-                setAdding(false)
-                return
-              }
-              setAdding(true)
-              setPicked(null)
-              setFilterOpen(false)
+            requestedFloorId={requestedFloorId}
+            overviewObscured={adding || showingDetails || filterOpen}
+            onShowOverview={() => {
+              closeAdding()
               setPlace(null)
+              setReturnRoom(null)
+              setFilterOpen(false)
             }}
+            highlightedFacilityIds={highlightedFacilityIds}
+            onSelect={(selection) => {
+              setReturnRoom(categoryHighlights.length && place?.selection.kind === 'room' ? place.selection : null)
+              setPlace(selection === null ? null : { selection, showDetails: true })
+            }}
+            pickingLocation={adding}
+            pickedLocation={picked}
+            interactionLocked={addLocked}
+            onPickLocation={(location) => {
+              if (addLocked) return
+              if (location && !adding) startAdding(location, 'offer')
+              else setPicked(location)
+            }}
+            addOpen={adding}
+            onAddFacility={() => startAdding(null, 'types')}
             onReady={revealBuilding}
             onClose={close3D}
             matchCounts={matchCounts}
-            highlightedRoomIds={highlightedRoomIds}
+            highlightedRoomIds={adding && addType === 'study' ? building.rooms.filter(canAddStudySpace).map((room) => room.id) : highlightedRoomIds}
             filterCount={filter.types.length}
             filterOpen={filterOpen && !showingDetails && !adding}
             onFilter={() => {
+              setCategoryHighlights([])
+              setReturnRoom(null)
               // The button opens and closes the filter; it also brings it back over a place card.
               if (filterOpen && !showingDetails) {
                 setFilterOpen(false)
                 return
               }
               setFilterOpen(true)
-              setAdding(false)
+              closeAdding()
               setPlace((p) => p && { ...p, showDetails: false })
             }}
             renderFloorInfo={(floorId) => (
               <FloorProgress facilities={facilities} floorId={floorId} guardianHidden={hideGuardian}
+                onReviewFacilities={setCategoryHighlights}
+                onAddFacility={() => startAdding(null, 'types')}
                 onToggleGuardian={() => {
                   rememberGuardianHidden(!hideGuardian)
                   setHideGuardian(!hideGuardian)
                 }} />
             )}
+            renderBuildingSummary={(dismiss, mapActions) => <BuildingOverviewSheet
+              building={building} facilities={facilities} highlightedIds={categoryHighlights}
+              status={shared.status} onRetry={shared.retry} onHighlight={setCategoryHighlights} onClose={dismiss}>{mapActions}</BuildingOverviewSheet>}
+            renderFloorSummary={(floor, enterFloor, dismiss, mapActions, floorInfo) => <FloorOverviewSheet key={floor.id}
+              floor={floor} floorInfo={floorInfo} rooms={building.rooms} facilities={facilities} highlightedIds={categoryHighlights}
+              status={shared.status} onRetry={shared.retry}
+              onSelect={(id) => { enterFloor(); setPlace({ selection: { kind: 'facility', id }, showDetails: true }) }}
+              onHighlight={(ids) => { enterFloor(); setCategoryHighlights(ids) }} onClose={dismiss}
+              >{mapActions}</FloorOverviewSheet>}
             renderPlaceDetails={(mapActions) => adding ? (
-              <AddLocationSheet building={building} location={picked} onClose={() => setAdding(false)}>
+              <AddLocationSheet building={building} location={picked} entry={addEntry} facilities={facilities}
+                onTypeChange={setAddType} onLockChange={setAddLocked} onClose={closeAdding} onSaved={(facility) => {
+                shared.acceptAddition(facility)
+                closeAdding()
+                setAddedNotice(true)
+                setPlace({ selection: { kind: 'facility', id: facility.id }, showDetails: true })
+              }}>
                 {mapActions}
               </AddLocationSheet>
             ) : details && place?.showDetails ? (
               <PlaceDetailsSheet key={`${details.kind}:${details.item.id}`}
                 details={details} building={building.building}
+                facilityCollection={{ facilities, status: shared.status, retry: shared.retry }}
+                onHighlightFacilities={setCategoryHighlights} highlightedFacilityIds={categoryHighlights}
+                onSelectFacility={(id) => { setReturnRoom(place.selection); setPlace({ selection: { kind: 'facility', id }, showDetails: true }) }}
+                onBack={returnRoom ? () => {
+                  setPlace({ selection: returnRoom, showDetails: true })
+                  setReturnRoom(null)
+                } : undefined}
                 onClose={() => setPlace({ ...place, showDetails: false })}
+                onAddHere={() => {
+                  const item = details.item
+                  startAdding({ floorId: item.floorId, roomId: details.kind === 'room' ? item.id : details.room?.id ?? null, point: item.point }, 'types')
+                }}
                 onUpdateState={details.kind === 'facility' && !isDemo(details.item)
                   ? (change, requestId) => shared.updateState(details.item.id, change, requestId)
                   : undefined}>
@@ -254,6 +320,7 @@ function App() {
           />
         </div>
       )}
+      {addedNotice && open !== null && <p className="add-success" role="status">Thanks for helping! Your facility was saved.</p>}
       {open !== null && entryStage !== 'visible' && (
         <BuildingTransition failed={buildingError} revealing={entryStage === 'revealing'} onBack={close3D} />
       )}

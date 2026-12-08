@@ -1,17 +1,24 @@
+import { useState } from 'react'
+import type { FacilityState } from '../../shared/types'
+import { Icon } from '../../shared/brand'
 import { UPDATE_CHOICES, type UpdateChoice, type UpdateStatus } from './updateChoices'
 
 /** The update section of a facility card (#146). No sign-in is needed to update a state. */
-export function StateUpdate({ status, onChoose, onRetry }: {
+export function StateUpdate({ status, current, onChoose, onRetry }: {
+  current: FacilityState
   status: UpdateStatus
   onChoose: (choice: UpdateChoice) => void
   /** Sends the failed save again, with the same request ID. */
   onRetry: () => void
 }) {
+  const [changing, setChanging] = useState(false)
+  const choice: UpdateChoice | null = current.presence === 'absent' ? 'absent' : current.presence === 'present' && current.condition !== 'unknown' ? current.condition : null
   const saving = status.phase === 'saving'
   return (
     <section className="state-update" aria-labelledby="state-update-question">
-      <h3 id="state-update-question">Is it working right now?</h3>
-      <div className="state-update-choices">
+      <h3 id="state-update-question" className={choice && !changing ? 'state-update-label-hidden' : undefined}>{choice ? 'Confirm or update this report' : 'Is it working right now?'}</h3>
+      {choice && !changing && <div className="state-confirm-actions"><button className="state-confirm" type="button" disabled={saving} onClick={() => onChoose(choice)}><Icon name="working" size={18} />Confirm status</button><button className="state-change" type="button" disabled={saving} onClick={() => setChanging(true)}>Update status</button></div>}
+      <div className="state-update-choices" hidden={choice !== null && !changing}>
         {UPDATE_CHOICES.map(({ choice, label }) => (
           <button key={choice} type="button" disabled={saving}
             aria-pressed={status.phase !== 'idle' && status.choice === choice}
