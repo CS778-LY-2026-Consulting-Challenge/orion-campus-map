@@ -98,7 +98,7 @@ function Picker({ building, facilities, choice, headingRef, onApply, onClose }: 
         </fieldset>
         <label className="filter-switch">
           <span className="filter-type-text">
-            <strong>Only ones marked Working</strong>
+            <strong>Working only</strong>
             <small>Hides Not working, Unknown and Not there</small>
           </span>
           <input type="checkbox" role="switch" checked={draft.onlyWorking}
