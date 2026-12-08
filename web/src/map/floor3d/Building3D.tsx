@@ -20,6 +20,7 @@ import '../../theme/tokens.css'
 import './building3d.css'
 import { roomFraming } from './camera'
 import { FloorSwitcher } from './FloorSwitcher'
+import { MapLegend } from './MapLegend'
 import { pickAt } from './pick'
 import { useBuildingHighlights } from './useBuildingHighlights'
 import { makeFrame, type XY } from './frame'
@@ -377,6 +378,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
           {filterCount > 0 && <span className="b3d-filter-count" aria-hidden="true">{filterCount}</span>}
         </button>
       )}
+      <MapLegend />
       <button type="button" className="b3d-reset" onClick={resetView} aria-label="Reset view" title="Reset view">
         <Icon name="locate" size={22} />
       </button>
