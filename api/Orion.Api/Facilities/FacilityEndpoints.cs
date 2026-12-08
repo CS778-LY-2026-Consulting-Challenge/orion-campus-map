@@ -28,7 +28,12 @@ public static class FacilityEndpoints
     public const string WritePolicy = "writes";
     public const string TeamPolicy = "team";
 
-    static readonly string[] Types = ["water", "microwave", "toilet", "study", "other"];
+    /// <summary>
+    /// The types of an Added facility. Toilets and study spaces are rooms in
+    /// the University's map data, so they are not facility types; rows saved
+    /// with those types before are kept but never listed.
+    /// </summary>
+    static readonly string[] Types = ["microwave", "printer", "vending", "water", "other"];
     static readonly string[] Conditions = ["unknown", "working", "not-working"];
     static readonly string[] Presences = ["unknown", "present", "absent"];
 
@@ -43,8 +48,9 @@ public static class FacilityEndpoints
 
     static async Task<IResult> ListFacilities(string buildingId, OrionDb db, CancellationToken cancel)
     {
+        // A team undo can make an older toilet or study row current again.
         var facilities = await db.Facilities
-            .Where(f => f.BuildingId == buildingId && !f.Removed)
+            .Where(f => f.BuildingId == buildingId && !f.Removed && Types.Contains(f.Type))
             .OrderBy(f => f.FloorId).ThenBy(f => f.Name)
             .ToListAsync(cancel);
         return Results.Ok(facilities.Select(ToResponse));
