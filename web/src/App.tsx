@@ -10,6 +10,8 @@ import { demoFacilitiesFor, isDemo } from './features/places/demoFacilities'
 import { resolvePlaceDetails } from './features/places/placeDetails'
 import { useSharedFacilities } from './features/places/sharedFacilities'
 import { PlaceDetailsSheet } from './features/places/PlaceDetailsSheet'
+import { FloorProgress } from './features/progress/FloorProgress'
+import { guardianHidden, rememberGuardianHidden } from './features/progress/progress'
 import { FILTER_TYPES, countByFloor, filterPlaces, matchedFacilityIds, matchedRoomIds, type FilterChoice, type PlaceResult } from './features/filter/filter'
 import { FilterSheet } from './features/filter/FilterSheet'
 import { AddLocationSheet } from './features/add/AddLocationSheet'
@@ -42,7 +44,9 @@ function App() {
   // refresh (#146, #147) shows while the card is open.
   const [place, setPlace] = useState<{ selection: NonNullable<MapSelection>; showDetails: boolean } | null>(null)
   const shared = useSharedFacilities(building?.building.id ?? null)
-  // #133 replaces the demo facilities with saved seed facilities.
+  // The facilities of the open building: the saved ones, then the demo ones
+  // until #133 replaces them. Floor progress (#179) and the filter read this
+  // list, so they follow each added facility and each state change.
   const demoFacilities = useMemo(() => building ? demoFacilitiesFor(building) : [], [building])
   const facilities = useMemo(() => [...shared.facilities, ...demoFacilities], [shared.facilities, demoFacilities])
   const details = place && building && resolvePlaceDetails(place.selection, building, facilities)
@@ -50,6 +54,8 @@ function App() {
   // The facility type filter (#160): chosen on the campus map or in 3D.
   const [filter, setFilter] = useState<FilterChoice>({ types: [], onlyWorking: false })
   const [filterOpen, setFilterOpen] = useState(false)
+  // The floor guardian (#179) can be hidden, and stays hidden on this device.
+  const [hideGuardian, setHideGuardian] = useState(() => guardianHidden())
   // Adding a facility (#168): while adding, a tap on the 3D floor picks its
   // location. The add form (#150) will choose the type and save it.
   const [adding, setAdding] = useState(false)
@@ -219,6 +225,13 @@ function App() {
               setAdding(false)
               setPlace((p) => p && { ...p, showDetails: false })
             }}
+            renderFloorInfo={(floorId) => (
+              <FloorProgress facilities={facilities} floorId={floorId} guardianHidden={hideGuardian}
+                onToggleGuardian={() => {
+                  rememberGuardianHidden(!hideGuardian)
+                  setHideGuardian(!hideGuardian)
+                }} />
+            )}
             renderPlaceDetails={(mapActions) => adding ? (
               <AddLocationSheet building={building} location={picked} onClose={() => setAdding(false)}>
                 {mapActions}
