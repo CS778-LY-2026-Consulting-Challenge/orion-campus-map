@@ -20,19 +20,17 @@ describe('adding a facility', () => {
     expect(() => validateFacility(building, { ...input, floorId: 'hidden' })).toThrow()
     expect(() => validateFacility(building, { ...input, roomId: 'missing' })).toThrow()
   })
-  it('only allows study facilities in designated unrestricted study rooms', () => {
-    expect(() => validateFacility(building, { ...input, type: 'study' })).toThrow()
-    expect(validateFacility(building, { ...input, type: 'study', roomId: 'demo-0/study' }).type).toBe('study')
-    for (const name of ['Prayer room', 'Community space', 'Disability resource room', 'Staff only study']) {
-      expect(() => validateFacility({ ...building, rooms: [{ ...building.rooms[0], name }] }, { ...input, type: 'study', roomId: 'demo-0/study' })).toThrow()
+  it('accepts every Added facility type, in a room or not', () => {
+    for (const type of ['microwave', 'printer', 'vending', 'water', 'other'] as const) {
+      expect(validateFacility(building, { ...input, type, roomId: 'demo-0/study' }).type).toBe(type)
     }
   })
 })
 
 it('saves a custom facility as Other with a trimmed name', () => {
-  expect(validateFacility(building, { ...input, type: 'other', name: '  Printer  ' })).toMatchObject({ type: 'other', name: 'Printer', details: null })
+  expect(validateFacility(building, { ...input, type: 'other', name: '  Binding machine  ' })).toMatchObject({ type: 'other', name: 'Binding machine', details: null })
 })
 
-it('keeps arbitrary type names out of the shared categories', () => {
-  expect(() => validateFacility(building, { ...input, type: 'printer' })).toThrow()
+it('refuses toilets and study spaces, which are rooms in the map data, and arbitrary type names', () => {
+  for (const type of ['toilet', 'study', 'binding']) expect(() => validateFacility(building, { ...input, type })).toThrow()
 })

@@ -27,11 +27,17 @@ function stubFetch(response: Response) {
   return fetch
 }
 
-it("loads a building's facilities", async () => {
+it("loads a building's facilities, saying which types the app understands", async () => {
   const fetch = stubFetch(Response.json([facility]))
 
   await expect(listFacilities('T1')).resolves.toEqual([facility])
-  expect(fetch).toHaveBeenCalledWith('/api/buildings/T1/facilities', expect.anything())
+  expect(fetch).toHaveBeenCalledWith('/api/buildings/T1/facilities?types=microwave,printer,vending,water,other', expect.anything())
+})
+
+it('skips a facility of a type the app does not know, so an older or newer API cannot break the whole list', async () => {
+  stubFetch(Response.json([{ ...facility, id: 'old-toilet', type: 'toilet' }, facility]))
+
+  await expect(listFacilities('T1')).resolves.toEqual([facility])
 })
 
 it('rejects facility data that does not match the shared types', async () => {

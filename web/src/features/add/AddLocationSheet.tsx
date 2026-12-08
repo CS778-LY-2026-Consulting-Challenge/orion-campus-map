@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../../shared/brand'
 import { facilityTypeLabels } from '../../shared/placeLabels'
-import type { BuildingData, Facility, FacilityType, PickedLocation } from '../../shared/types'
-import { studyLocationAllowed } from './form'
+import { facilityTypeSchema, type BuildingData, type Facility, type FacilityType, type PickedLocation } from '../../shared/types'
 import { useFacilitySubmission } from './useFacilitySubmission'
 import { isDemo } from '../places/demoFacilities'
 import { describeLocation } from './location'
@@ -32,7 +31,6 @@ export function AddLocationSheet({ building, location, entry, facilities, onClos
   const shownLocation = pending?.input ?? location
   const facilityName = type === 'other' ? name.trim() : type ? facilityTypeLabels[type] : ''
   const choosingLocation = screen === 'review' && !shownLocation
-  const invalidStudy = type === 'study' && shownLocation !== null && !studyLocationAllowed(building, shownLocation)
   const duplicate = shownLocation && type !== null && facilities.some((item) =>
     item.type === type && !isDemo(item)
     && (type !== 'other' || item.name.trim().toLowerCase() === facilityName.toLowerCase())
@@ -67,7 +65,7 @@ export function AddLocationSheet({ building, location, entry, facilities, onClos
         {shownLocation && screen !== 'types' && <p className="add-location" role="status"><Icon name="present" size={17} />{describeLocation(building, shownLocation)}</p>}
         {screen === 'offer' && <button className="add-primary" type="button" onClick={showTypes}><Icon name="add" size={18} />Add a facility here</button>}
         {screen === 'types' && <div className="add-types" role="group" aria-label="Choose a facility type">
-          {(['water', 'microwave', 'toilet', 'study', 'other'] as const).map((value) => (
+          {facilityTypeSchema.options.map((value) => (
             <button type="button" key={value} onClick={() => chooseType(value)}><span className="add-type-icon"><Icon name={value} size={23} /></span><span>{facilityTypeLabels[value]}</span>{value === 'other' && <span className="add-type-next">＋</span>}</button>
           ))}
         </div>}
@@ -78,18 +76,17 @@ export function AddLocationSheet({ building, location, entry, facilities, onClos
           setScreen('review')
         }}>
           <label htmlFor="facility-name">Facility name</label>
-          <input id="facility-name" required maxLength={60} value={name} placeholder="For example, printer or vending machine" onChange={(event) => setName(event.target.value)} />
+          <input id="facility-name" required maxLength={60} value={name} placeholder="For example, binding machine or charging station" onChange={(event) => setName(event.target.value)} />
           <div className="add-actions"><button className="add-secondary" type="button" onClick={showTypes}>Back</button><button className="add-primary" type="submit">{location ? 'Continue' : 'Choose location'}</button></div>
         </form>}
         {screen === 'review' && <>
           {choosingLocation && <p className="add-help">Tap a spot on the floor. You can move the pin before confirming.</p>}
-          {type === 'study' && <p className={invalidStudy ? 'add-error' : 'add-help'} role={invalidStudy ? 'alert' : undefined}>Choose a highlighted study room. Prayer rooms, community spaces and disability resource rooms cannot be listed as study spaces.</p>}
-          {shownLocation && !invalidStudy && <p className="add-help">{type === 'other' ? 'Listed under Other. ' : ''}Starts as Unknown. Others can update it later.</p>}
+          {shownLocation && <p className="add-help">{type === 'other' ? 'Listed under Other. ' : ''}Starts as Unknown. Others can update it later.</p>}
           {duplicate && <p className="add-duplicate">A {facilityName.toLowerCase()} is already nearby. Only confirm if this is a different facility.</p>}
           {error && <p className="add-error" role="alert">{error}</p>}
           <div className="add-actions">
             {!pending && <button className="add-secondary" type="button" onClick={showTypes}>Change type</button>}
-            {shownLocation && <button className="add-primary" type="button" disabled={saving || invalidStudy} onClick={() => {
+            {shownLocation && <button className="add-primary" type="button" disabled={saving} onClick={() => {
               if (shownLocation && type) void submit({ ...shownLocation, type, name: facilityName, details: null })
             }}>{saving ? 'Adding…' : pending ? 'Retry adding' : 'Confirm addition'}<Icon name={saving ? 'uncertain' : 'working'} size={18} /></button>}
           </div>

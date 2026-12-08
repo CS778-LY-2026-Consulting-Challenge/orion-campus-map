@@ -67,6 +67,12 @@ A signed-in student whom the team has approved to add facilities and check chang
 **Flag**:
 A student's "This looks wrong", asking the team to check something. It removes nothing.
 
+**Facility type**:
+The kind of an Added facility: microwave, printer, vending machine, water or other. Toilets and study spaces are not facility types, because the University's map data already has them: toilets as rooms now and as Official facilities later (ADR 0002), and study spaces as rooms.
+
+**Room kind**:
+What a room is used for, taken from the University's map data, such as a study space, a toilet or a teaching room. Nobody adds rooms. The filter offers study spaces and toilets as room kinds, apart from facility types.
+
 **Open study space**:
 A designated study place that students can use. Prayer rooms, community spaces and disability resource rooms are never one.
 

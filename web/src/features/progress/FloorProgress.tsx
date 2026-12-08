@@ -16,7 +16,8 @@ type Props = {
   guardianHidden: boolean
   onToggleGuardian: () => void
   onReviewFacilities: (ids: string[]) => void
-  onAddFacility: () => void
+  /** Left out where the API takes no new facilities. */
+  onAddFacility?: () => void
 }
 
 export function FloorProgress({ facilities, floorId, guardianHidden, onToggleGuardian, onReviewFacilities, onAddFacility }: Props) {
@@ -48,8 +49,8 @@ export function FloorProgress({ facilities, floorId, guardianHidden, onToggleGua
       <Icon name="locate" size={16} />Review facilities
       <Icon name="back" className="room-facility-chevron" size={14} />
     </button>}
-    <button type="button" className="floor-progress-action" onClick={onAddFacility}>
+    {onAddFacility && <button type="button" className="floor-progress-action" onClick={onAddFacility}>
       <Icon name="add" size={16} />Add a facility<Icon name="back" className="room-facility-chevron" size={14} />
-    </button>
+    </button>}
   </section>
 }

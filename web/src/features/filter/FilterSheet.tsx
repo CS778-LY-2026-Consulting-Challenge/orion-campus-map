@@ -1,11 +1,13 @@
-// The facility type filter in the 3D view (#160), after the #94 design: pick
-// several types, then see the places that matched and which types each has.
+// The filter in the 3D view (#160), after the #94 design: pick room kinds from
+// the map data and facility types students report, then see the places that
+// matched and what each has.
 // It sits where the place card sits (the place-sheet layout from #210).
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Icon, type IconName } from '../../shared/brand'
-import { facilityTypeLabels } from '../../shared/placeLabels'
-import type { BuildingData, Facility, FacilityType } from '../../shared/types'
-import { FILTER_TYPES, filterPlaces, type FilterChoice, type PlaceResult, type ShownState } from './filter'
+import { facilityTypeLabels, roomKindLabels } from '../../shared/placeLabels'
+import type { BuildingData, Facility } from '../../shared/types'
+import { NO_FILTER, chosenCount, filterPlaces, type FilterChoice, type PlaceResult, type ShownState } from './filter'
+import { ALL_FILTER_OPTIONS, FILTER_OPTION_GROUPS } from './filterOptions'
 import '../places/place-details.css'
 import './filter.css'
 
@@ -30,13 +32,13 @@ type Props = {
 
 export function FilterSheet({ building, facilities, choice, results, onChange, onOpenPlace, onClose, children }: Props) {
   const [editing, setEditing] = useState(false)
-  // With no type chosen there are no results to show, so the sheet asks for one.
-  const picking = editing || choice.types.length === 0
+  // With nothing chosen there are no results to show, so the sheet asks for a choice.
+  const picking = editing || chosenCount(choice) === 0
   const headingRef = useRef<HTMLHeadingElement>(null)
   useEffect(() => { headingRef.current?.focus() }, [picking])
 
   return (
-    <section className="place-sheet filter-sheet" aria-label="Filter facility types"
+    <section className="place-sheet filter-sheet" aria-label="Filter places"
       onKeyDown={(event) => {
         // The 3D map listens on the window. Keep its shortcuts out of the sheet.
         event.stopPropagation()
@@ -72,34 +74,35 @@ function Picker({ building, facilities, choice, headingRef, onApply, onClose }: 
 }) {
   const [draft, setDraft] = useState(choice)
   const total = useMemo(() => filterPlaces(building, facilities, draft).length, [building, facilities, draft])
-  const perType = useMemo(() => Object.fromEntries(FILTER_TYPES.map((t) =>
-    [t, filterPlaces(building, facilities, { types: [t], onlyWorking: draft.onlyWorking }).length])) as Record<FacilityType, number>,
+  const perOption = useMemo(() => new Map(ALL_FILTER_OPTIONS.map((option) =>
+    [option.key, filterPlaces(building, facilities, option.toggle({ ...NO_FILTER, onlyWorking: draft.onlyWorking })).length])),
   [building, facilities, draft.onlyWorking])
-  const toggle = (type: FacilityType) => setDraft({
-    ...draft, types: draft.types.includes(type) ? draft.types.filter((t) => t !== type) : FILTER_TYPES.filter((t) => t === type || draft.types.includes(t)),
-  })
+  const none = chosenCount(draft) === 0
 
   return (
     <>
       <Heading title="Show on the map" headingRef={headingRef} onClose={onClose} />
       <div className="place-sheet-scroll">
-        <fieldset className="filter-types">
-          <legend>Places with any of these show. Each says which it has.</legend>
-          {FILTER_TYPES.map((type) => (
-            <label key={type} className="filter-type" data-type={type}>
-              <input type="checkbox" checked={draft.types.includes(type)} onChange={() => toggle(type)} />
-              <span className="filter-type-icon" aria-hidden="true"><Icon name={type} size={22} /></span>
-              <span className="filter-type-text">
-                <strong>{facilityTypeLabels[type]}</strong>
-                <small>{perType[type]} {perType[type] === 1 ? 'place' : 'places'} in the building</small>
-              </span>
-            </label>
-          ))}
-        </fieldset>
+        <p className="filter-intro">Places with any of these show. Each says which it has.</p>
+        {FILTER_OPTION_GROUPS.map((group) => (
+          <fieldset key={group.key} className="filter-types">
+            <legend>{group.title}</legend>
+            {group.options.map((option) => (
+              <label key={option.key} className="filter-type" data-type={option.key}>
+                <input type="checkbox" checked={option.chosen(draft)} onChange={() => setDraft(option.toggle(draft))} />
+                <span className="filter-type-icon" aria-hidden="true"><Icon name={option.key} size={22} /></span>
+                <span className="filter-type-text">
+                  <strong>{option.label}</strong>
+                  <small>{perOption.get(option.key)} {perOption.get(option.key) === 1 ? 'place' : 'places'} in the building</small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        ))}
         <label className="filter-switch">
           <span className="filter-type-text">
-            <strong>Only ones marked Working</strong>
-            <small>Hides Not working, Unknown and Not there</small>
+            <strong>Only facilities marked Working</strong>
+            <small>Hides Not working, Unknown and Not there. Rooms always show.</small>
           </span>
           <input type="checkbox" role="switch" checked={draft.onlyWorking}
             onChange={() => setDraft({ ...draft, onlyWorking: !draft.onlyWorking })} />
@@ -107,12 +110,11 @@ function Picker({ building, facilities, choice, headingRef, onApply, onClose }: 
       </div>
       <footer className="filter-actions">
         <button type="button" className="filter-secondary" onClick={() => {
-          const none = { types: [], onlyWorking: false }
-          setDraft(none)
-          onApply(none)
+          setDraft(NO_FILTER)
+          onApply(NO_FILTER)
         }}>Clear</button>
-        <button type="button" className="filter-primary" disabled={draft.types.length === 0} onClick={() => onApply(draft)}>
-          {draft.types.length === 0 ? 'Pick a type' : `Show ${total} ${total === 1 ? 'place' : 'places'}`}
+        <button type="button" className="filter-primary" disabled={none} onClick={() => onApply(draft)}>
+          {none ? 'Pick a room or facility' : `Show ${total} ${total === 1 ? 'place' : 'places'}`}
         </button>
       </footer>
     </>
@@ -125,18 +127,19 @@ function Results({ building, choice, results, headingRef, onChange, onEdit, onOp
 }) {
   const floorName = new Map(building.floors.map((f) => [f.id, f.name]))
   const floors = new Set(results.map((r) => r.floorId)).size
-  const chosen = choice.types.map((t) => facilityTypeLabels[t]).join(' or ')
+  const chosenOptions = ALL_FILTER_OPTIONS.filter((option) => option.chosen(choice))
+  const chosen = chosenOptions.map((option) => option.label).join(' or ')
   const title = results.length === 0 ? 'No matches here'
     : `${results.length} ${results.length === 1 ? 'place' : 'places'} on ${floors} ${floors === 1 ? 'floor' : 'floors'}`
 
   return (
     <>
       <Heading title={title} headingRef={headingRef} onClose={onClose} />
-      <div className="filter-chips" role="group" aria-label="Chosen types">
-        {choice.types.map((type) => (
-          <button key={type} type="button" className="filter-chip" aria-label={`Remove ${facilityTypeLabels[type]}`}
-            onClick={() => onChange({ ...choice, types: choice.types.filter((t) => t !== type) })}>
-            <Icon name={type} size={16} />{facilityTypeLabels[type]}<Icon name="close" size={14} />
+      <div className="filter-chips" role="group" aria-label="Chosen rooms and facilities">
+        {chosenOptions.map((option) => (
+          <button key={option.key} type="button" className="filter-chip" aria-label={`Remove ${option.label}`}
+            onClick={() => onChange(option.toggle(choice))}>
+            <Icon name={option.key} size={16} />{option.label}<Icon name="close" size={14} />
           </button>
         ))}
         {choice.onlyWorking && <span className="filter-chip is-static">Working only</span>}
@@ -144,7 +147,7 @@ function Results({ building, choice, results, headingRef, onChange, onEdit, onOp
       </div>
       <div className="place-sheet-scroll" role="region" aria-label="Places that matched" tabIndex={0}>
         {results.length === 0 ? (
-          <p className="filter-empty">No places with {chosen} in {building.building.name}{choice.onlyWorking ? ' are marked Working' : ''}. Try other types{choice.onlyWorking ? ', or show all states' : ''}.</p>
+          <p className="filter-empty">No places with {chosen} in {building.building.name}{choice.onlyWorking ? ' are marked Working' : ''}. Try other choices{choice.onlyWorking ? ', or show all states' : ''}.</p>
         ) : (
           <ul className="filter-results">
             {results.map((place) => (
@@ -152,11 +155,16 @@ function Results({ building, choice, results, headingRef, onChange, onEdit, onOp
                 <button type="button" className="filter-result" onClick={() => onOpenPlace(place)}>
                   <span className="filter-result-title">
                     <strong>{place.name}</strong>
-                    {place.hasAll && choice.types.length > 1 && <span className="filter-all">Has all</span>}
+                    {place.hasAll && chosenCount(choice) > 1 && <span className="filter-all">Has all</span>}
                   </span>
                   <small>Floor {floorName.get(place.floorId)}{place.code ? ` · ${place.code}` : ''}</small>
                   <span className="filter-tags">
-                    {place.matches.map((m) => (
+                    {place.roomKind && (
+                      <span className="filter-tag is-room">
+                        <Icon name={place.roomKind} size={14} />{roomKindLabels[place.roomKind]}
+                      </span>
+                    )}
+                    {place.facilities.map((m) => (
                       <span key={m.type} className={`filter-tag${m.state ? ` is-${m.state}` : ''}`}>
                         <Icon name={m.type} size={14} />{facilityTypeLabels[m.type]}
                         {m.state && <><Icon name={stateIcons[m.state]} size={13} /><span className="filter-tag-state">{stateWords[m.state]}</span></>}

@@ -10,7 +10,8 @@ export function isRestricted(room: Room) {
   return RESTRICTED.test(`${room.name} ${room.details ?? ''}`)
 }
 
-export function canAddStudySpace(room: Room): boolean {
+/** An open study space (see GLOSSARY.md): a designated study room the public can use. */
+export function isOpenStudySpace(room: Room): boolean {
   return room.kind === 'study' && !isRestricted(room)
     && !/prayer|community|disab|resource room/i.test(`${room.name} ${room.details ?? ''}`)
 }

@@ -18,19 +18,6 @@ it('keeps individual machine rows for an exact-location collection', () => {
   expect(html).not.toContain('Highlight 2')
 })
 
-it('includes this building’s mapped study spaces in the shared category list without counting a saved room twice', () => {
-  const room = { id: 'study-room', floorId: 'test-0', code: null, name: 'Study room', kind: 'study' as const, shape: null, point: [0, 0] as [number, number], details: null }
-  const study: Facility = { ...facility, id: 'study-record', type: 'study', roomId: room.id }
-  const html = renderToStaticMarkup(<FacilityList facilities={[facility, study]} studyRooms={[room, { ...room, id: 'another-study-room' }]} onSelect={() => {}} onHighlight={() => {}} />)
-  expect(html).toContain('Recorded facilities <span>3</span>')
-  expect(html).toContain('Study space')
-  expect(html).toContain('facility-category-total">2</span>')
-  expect(html).not.toContain('Explore study areas')
-  expect(html).toContain('Highlight 2 Study space facilities on map')
-  expect(html).toContain('1 working · 1 unknown')
-  expect(html).not.toContain('facility-count-row')
-})
-
 it('shows the same category selection when the list is recreated on another view', () => {
   const render = (ids: string[]) => renderToStaticMarkup(<FacilityList facilities={[facility]}
     highlightedIds={ids} onSelect={() => {}} onHighlight={() => {}} />)

@@ -1,28 +1,31 @@
 import { Icon } from '../../shared/brand'
-import { facilityTypeLabels } from '../../shared/placeLabels'
-import type { FacilityType } from '../../shared/types'
-
-const types: FacilityType[] = ['water', 'microwave', 'study', 'toilet']
+import type { FilterChoice } from '../filter/filter'
+import { FILTER_OPTION_GROUPS } from '../filter/filterOptions'
 
 type Props = {
-  /** Several types can be on at once (#160). */
-  selected: FacilityType[]
-  onToggle: (type: FacilityType) => void
+  /** Several rooms and facility types can be on at once (#160). */
+  filter: FilterChoice
+  onChange: (filter: FilterChoice) => void
   onAsk: () => void
 }
 
-export function FacilityTypeChips({ selected, onToggle, onAsk }: Props) {
+/** The filter's choices as chips on the home screen: rooms from the map data, then facilities students report. */
+export function FacilityTypeChips({ filter, onChange, onAsk }: Props) {
   return (
-    <div className="app-category-chips" role="group" aria-label="Facility types">
+    <div className="app-category-chips" role="group" aria-label="Filter places">
       <button type="button" className="app-ask-chip" onClick={onAsk}>
         <Icon name="star" size={17} />Ask Map
       </button>
-      {types.map((id) => (
-        <button key={id} type="button" className={selected.includes(id) ? 'is-active' : ''}
-          data-type={id} aria-pressed={selected.includes(id)}
-          onClick={() => onToggle(id)}>
-          <Icon name={id} size={17} />{facilityTypeLabels[id]}
-        </button>
+      {FILTER_OPTION_GROUPS.map((group) => (
+        <div key={group.key} className="app-category-group" role="group" aria-label={group.title}>
+          {group.options.map((option) => (
+            <button key={option.key} type="button" className={option.chosen(filter) ? 'is-active' : ''}
+              data-type={option.key} aria-pressed={option.chosen(filter)}
+              onClick={() => onChange(option.toggle(filter))}>
+              <Icon name={option.key} size={17} />{option.label}
+            </button>
+          ))}
+        </div>
       ))}
     </div>
   )

@@ -28,7 +28,18 @@ public static class FacilityEndpoints
     public const string WritePolicy = "writes";
     public const string TeamPolicy = "team";
 
-    static readonly string[] Types = ["water", "microwave", "toilet", "study", "other"];
+    /// <summary>
+    /// The types of an Added facility. Toilets and study spaces are rooms in
+    /// the University's map data, so they are not facility types; rows saved
+    /// with those types before are kept but never listed.
+    /// </summary>
+    static readonly string[] Types = ["microwave", "printer", "vending", "water", "other"];
+    /// <summary>
+    /// The types a page opened before printers and vending machines (#245)
+    /// understands. Such a page sends no list of types, and would reject the
+    /// whole list if it held any other type.
+    /// </summary>
+    static readonly string[] TypesForOlderPages = ["water", "microwave", "other"];
     static readonly string[] Conditions = ["unknown", "working", "not-working"];
     static readonly string[] Presences = ["unknown", "present", "absent"];
 
@@ -41,10 +52,13 @@ public static class FacilityEndpoints
         app.MapPost("/api/updates/{id:long}/undo", Undo).RequireRateLimiting(TeamPolicy);
     }
 
-    static async Task<IResult> ListFacilities(string buildingId, OrionDb db, CancellationToken cancel)
+    /// <param name="types">The types the page understands, comma-separated, so a page opened before a type existed is never sent one.</param>
+    static async Task<IResult> ListFacilities(string buildingId, string? types, OrionDb db, CancellationToken cancel)
     {
+        // Only current types: a team undo can make an older toilet or study row current again.
+        var shown = Types.Intersect(types?.Split(',') ?? TypesForOlderPages).ToArray();
         var facilities = await db.Facilities
-            .Where(f => f.BuildingId == buildingId && !f.Removed)
+            .Where(f => f.BuildingId == buildingId && !f.Removed && shown.Contains(f.Type))
             .OrderBy(f => f.FloorId).ThenBy(f => f.Name)
             .ToListAsync(cancel);
         return Results.Ok(facilities.Select(ToResponse));
