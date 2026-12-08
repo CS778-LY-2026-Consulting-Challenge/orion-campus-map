@@ -28,3 +28,9 @@ it('invites exploration for an empty floor while respecting the hidden guardian 
   expect(html).not.toContain('<img')
   expect(html).not.toContain('Review 0')
 })
+
+it('offers no Add a facility on a floor of a building the API takes no additions for', () => {
+  const html = renderToStaticMarkup(<FloorProgress facilities={[]} floorId="test-floor" guardianHidden={false}
+    onToggleGuardian={() => {}} onReviewFacilities={() => {}} />)
+  expect(html).not.toContain('Add a facility')
+})

@@ -8,8 +8,6 @@ import { categoryIsHighlighted, summarizeFacilities, summarizeRooms, type Summar
 
 type Props = {
   facilities: Facility[]
-  /** Rooms from the map data to summarise apart from the facilities, such as a building's rooms. */
-  mapRooms?: Room[]
   rooms?: Room[]
   highlightedIds?: string[]
   onSelect: (id: string) => void
@@ -70,11 +68,9 @@ function CategoryRows({ categories, rooms, highlightedIds, onHighlight }: {
   </>
 }
 
-export function FacilityList({ facilities, onSelect, onHighlight, highlightedIds = [], mapRooms = [], rooms = [] }: Props) {
+export function FacilityList({ facilities, onSelect, onHighlight, highlightedIds = [], rooms = [] }: Props) {
   const { real, demo, categories, total } = summarizeFacilities(facilities)
-  const roomCategories = summarizeRooms(mapRooms)
-  return <>
-  <section className="room-facilities" aria-label="Facilities at this place">
+  return <section className="room-facilities" aria-label="Facilities at this place">
     <h3>Recorded facilities <span>{total}</span></h3>
     {total === 0 ? <p className="room-facility-empty">No facilities recorded yet.</p>
       : onHighlight ? <CategoryRows categories={categories} rooms={rooms} highlightedIds={highlightedIds} onHighlight={onHighlight} />
@@ -85,9 +81,14 @@ export function FacilityList({ facilities, onSelect, onHighlight, highlightedIds
       <FacilityRows facilities={demo} onSelect={onSelect} />
     </details>}
   </section>
-  {onHighlight && roomCategories.length > 0 && <section className="room-facilities map-rooms" aria-label="Rooms on the University map">
+}
+
+/** Open study spaces and public toilets from the map data. They are rooms, not facilities, and need no facility API. */
+export function MapRoomList({ rooms, highlightedIds = [], onHighlight }: { rooms: Room[]; highlightedIds?: string[]; onHighlight: (ids: string[]) => void }) {
+  const categories = summarizeRooms(rooms)
+  if (categories.length === 0) return null
+  return <section className="room-facilities map-rooms" aria-label="Rooms on the University map">
     <h3>Rooms on the University map</h3>
-    <CategoryRows categories={roomCategories} rooms={rooms} highlightedIds={highlightedIds} onHighlight={onHighlight} />
-  </section>}
-  </>
+    <CategoryRows categories={categories} rooms={rooms} highlightedIds={highlightedIds} onHighlight={onHighlight} />
+  </section>
 }

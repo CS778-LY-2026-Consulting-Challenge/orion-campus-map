@@ -26,8 +26,11 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    async Task<JsonElement[]> List() =>
-        (await client.GetFromJsonAsync<JsonElement[]>("/api/buildings/315/facilities"))!;
+    const string AllTypes = "microwave,printer,vending,water,other";
+
+    async Task<JsonElement[]> List(string? types = AllTypes) =>
+        (await client.GetFromJsonAsync<JsonElement[]>(
+            types is null ? "/api/buildings/315/facilities" : $"/api/buildings/315/facilities?types={types}"))!;
 
     Task<HttpResponseMessage> Patch(string id, object change) =>
         client.PatchAsJsonAsync($"/api/facilities/{id}/state", change);
@@ -96,6 +99,19 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         await Add(new { type, floorId = "315-1", roomId = (string?)null, point = new[] { 174.77, -36.85 }, name, details = (string?)null });
 
         Assert.Equal(type, Text(Assert.Single(await List()), "type"));
+    }
+
+    [Fact]
+    public async Task A_page_lists_only_the_types_it_says_it_understands()
+    {
+        await Add(NewWater());
+        await Add(new { type = "printer", floorId = "315-1", roomId = (string?)null, point = new[] { 174.77, -36.85 }, name = "Printer", details = (string?)null });
+
+        Assert.Equal(["printer", "water"], (await List()).Select(f => Text(f, "type")).Order());
+        Assert.Equal(["water"], (await List("water,microwave")).Select(f => Text(f, "type")));
+        // A page opened before printers and vending machines sends no list, and
+        // would reject the whole list if it held a type it does not know.
+        Assert.Equal(["water"], (await List(types: null)).Select(f => Text(f, "type")));
     }
 
     [Fact]

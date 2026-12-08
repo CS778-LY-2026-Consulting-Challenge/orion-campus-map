@@ -24,6 +24,12 @@ import type { BuildingData, MapSelection, PickedLocation } from './shared/types'
 // The pilot building, Kate Edger Information Commons (#79): the only building
 // with a 3D view in the MVP.
 const PILOT_BUILDING_CODE = '315'
+/**
+ * Buildings whose floors the API takes new facilities on (ShownFloors in
+ * api/Orion.Api/appsettings.json). Kept apart from the buildings that open in
+ * 3D, so a building shown only in 3D never offers an addition that fails (#246).
+ */
+const BUILDINGS_TAKING_ADDITIONS: ReadonlySet<string> = new Set([PILOT_BUILDING_CODE])
 
 function App() {
   const [campus, setCampus] = useState<CampusMapData | null>(null)
@@ -135,6 +141,7 @@ function App() {
     openingFocus.current = null
   }, [open])
 
+  const canAddHere = open !== null && BUILDINGS_TAKING_ADDITIONS.has(open)
   const startAdding = (location: PickedLocation | null, entry: 'offer' | 'types') => {
     setReturnRoom(null)
     setAddedNotice(false)
@@ -172,6 +179,7 @@ function App() {
           <AppShell buildings={campus?.buildings ?? []} loading={!campus && !campusError}
             filter={filter} onChangeFilter={setFilter}
             selectedBuilding={selectedBuilding} has3D={selectedBuildingCode === PILOT_BUILDING_CODE}
+            canAdd={selectedBuildingCode !== null && BUILDINGS_TAKING_ADDITIONS.has(selectedBuildingCode)}
             showWelcome={showWelcome} onDismissWelcome={() => {
               rememberWelcomeClosed()
               setShowWelcome(false)
@@ -237,11 +245,12 @@ function App() {
             interactionLocked={addLocked}
             onPickLocation={(location) => {
               if (addLocked) return
-              if (location && !adding) startAdding(location, 'offer')
-              else setPicked(location)
+              if (location && !adding) {
+                if (canAddHere) startAdding(location, 'offer')
+              } else setPicked(location)
             }}
             addOpen={adding}
-            onAddFacility={() => startAdding(null, 'types')}
+            onAddFacility={canAddHere ? () => startAdding(null, 'types') : undefined}
             onReady={revealBuilding}
             onClose={close3D}
             matchCounts={matchCounts}
@@ -263,7 +272,7 @@ function App() {
             renderFloorInfo={(floorId) => (
               <FloorProgress facilities={facilities} floorId={floorId} guardianHidden={hideGuardian}
                 onReviewFacilities={setCategoryHighlights}
-                onAddFacility={() => startAdding(null, 'types')}
+                onAddFacility={canAddHere ? () => startAdding(null, 'types') : undefined}
                 onToggleGuardian={() => {
                   rememberGuardianHidden(!hideGuardian)
                   setHideGuardian(!hideGuardian)
@@ -299,10 +308,10 @@ function App() {
                   setReturnRoom(null)
                 } : undefined}
                 onClose={() => setPlace({ ...place, showDetails: false })}
-                onAddHere={() => {
+                onAddHere={canAddHere ? () => {
                   const item = details.item
                   startAdding({ floorId: item.floorId, roomId: details.kind === 'room' ? item.id : details.room?.id ?? null, point: item.point }, 'types')
-                }}
+                } : undefined}
                 onUpdateState={details.kind === 'facility' && !isDemo(details.item)
                   ? (change, requestId) => shared.updateState(details.item.id, change, requestId)
                   : undefined}>

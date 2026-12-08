@@ -14,7 +14,8 @@ type Props = {
   has3D: boolean
   onClose: () => void
   onOpen3D: () => void
-  onAddFacility: () => void
+  /** Left out where the API takes no new facilities. */
+  onAddFacility?: () => void
   onHighlightFacilities: (ids: string[], floorId: string | null) => void
 }
 
@@ -53,7 +54,7 @@ export function BuildingPanel({ building, buildingData, has3D, onClose, onOpen3D
           <Icon name="floors" size={20} />
           View in 3D
         </button>
-        <button type="button" className="building-add-entry" onClick={onAddFacility}><Icon name="add" size={18} /><span>Add facility</span></button>
+        {onAddFacility && <button type="button" className="building-add-entry" onClick={onAddFacility}><Icon name="add" size={18} /><span>Add facility</span></button>}
       </div>)}
     </section>
   )
