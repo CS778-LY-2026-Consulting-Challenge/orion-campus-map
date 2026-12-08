@@ -121,6 +121,14 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   useEffect(() => { if (ready) entryFocus.current?.focus() }, [ready])
   const [focus, setFocus] = useState<number | null>(null)
   const [inside, setInside] = useState(false)
+  // The state key's explanations close when a place card opens: on a phone the two
+  // together leave little of the floor in view (#195).
+  const [keyOpen, setKeyOpen] = useState(false)
+  const [keySelection, setKeySelection] = useState(selected)
+  if (selected !== keySelection) {
+    setKeySelection(selected)
+    if (selected) setKeyOpen(false)
+  }
   const [flat, setFlat] = useState(false)
   // A location picked for a new facility (#168), on floor `f`.
   const [picked, setPicked] = useState<{ f: number; xy: XY } | null>(null)
@@ -819,7 +827,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
           {inside && pickingLocation && <small>{shownPick?.f === focus ? 'Pin placed. Tap again to move it' : 'Tap the floor to place the facility'}</small>}
         </div>
         {/* The key stays on floors with no facilities, so the states can always be looked up. */}
-        {inside && current && <StateKey counts={floorStates} />}
+        {inside && current && <StateKey counts={floorStates} open={keyOpen} onToggle={setKeyOpen} />}
         {inside && current && <div className="b3d-floor-info">{renderFloorInfo(current.id)}</div>}
       </header>
 
