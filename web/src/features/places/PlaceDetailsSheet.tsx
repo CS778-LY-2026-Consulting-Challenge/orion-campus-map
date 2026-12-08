@@ -1,18 +1,23 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../../shared/brand'
 import { facilityTypeLabels, roomKindLabels } from '../../shared/placeLabels'
-import type { Building } from '../../shared/types'
+import type { Building, StateChange } from '../../shared/types'
 import { PlaceCardContent } from './PlaceCardContent'
 import type { PlaceDetails } from './placeDetails'
+import { saveChoice, type UpdateStatus } from './updateChoices'
+import { StateUpdate } from './StateUpdate'
 import './place-details.css'
 
-export function PlaceDetailsSheet({ details, building, onClose, children }: {
+export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, children }: {
   details: PlaceDetails
   building: Building
   onClose: () => void
+  /** Saves a facility's new state for everyone; left out where the card cannot be updated, such as demo facilities. */
+  onUpdateState?: (change: StateChange, requestId: string) => Promise<void>
   children?: ReactNode
 }) {
   const [expanded, setExpanded] = useState(false)
+  const [update, setUpdate] = useState<UpdateStatus>({ phase: 'idle' })
   const headingRef = useRef<HTMLHeadingElement>(null)
   const previousFocus = useRef<HTMLElement | null>(null)
 
@@ -47,6 +52,13 @@ export function PlaceDetailsSheet({ details, building, onClose, children }: {
       </header>
       <div className="place-sheet-scroll" role="region" aria-label="Place information" tabIndex={0}>
         <PlaceCardContent details={details} building={building} typeLabel={typeLabel} expanded={expanded} />
+        {details.kind === 'facility' && onUpdateState && (
+          <StateUpdate status={update}
+            onChoose={(choice) => void saveChoice(choice, onUpdateState, setUpdate)}
+            onRetry={() => {
+              if (update.phase === 'failed') void saveChoice(update.choice, onUpdateState, setUpdate, update.requestId)
+            }} />
+        )}
       </div>
       <footer className="place-sheet-actions">
         <button type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>

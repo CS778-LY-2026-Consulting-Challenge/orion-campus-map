@@ -30,24 +30,65 @@ export class ApiError extends Error {
 
 const errorBodySchema = z.object({ error: z.string(), message: z.string() })
 
+/**
+ * How long a save waits before it counts as Not saved. The free host sleeps
+ * when idle and can take about a minute to wake, so the first save after a
+ * quiet spell is slow but not failed.
+ */
+export const SAVE_TIMEOUT_MS = 90_000
+
 async function request(path: string, init: RequestInit = {}): Promise<unknown> {
-  let response: Response
-  try {
-    response = await fetch(BASE_URL + path, init)
-  } catch (error) {
-    if (init.signal?.aborted) throw error
-    throw new ApiError('offline', 'Could not reach the server.')
-  }
+  const response = await reaching(init.signal, () => fetch(BASE_URL + path, init))
   if (!response.ok) {
     // A proxy or a sleeping host can answer with a page instead of our JSON.
     const body = errorBodySchema.safeParse(await response.json().catch(() => null))
     throw new ApiError('rejected', body.success ? body.data.message : `Request failed: ${response.status}`, response.status)
   }
-  return response.status === 204 ? null : response.json()
+  // The answer can still time out or break off after its headers arrive.
+  return response.status === 204 ? null : reaching(init.signal, () => response.json())
 }
 
-function sendJson(method: string, body: unknown, headers: Record<string, string> = {}): RequestInit {
-  return { method, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }
+/**
+ * Runs one step of talking to the server. A lost connection or a timeout
+ * becomes ApiError('offline'), which the card offers to retry; a caller's own
+ * abort is not a failure and is passed on, as is an answer that is not JSON.
+ */
+async function reaching<T>(signal: AbortSignal | null | undefined, step: () => Promise<T>): Promise<T> {
+  try {
+    return await step()
+  } catch (error) {
+    if ((signal?.aborted && !isTimeout(signal.reason)) || error instanceof SyntaxError) throw error
+    throw new ApiError('offline', 'Could not reach the server.')
+  }
+}
+
+const isTimeout = (reason: unknown) => reason instanceof DOMException && reason.name === 'TimeoutError'
+
+/**
+ * A new request ID, a random UUID. Built from `crypto.getRandomValues()`
+ * because `crypto.randomUUID()` exists only on HTTPS and localhost, and a
+ * phone testing the laptop's dev server by its network address has neither.
+ */
+export function newRequestId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 0x0f) | 0x40 // version 4: random
+  bytes[8] = (bytes[8] & 0x3f) | 0x80 // the standard variant
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+/**
+ * A save, sent as JSON with its request ID. Send the same ID again on Retry:
+ * if the first try was saved but its answer was lost, the server returns that
+ * save instead of saving twice.
+ */
+function sendJson(method: string, body: unknown, requestId: string): RequestInit {
+  return {
+    method,
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestId },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
+  }
 }
 
 const teamHeaders = (passphrase: string) => ({ 'X-Team-Passphrase': passphrase })
@@ -59,13 +100,13 @@ export async function listFacilities(buildingId: string, signal?: AbortSignal): 
 }
 
 /** Saves a new facility for everyone (#150). It comes back as Unknown. */
-export async function addFacility(facility: NewFacility): Promise<Facility> {
-  return facilitySchema.parse(await request('/api/facilities', sendJson('POST', facility)))
+export async function addFacility(facility: NewFacility, requestId: string): Promise<Facility> {
+  return facilitySchema.parse(await request('/api/facilities', sendJson('POST', facility, requestId)))
 }
 
 /** Saves a student's state change (#146). Values not given stay as they are. */
-export async function updateFacilityState(facilityId: string, change: StateChange): Promise<Facility> {
-  const body = await request(`/api/facilities/${encodeURIComponent(facilityId)}/state`, sendJson('PATCH', change))
+export async function updateFacilityState(facilityId: string, change: StateChange, requestId: string): Promise<Facility> {
+  const body = await request(`/api/facilities/${encodeURIComponent(facilityId)}/state`, sendJson('PATCH', change, requestId))
   return facilitySchema.parse(body)
 }
 
