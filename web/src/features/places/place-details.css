@@ -74,6 +74,29 @@
 .place-facts dl > div { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--divider); font-size: 12px; }
 .place-facts dt { color: var(--ink-muted); }
 .place-facts dd { margin: 0; text-align: right; font-weight: 800; }
+/* Updating a facility's state (#146). */
+.state-update { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--divider); }
+.state-update h3 { margin: 0 0 var(--space-2); color: var(--brand-plum); font: 600 16px var(--font-display); }
+.state-update-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.state-update-choices button, .state-update-failed button {
+  min-height: var(--tap-min);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+}
+.state-update-choices button[aria-pressed="true"] { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+.state-update-choices button:disabled { cursor: progress; opacity: .7; }
+.state-update-status { margin: var(--space-2) 0 0; color: var(--ink-muted); font-size: 12px; }
+/* Kept in the page when empty, so screen readers still announce what it says next. */
+.state-update-status:empty { margin: 0; }
+.state-update-failed { display: flex; align-items: center; gap: var(--space-3); margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--state-not-working-card); color: var(--state-not-working-ink); font-size: 12px; }
+.state-update-failed p { flex: 1; margin: 0; }
+.state-update-failed button { flex: none; padding: 0 var(--space-4); }
+
 .place-sheet-actions { display: flex; flex: none; justify-content: flex-end; padding-top: var(--space-3); border-top: 1px solid var(--divider); }
 .place-sheet-actions button { min-height: var(--tap-min); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-sm); background: var(--surface-kiwi); color: var(--primary); font-size: 12px; font-weight: 800; }
 

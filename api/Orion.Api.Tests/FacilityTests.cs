@@ -265,6 +265,22 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
     }
 
     [Fact]
+    public async Task After_undoing_a_state_change_the_team_can_undo_the_addition_before_it()
+    {
+        var id = Text(await Add(NewWater()), "id");
+        await Patch(id, new { condition = "not-working" });
+        var updates = await Updates();
+        var change = Text(updates[0], "id");
+        var addition = Text(updates[1], "id");
+        Assert.Equal(HttpStatusCode.NoContent, (await Undo(change)).StatusCode);
+        var undo = Text((await Updates())[0], "id");
+
+        Assert.Equal(HttpStatusCode.Conflict, (await Undo(undo)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Undo(addition)).StatusCode);
+        Assert.Empty(await List());
+    }
+
+    [Fact]
     public async Task Undoing_an_added_facility_removes_it_for_everyone()
     {
         await Add(NewWater());

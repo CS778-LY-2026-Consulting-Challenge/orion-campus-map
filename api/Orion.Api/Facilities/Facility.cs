@@ -39,8 +39,8 @@ public record FacilitySnapshot(string Condition, string Presence, DateTime? Upda
 
 /// <summary>
 /// One change to a facility. Rows are only ever added. An undo restores the
-/// Before of the event it undoes, so undoing an addition removes the facility
-/// and undoing an undo brings the change back.
+/// Before of the event it undoes, so undoing an addition removes the facility.
+/// An undo itself cannot be undone.
 /// </summary>
 public class FacilityEvent
 {

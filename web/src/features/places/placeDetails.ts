@@ -5,15 +5,16 @@ export type PlaceDetails = { floor: Floor } & (
   | { kind: 'facility'; item: Facility; room: Room | null }
 )
 
+/** Null when the place is no longer there, such as a facility the team removed with undo (#151) while its card was open. */
 export function resolvePlaceDetails(
   selection: NonNullable<MapSelection>,
   { floors, rooms }: BuildingData,
   facilities: Facility[],
-): PlaceDetails {
+): PlaceDetails | null {
   const place = selection.kind === 'room'
     ? { kind: selection.kind, item: rooms.find((room) => room.id === selection.id) }
     : { kind: selection.kind, item: facilities.find((facility) => facility.id === selection.id) }
-  if (!place.item) throw new Error(`Selected ${selection.kind} ${selection.id} is missing from the building`)
+  if (!place.item) return null
 
   const { floorId } = place.item
   const floor = floors.find((item) => item.id === floorId)
