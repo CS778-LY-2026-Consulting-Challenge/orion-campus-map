@@ -15,18 +15,23 @@ import { FloorOverviewSheet } from './features/places/FloorOverviewSheet'
 import { PlaceDetailsSheet } from './features/places/PlaceDetailsSheet'
 import { FloorProgress } from './features/progress/FloorProgress'
 import { guardianHidden, rememberGuardianHidden } from './features/progress/progress'
-import { FILTER_TYPES, filterPlaces, type FilterChoice, type PlaceResult } from './features/filter/filter'
+import { NO_FILTER, chosenCount, filterPlaces, type FilterChoice, type PlaceResult } from './features/filter/filter'
 import { FilterSheet } from './features/filter/FilterSheet'
-import { canAddStudySpace } from './shared/placeEligibility'
 import { useAddFacilityFlow } from './features/add/useAddFacilityFlow'
 import { AddLocationSheet } from './features/add/AddLocationSheet'
-import type { BuildingData, FacilityType, MapSelection, PickedLocation } from './shared/types'
+import type { BuildingData, MapSelection, PickedLocation } from './shared/types'
 
 // The pilot building, Kate Edger Information Commons (#79): the MVP's 3D
 // building, and the one whose rooms search can find.
 const PILOT_BUILDING_CODE = '315'
 /** Buildings that open in 3D: the pilot, and three more showing the diorama's style presets. */
 const BUILDINGS_IN_3D: ReadonlySet<string> = new Set([PILOT_BUILDING_CODE, '105', '109', '311'])
+/**
+ * Buildings whose floors the API takes new facilities on (ShownFloors in
+ * api/Orion.Api/appsettings.json). Kept apart from the buildings that open in
+ * 3D, so a building shown only in 3D never offers an addition that fails (#246).
+ */
+const BUILDINGS_TAKING_ADDITIONS: ReadonlySet<string> = new Set([PILOT_BUILDING_CODE])
 
 function App() {
   const [campus, setCampus] = useState<CampusMapData | null>(null)
@@ -64,21 +69,19 @@ function App() {
     const timer = window.setTimeout(() => setAddedNotice(false), 4500)
     return () => window.clearTimeout(timer)
   }, [addedNotice])
-  // The facility type filter (#160): chosen on the campus map or in 3D.
-  const [filter, setFilter] = useState<FilterChoice>({ types: [], onlyWorking: false })
+  // The filter (#160): rooms and facility types, chosen on the campus map or in 3D.
+  const [filter, setFilter] = useState<FilterChoice>(NO_FILTER)
+  const filterCount = chosenCount(filter)
   const [filterOpen, setFilterOpen] = useState(false)
   const [hideGuardian, setHideGuardian] = useState(() => guardianHidden())
   // Both entry paths share the same location and confirmation card.
-  const { adding, entry: addEntry, type: addType, location: picked, locked: addLocked,
+  const { adding, entry: addEntry, location: picked, locked: addLocked,
     start: startAddFlow, close: closeAdding, setType: setAddType, pick: setPicked, setLocked: setAddLocked } = useAddFacilityFlow()
   const [requestedFloorId, setRequestedFloorId] = useState<string | null>(null)
   const [returnRoom, setReturnRoom] = useState<NonNullable<MapSelection> | null>(null)
   const results = useMemo(() => building ? filterPlaces(building, facilities, filter) : [], [building, facilities, filter])
   const { categoryHighlights, setCategoryHighlights, highlightedFacilityIds, highlightedRoomIds, matchCounts } =
-    useFacilityHighlighting(building, facilities, results, filter.types.length > 0)
-  const toggleType = useCallback((type: FacilityType) => setFilter((f) => ({
-    ...f, types: f.types.includes(type) ? f.types.filter((t) => t !== type) : FILTER_TYPES.filter((t) => t === type || f.types.includes(t)),
-  })), [])
+    useFacilityHighlighting(building, facilities, results, filterCount > 0)
   const selectedBuilding = campus?.buildings.find((item) => item.code === selectedBuildingCode) ?? null
   const selectBuilding = useCallback((code: string | null) => {
     setSelectedBuildingCode(code)
@@ -90,10 +93,10 @@ function App() {
     openingFocus.current = active instanceof HTMLElement ? active : null
     setView(mapRef.current.getView())
     selectBuilding(code)
-    // Types chosen on the campus map show their results once inside (#160).
-    setFilterOpen(filter.types.length > 0)
+    // Choices made on the campus map show their results once inside (#160).
+    setFilterOpen(filterCount > 0)
     setOpen(code)
-  }, [selectBuilding, filter.types.length])
+  }, [selectBuilding, filterCount])
   const revealBuilding = useCallback(() => setEntryStage('revealing'), [])
   const showBuildingError = useCallback(() => setBuildingError(true), [])
 
@@ -141,6 +144,7 @@ function App() {
     openingFocus.current = null
   }, [open])
 
+  const canAddHere = open !== null && BUILDINGS_TAKING_ADDITIONS.has(open)
   const startAdding = (location: PickedLocation | null, entry: 'offer' | 'types') => {
     setReturnRoom(null)
     setAddedNotice(false)
@@ -176,8 +180,9 @@ function App() {
       {entryStage !== 'visible' && (
         <div className="campus-stage" inert={open !== null}>
           <AppShell buildings={campus?.buildings ?? []} loading={!campus && !campusError}
-            selectedTypes={filter.types} onToggleType={toggleType}
+            filter={filter} onChangeFilter={setFilter}
             selectedBuilding={selectedBuilding} has3D={selectedBuildingCode !== null && BUILDINGS_IN_3D.has(selectedBuildingCode)}
+            canAdd={selectedBuildingCode !== null && BUILDINGS_TAKING_ADDITIONS.has(selectedBuildingCode)}
             showWelcome={showWelcome} onDismissWelcome={() => {
               rememberWelcomeClosed()
               setShowWelcome(false)
@@ -243,17 +248,18 @@ function App() {
             interactionLocked={addLocked}
             onPickLocation={(location) => {
               if (addLocked) return
-              if (location && !adding) startAdding(location, 'offer')
-              else setPicked(location)
+              if (location && !adding) {
+                if (canAddHere) startAdding(location, 'offer')
+              } else setPicked(location)
             }}
             addOpen={adding}
-            onAddFacility={() => startAdding(null, 'types')}
+            onAddFacility={canAddHere ? () => startAdding(null, 'types') : undefined}
             onReady={revealBuilding}
             onError={showBuildingError}
             onClose={close3D}
             matchCounts={matchCounts}
-            highlightedRoomIds={adding && addType === 'study' ? building.rooms.filter(canAddStudySpace).map((room) => room.id) : highlightedRoomIds}
-            filterCount={filter.types.length}
+            highlightedRoomIds={highlightedRoomIds}
+            filterCount={filterCount}
             filterOpen={filterOpen && !showingDetails && !adding}
             onFilter={() => {
               setCategoryHighlights([])
@@ -270,7 +276,7 @@ function App() {
             renderFloorInfo={(floorId) => (
               <FloorProgress facilities={facilities} floorId={floorId} guardianHidden={hideGuardian}
                 onReviewFacilities={setCategoryHighlights}
-                onAddFacility={() => startAdding(null, 'types')}
+                onAddFacility={canAddHere ? () => startAdding(null, 'types') : undefined}
                 onToggleGuardian={() => {
                   rememberGuardianHidden(!hideGuardian)
                   setHideGuardian(!hideGuardian)
@@ -306,10 +312,10 @@ function App() {
                   setReturnRoom(null)
                 } : undefined}
                 onClose={() => setPlace({ ...place, showDetails: false })}
-                onAddHere={() => {
+                onAddHere={canAddHere ? () => {
                   const item = details.item
                   startAdding({ floorId: item.floorId, roomId: details.kind === 'room' ? item.id : details.room?.id ?? null, point: item.point }, 'types')
-                }}
+                } : undefined}
                 onUpdateState={details.kind === 'facility' && !isDemo(details.item)
                   ? (change, requestId) => shared.updateState(details.item.id, change, requestId)
                   : undefined}>

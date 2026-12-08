@@ -107,10 +107,16 @@
 }
 .app-category-chips .app-ask-chip { background: var(--brand-plum); color: var(--on-primary); }
 .app-category-chips button.is-active { border-color: var(--brand-plum); box-shadow: 0 0 0 1px var(--brand-plum); }
-.app-category-chips [data-type='water'].is-active { background: var(--category-water); }
-.app-category-chips [data-type='microwave'].is-active { background: var(--category-microwave); }
 .app-category-chips [data-type='study'].is-active { background: var(--category-study); }
 .app-category-chips [data-type='toilet'].is-active { background: var(--category-toilet); }
+.app-category-chips [data-type='microwave'].is-active { background: var(--category-microwave); }
+.app-category-chips [data-type='printer'].is-active { background: var(--category-printer); }
+.app-category-chips [data-type='vending'].is-active { background: var(--category-vending); }
+.app-category-chips [data-type='water'].is-active { background: var(--category-water); }
+.app-category-chips [data-type='other'].is-active { background: var(--category-other); }
+/* Rooms from the map data and facilities students report are two groups. */
+.app-category-group { display: flex; flex: none; gap: var(--space-2); }
+.app-category-group + .app-category-group { padding-left: var(--space-2); border-left: 1.5px solid var(--divider); }
 
 .app-mobile-nav {
   position: absolute; z-index: 50; right: 0; bottom: 0; left: 0;

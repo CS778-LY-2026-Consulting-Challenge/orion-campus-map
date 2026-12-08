@@ -400,7 +400,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     <div inert={interactionLocked} className="b3d-map-actions" role="group" aria-label="Map controls">
       {onFilter && (
         <button type="button" className={`b3d-filter${filterCount ? ' is-active' : ''}`} onClick={onFilter} aria-expanded={filterOpen}
-          aria-label={filterCount ? `Filter facility types, ${filterCount} chosen` : 'Filter facility types'} title="Filter facility types">
+          aria-label={filterCount ? `Filter places, ${filterCount} chosen` : 'Filter places'} title="Filter places">
           <Icon name="filter" size={22} />
           {filterCount > 0 && <span className="b3d-filter-count" aria-hidden="true">{filterCount}</span>}
         </button>

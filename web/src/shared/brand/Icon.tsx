@@ -5,11 +5,14 @@
 import type { SVGProps } from 'react'
 
 const PATHS = {
-  other: <><rect x="4" y="4" width="16" height="16" rx="4" /><path d="M8 12h.01M12 12h.01M16 12h.01" /></>,
   // Facility types
-  study: <><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M12 5v14" /></>,
   microwave: <><rect x="3" y="6" width="18" height="12" rx="2.5" /><rect x="6" y="9" width="8" height="6" rx="1" /><path d="M17.5 10v.01M17.5 13v.01" /></>,
+  printer: <><path d="M7 9V4h10v5" /><path d="M7 17H5.5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H17" /><rect x="7" y="14" width="10" height="6.5" rx="1" /><path d="M17 12v.01" /></>,
+  vending: <><rect x="5" y="2.5" width="14" height="19" rx="2" /><rect x="7.5" y="5" width="6.5" height="9.5" rx="1" /><path d="M7.5 8.2h6.5M7.5 11.4h6.5M16.5 6v2.5M16.5 11v.01M8.5 18h7" /></>,
   water: <path d="M12 3.5s6 6.6 6 11a6 6 0 0 1-12 0c0-4.4 6-11 6-11z" />,
+  other: <><rect x="4" y="4" width="16" height="16" rx="4" /><path d="M8 12h.01M12 12h.01M16 12h.01" /></>,
+  // Room kinds from the map data that the filter offers
+  study: <><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M12 5v14" /></>,
   toilet: <><circle cx="7" cy="5" r="1.8" /><circle cx="17" cy="5" r="1.8" /><path d="M7 9v11M4.5 9h5l-.5 6M17 9l-3 7h6l-3-7M17 16v4M12 3v18" /></>,
   // States: always shown with a word as well (#77)
   working: <path d="M5 12.5l4.5 4.5L19 7.5" />,

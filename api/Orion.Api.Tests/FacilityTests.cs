@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Hosting;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Orion.Api.Facilities;
 
 namespace Orion.Api.Tests;
 
@@ -24,8 +26,11 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    async Task<JsonElement[]> List() =>
-        (await client.GetFromJsonAsync<JsonElement[]>("/api/buildings/315/facilities"))!;
+    const string AllTypes = "microwave,printer,vending,water,other";
+
+    async Task<JsonElement[]> List(string? types = AllTypes) =>
+        (await client.GetFromJsonAsync<JsonElement[]>(
+            types is null ? "/api/buildings/315/facilities" : $"/api/buildings/315/facilities?types={types}"))!;
 
     Task<HttpResponseMessage> Patch(string id, object change) =>
         client.PatchAsJsonAsync($"/api/facilities/{id}/state", change);
@@ -84,8 +89,61 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
     }
 
     [Theory]
+    [InlineData("microwave", "Microwave")]
+    [InlineData("printer", "Printer")]
+    [InlineData("vending", "Vending machine")]
+    [InlineData("water", "Drinking water")]
+    [InlineData("other", "Binding machine")]
+    public async Task Each_added_facility_type_is_saved(string type, string name)
+    {
+        await Add(new { type, floorId = "315-1", roomId = (string?)null, point = new[] { 174.77, -36.85 }, name, details = (string?)null });
+
+        Assert.Equal(type, Text(Assert.Single(await List()), "type"));
+    }
+
+    [Fact]
+    public async Task A_page_lists_only_the_types_it_says_it_understands()
+    {
+        await Add(NewWater());
+        await Add(new { type = "printer", floorId = "315-1", roomId = (string?)null, point = new[] { 174.77, -36.85 }, name = "Printer", details = (string?)null });
+
+        Assert.Equal(["printer", "water"], (await List()).Select(f => Text(f, "type")).Order());
+        Assert.Equal(["water"], (await List("water,microwave")).Select(f => Text(f, "type")));
+        // A page opened before printers and vending machines sends no list, and
+        // would reject the whole list if it held a type it does not know.
+        Assert.Equal(["water"], (await List(types: null)).Select(f => Text(f, "type")));
+    }
+
+    [Fact]
+    public async Task Toilets_and_study_spaces_from_before_the_type_change_are_not_listed()
+    {
+        // The University's map data has toilets and study spaces, so students
+        // no longer add them. Older rows stay in the database, unlisted, even
+        // if a team undo makes one current again.
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OrionDb>();
+            foreach (var type in new[] { "toilet", "study" })
+                db.Facilities.Add(new Facility
+                {
+                    BuildingId = "315",
+                    FloorId = "315-1",
+                    Type = type,
+                    Name = type,
+                    Condition = "unknown",
+                    Presence = "unknown",
+                });
+            await db.SaveChangesAsync();
+        }
+        await Add(NewWater());
+
+        Assert.Equal("water", Text(Assert.Single(await List()), "type"));
+    }
+
+    [Theory]
     [InlineData("water", "315-9", null, "Drinking water", "Choose a floor that the map shows.")]
-    [InlineData("printer", "315-1", null, "Printer", "Choose one of the facility types.")]
+    [InlineData("toilet", "315-1", null, "Toilet", "Choose one of the facility types.")]
+    [InlineData("study", "315-1", null, "Study space", "Choose one of the facility types.")]
     [InlineData("water", "315-1", "315-2/315-201", "Drinking water", "The room is not on the chosen floor.")]
     [InlineData("water", "315-1", null, "   ", "Give the facility a name of 1 to 60 characters.")]
     public async Task An_invalid_new_facility_is_refused_with_a_reason(string type, string floorId, string? roomId, string name, string message)

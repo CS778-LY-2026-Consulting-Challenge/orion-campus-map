@@ -26,10 +26,10 @@ export const markerStateIcons: Record<MarkerState, IconName> = {
 }
 
 export const facilityTypeIcons: Record<FacilityType, IconName> = {
-  water: 'water',
   microwave: 'microwave',
-  toilet: 'toilet',
-  study: 'study',
+  printer: 'printer',
+  vending: 'vending',
+  water: 'water',
   other: 'other',
 }
 

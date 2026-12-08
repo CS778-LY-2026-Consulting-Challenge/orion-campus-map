@@ -1,15 +1,25 @@
-// Filter by facility types (#99, #160). A result is a place (a room, or a
-// facility outside any room) that has ANY of the chosen types. Each result says
-// which chosen types it has, and places that have all of them come first. The
-// same results drive the list, the count on the button and the floor counts
-// (decided in #94).
+// Filter places (#99, #160). Two kinds of thing can be chosen: room kinds from
+// the University's map data (study spaces, toilets) and the types of Added
+// facilities that students report on (microwaves, printers and so on). A result is a
+// place (a room, or a facility outside any room) that has ANY of the choices.
+// Each result says which it has, and places that have all of them come first.
+// The same results drive the list, the count on the button and the floor
+// counts (decided in #94).
 import { isRestricted } from '../../shared/placeEligibility'
 import { isDemo } from '../places/demoFacilities'
 import { roomKindLabels } from '../../shared/placeLabels'
-import type { BuildingData, Facility, FacilityState, FacilityType, Room, RoomKind } from '../../shared/types'
+import { facilityTypeSchema, type BuildingData, type Facility, type FacilityState, type FacilityType, type Room, type RoomKind } from '../../shared/types'
 
-/** The types the filter offers, in the order it shows them. */
-export const FILTER_TYPES: FacilityType[] = ['study', 'microwave', 'water', 'toilet', 'other']
+/** The room kinds the filter offers, in the order it shows them. */
+export const FILTER_ROOM_KINDS = ['study', 'toilet'] as const satisfies readonly RoomKind[]
+export type FilterRoomKind = (typeof FILTER_ROOM_KINDS)[number]
+
+/** The facility types the filter offers, in the order it shows them: every Added facility type. */
+export const FILTER_FACILITY_TYPES: readonly FacilityType[] = facilityTypeSchema.options
+
+function isFilterRoomKind(kind: RoomKind): kind is FilterRoomKind {
+  return (FILTER_ROOM_KINDS as readonly RoomKind[]).includes(kind)
+}
 
 /**
  * One state per facility on the map and in the results (#94): Absent shows as
@@ -21,9 +31,9 @@ export function shownState(state: FacilityState): ShownState {
   return state.presence === 'absent' ? 'absent' : state.condition
 }
 
-/** One chosen type a place has. A room counted by its own kind has no state. */
-export type TypeMatch = {
-  type: FacilityType; facilityIds: string[]; state: ShownState | null
+/** One chosen facility type a place has. */
+export type FacilityMatch = {
+  type: FacilityType; facilityIds: string[]; state: ShownState
   /** Every facility behind the match is a made-up demo record, so the result says so. */
   demo: boolean
 }
@@ -36,15 +46,27 @@ export type PlaceResult = {
   facilityId: string | null
   name: string
   code: string | null
-  matches: TypeMatch[]
-  /** The place has every chosen type. */
+  /** The chosen room kind this place is, from the map data. It has no reported state. */
+  roomKind: FilterRoomKind | null
+  /** The chosen facility types reported here. */
+  facilities: FacilityMatch[]
+  /** The place has every choice. */
   hasAll: boolean
 }
 
-export type FilterChoice = { types: FacilityType[]; onlyWorking: boolean }
+/** "Only working" applies to facilities; rooms have no reported state, so they always show. */
+export type FilterChoice = { roomKinds: FilterRoomKind[]; facilityTypes: FacilityType[]; onlyWorking: boolean }
 
-/** Room kinds that count as a facility type in their own right. */
-const ROOM_TYPES: Partial<Record<RoomKind, FacilityType>> = { study: 'study', toilet: 'toilet' }
+export const NO_FILTER: FilterChoice = { roomKinds: [], facilityTypes: [], onlyWorking: false }
+
+export function chosenCount(choice: FilterChoice) {
+  return choice.roomKinds.length + choice.facilityTypes.length
+}
+
+/** Adds or removes one choice, keeping the order the filter shows them in. */
+export function toggled<T>(order: readonly T[], chosen: readonly T[], item: T): T[] {
+  return chosen.includes(item) ? chosen.filter((c) => c !== item) : order.filter((o) => o === item || chosen.includes(o))
+}
 
 /** Names the map source gives spaces it has no real name for. */
 const PLACEHOLDER_NAME = /^(unclassified|nonasgn|non-assignable|unassigned)\b/i
@@ -61,50 +83,46 @@ function bestState(facilities: Facility[]): ShownState {
   return 'absent'
 }
 
-export function filterPlaces(building: BuildingData, facilities: Facility[], { types, onlyWorking }: FilterChoice): PlaceResult[] {
-  if (types.length === 0) return []
-  const chosen = new Set(types)
+export function filterPlaces(building: BuildingData, facilities: Facility[], choice: FilterChoice): PlaceResult[] {
+  const { roomKinds, facilityTypes, onlyWorking } = choice
+  const wanted = chosenCount(choice)
+  if (wanted === 0) return []
+  const chosenTypes = new Set(facilityTypes)
   // Hidden floors (#77) are not in the building data; anything on them never shows.
   const floorOrder = new Map(building.floors.map((f) => [f.id, f.order]))
   const rooms = new Map(building.rooms.map((r) => [r.id, r]))
 
-  type Draft = Omit<PlaceResult, 'matches' | 'hasAll'> & { byType: Map<FacilityType, Facility[]> }
+  type Draft = Omit<PlaceResult, 'facilities' | 'hasAll'> & { byType: Map<FacilityType, Facility[]> }
   const places = new Map<string, Draft>()
   const roomPlace = (room: Room): Draft => {
     const key = `room:${room.id}`
-    const draft = places.get(key) ?? { key, floorId: room.floorId, roomId: room.id, facilityId: null, name: placeName(room), code: room.code, byType: new Map() }
+    const draft = places.get(key) ?? { key, floorId: room.floorId, roomId: room.id, facilityId: null, name: placeName(room), code: room.code, roomKind: null, byType: new Map() }
     places.set(key, draft)
     return draft
   }
 
   for (const f of facilities) {
-    if (!chosen.has(f.type) || !floorOrder.has(f.floorId)) continue
+    if (!chosenTypes.has(f.type) || !floorOrder.has(f.floorId)) continue
     if (onlyWorking && shownState(f.state) !== 'working') continue
     const room = f.roomId === null ? undefined : rooms.get(f.roomId)
     if (room && isRestricted(room)) continue
-    const draft = room ? roomPlace(room) : { key: `facility:${f.id}`, floorId: f.floorId, roomId: null, facilityId: f.id, name: f.name, code: null, byType: new Map() }
+    const draft = room ? roomPlace(room) : { key: `facility:${f.id}`, floorId: f.floorId, roomId: null, facilityId: f.id, name: f.name, code: null, roomKind: null, byType: new Map() }
     places.set(draft.key, draft)
     draft.byType.set(f.type, [...(draft.byType.get(f.type) ?? []), f])
   }
 
-  // A study room or toilet counts as that type even with no facility recorded
-  // in it. It has no reported state, so "only working" leaves it out.
-  if (!onlyWorking) {
-    for (const room of building.rooms) {
-      const type = ROOM_TYPES[room.kind]
-      if (!type || !chosen.has(type) || !floorOrder.has(room.floorId) || isRestricted(room)) continue
-      const draft = roomPlace(room)
-      if (!draft.byType.has(type)) draft.byType.set(type, [])
-    }
+  for (const room of building.rooms) {
+    if (!isFilterRoomKind(room.kind) || !roomKinds.includes(room.kind) || !floorOrder.has(room.floorId) || isRestricted(room)) continue
+    roomPlace(room).roomKind = room.kind
   }
 
   return [...places.values()]
     .map(({ byType, ...place }): PlaceResult => {
-      const matches = types.filter((t) => byType.has(t)).map((type): TypeMatch => {
-        const list = byType.get(type) ?? []
-        return { type, facilityIds: list.map((f) => f.id), state: list.length ? bestState(list) : null, demo: list.length > 0 && list.every(isDemo) }
+      const matches = facilityTypes.flatMap((type): FacilityMatch[] => {
+        const list = byType.get(type)
+        return list ? [{ type, facilityIds: list.map((f) => f.id), state: bestState(list), demo: list.every(isDemo) }] : []
       })
-      return { ...place, matches, hasAll: matches.length === types.length }
+      return { ...place, facilities: matches, hasAll: matches.length + (place.roomKind ? 1 : 0) === wanted }
     })
     .sort((a, b) => Number(b.hasAll) - Number(a.hasAll)
       || (floorOrder.get(a.floorId) ?? 0) - (floorOrder.get(b.floorId) ?? 0)
@@ -125,5 +143,5 @@ export function matchedRoomIds(results: PlaceResult[]) {
 
 /** The facilities behind the results, to highlight on the 3D floor. */
 export function matchedFacilityIds(results: PlaceResult[]) {
-  return results.flatMap((r) => r.matches.flatMap((m) => m.facilityIds))
+  return results.flatMap((r) => r.facilities.flatMap((m) => m.facilityIds))
 }

@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import type { BuildingData, Facility } from '../../shared/types'
 import { BuildingAbout } from '../explore/BuildingAbout'
-import { canAddStudySpace } from '../../shared/placeEligibility'
 import { isDemo } from './demoFacilities'
 import { FacilityCollection } from './FacilityCollection'
 import type { FacilityLoadStatus } from './sharedFacilities'
@@ -27,7 +26,7 @@ export function BuildingOverviewSheet({ building, facilities, highlightedIds, st
     <div className="building-facility-summary">
       <span className="building-summary-scope">Across this building</span>
       <FacilityCollection facilities={facilities.filter((facility) => !isDemo(facility))}
-        studyRooms={building.rooms.filter(canAddStudySpace)} rooms={building.rooms} highlightedIds={highlightedIds}
+        mapRooms={building.rooms} rooms={building.rooms} highlightedIds={highlightedIds}
         status={status} onRetry={onRetry} onSelect={() => {}} onHighlight={onHighlight} />
     </div>
   </OverviewSheet>

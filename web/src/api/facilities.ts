@@ -4,6 +4,7 @@
 import { z } from 'zod'
 import {
   facilitySchema,
+  facilityTypeSchema,
   facilityUpdateSchema,
   type Facility,
   type FacilityUpdate,
@@ -93,10 +94,19 @@ function sendJson(method: string, body: unknown, requestId: string): RequestInit
 
 const teamHeaders = (passphrase: string) => ({ 'X-Team-Passphrase': passphrase })
 
-/** The building's facilities and their current states. The app calls this again about every 30 seconds (#147). */
+/** A list item whose type this app knows. Any other item must still match `facilitySchema`. */
+const knownTypeSchema = z.object({ type: facilityTypeSchema })
+
+/**
+ * The building's facilities and their current states. The app calls this again
+ * about every 30 seconds (#147). It tells the API which types it understands,
+ * and skips any other type, so a page and an API from different releases still
+ * show the facilities both know (#246).
+ */
 export async function listFacilities(buildingId: string, signal?: AbortSignal): Promise<Facility[]> {
-  const body = await request(`/api/buildings/${encodeURIComponent(buildingId)}/facilities`, { signal })
-  return z.array(facilitySchema).parse(body)
+  const types = facilityTypeSchema.options.join(',')
+  const body = await request(`/api/buildings/${encodeURIComponent(buildingId)}/facilities?types=${types}`, { signal })
+  return z.array(facilitySchema).parse(z.array(z.unknown()).parse(body).filter((item) => knownTypeSchema.safeParse(item).success))
 }
 
 /** Saves a new facility for everyone (#150). It comes back as Unknown. */

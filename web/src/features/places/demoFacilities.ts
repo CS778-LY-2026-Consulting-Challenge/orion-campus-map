@@ -15,10 +15,10 @@ const STATES: FacilityState[] = [
 
 // Which rooms a facility type goes in; drinking water sits by the lifts.
 const PLACES: { type: FacilityType; name: string; kind: RoomKind; perFloor: number }[] = [
-  { type: 'toilet', name: 'Toilet', kind: 'toilet', perFloor: 1 },
   { type: 'water', name: 'Drinking water', kind: 'lift', perFloor: 1 },
   { type: 'microwave', name: 'Microwave', kind: 'food', perFloor: 1 },
-  { type: 'study', name: 'Study space', kind: 'study', perFloor: 1 },
+  { type: 'printer', name: 'Printer', kind: 'study', perFloor: 1 },
+  { type: 'vending', name: 'Vending machine', kind: 'food', perFloor: 1 },
 ]
 
 const DEMO_PREFIX = 'demo-'
