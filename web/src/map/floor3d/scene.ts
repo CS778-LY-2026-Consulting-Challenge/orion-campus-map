@@ -41,6 +41,7 @@ export const ROOM_COLOURS: Record<RoomKind, string> = ROOM_PALETTE
 
 /** A room's plan, for picking it under the pointer and placing its label. */
 export type RoomPlan = {
+  hasGeometry: boolean
   id: string
   /** The floor's position from the bottom. */
   f: number
@@ -81,7 +82,7 @@ export function buildScene(data: BuildingData, frame: Frame): Scene {
     if (f === undefined) throw new Error(`Room ${room.id} is on floor ${room.floorId}, which is not in the building data`)
     const point = frame.toLocal(room.point)
     const polygons = room.shape ? toPlan(room.shape) : [[square(point, POINT_ROOM)]]
-    return { id: room.id, f, polygons, point, area: polygonsArea(polygons), label: roomLabel(room), name: roomName(room), code: room.code, kind: room.kind }
+    return { id: room.id, hasGeometry: room.shape !== null, f, polygons, point, area: polygonsArea(polygons), label: roomLabel(room), name: roomName(room), code: room.code, kind: room.kind }
   })
 
   const feature = (rings: XY[][], props: Props): Feature<Polygon, Props> => ({

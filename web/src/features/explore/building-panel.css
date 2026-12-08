@@ -88,3 +88,22 @@
   }
   .app-building-handle { display: none; }
 }
+
+.app-building-panel { box-sizing: border-box; max-height: calc(100dvh - var(--nav-height) - 36px); overflow-y: auto; }
+.building-facility-summary { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--divider); }
+.building-summary-scope { color: var(--ink-muted); font-size: 12px; }
+.building-facility-summary .room-facilities { margin-top: 8px; }
+.building-facility-summary > p, .building-facility-summary [role="alert"] { color: var(--ink-muted); font-size: 13px; }
+.app-building-panel .app-building-open { width: 100%; }
+@media (min-width: 760px) { .app-building-panel { max-height: calc(100dvh - 184px); } }
+ .building-about { margin-top: 20px; }
+.building-about h3 { margin: 0 0 8px; font: 800 14px var(--font-body); color: var(--ink); }
+.building-about p { margin: 0 0 8px; color: var(--ink-muted); font-size: 13px; line-height: 1.5; }
+.building-about a { color: var(--primary); font-size: 12px; text-underline-offset: 3px; }
+/* One aligned action row: explore first, contribute second. */
+.building-context-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--divider); }
+.app-building-panel .building-context-actions > button { display: inline-flex; justify-content: center; align-items: center; gap: 7px; width: 100%; min-width: 0; height: 46px; min-height: 46px; margin: 0; padding: 0 10px; border-radius: var(--radius-pill); font: 800 13px var(--font-body); white-space: nowrap; }
+.building-context-actions .app-building-open { border: 1px solid var(--primary); background: var(--primary); color: var(--on-primary); }
+.building-context-actions .building-add-entry { border: 1px solid var(--divider); background: var(--surface-raised); color: var(--primary); }
+.building-context-actions > button svg { flex: none; width: 18px; height: 18px; }
+.building-context-actions .building-add-entry:hover { background: var(--state-working-card); border-color: var(--state-working-chip); }

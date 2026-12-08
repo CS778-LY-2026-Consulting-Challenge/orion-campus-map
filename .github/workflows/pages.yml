@@ -2,6 +2,13 @@
 # demo can open it on any phone:
 # https://cs778-ly-2026-consulting-challenge.github.io/orion-campus-map/
 # Pull requests are checked by pr-checks.yml before they reach main.
+#
+# It also publishes a preview of one unmerged branch under /preview/, so the
+# team can try it on their phones before it is reviewed:
+# https://cs778-ly-2026-consulting-challenge.github.io/orion-campus-map/preview/
+# Pushing to that branch does not redeploy: run this workflow from the Actions
+# tab ("Run workflow") to refresh the preview. Remove the preview steps once
+# the branch is merged or dropped.
 name: Deploy to GitHub Pages
 
 on:
@@ -26,6 +33,8 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      PREVIEW_BRANCH: goal/3d-diorama
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,6 +49,31 @@ jobs:
       - name: Build web app
         working-directory: web
         run: npm run build -- --base=/orion-campus-map/
+        env:
+          # The hosted API's public address, a repository variable (not a
+          # secret: it is built into the app). Its CORS allows only this site.
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+      # The preview never blocks main: if the branch is gone or does not build,
+      # these steps are skipped and main is published as usual.
+      - name: Check out preview branch
+        id: preview-checkout
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.PREVIEW_BRANCH }}
+          path: preview
+          persist-credentials: false
+      - name: Build preview
+        id: preview-build
+        if: steps.preview-checkout.outcome == 'success'
+        continue-on-error: true
+        working-directory: preview/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build -- --base=/orion-campus-map/preview/
+      - name: Add preview to the site
+        if: steps.preview-build.outcome == 'success'
+        run: cp -R preview/web/dist web/dist/preview
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/dist

@@ -5,6 +5,7 @@
 import type { SVGProps } from 'react'
 
 const PATHS = {
+  other: <><rect x="4" y="4" width="16" height="16" rx="4" /><path d="M8 12h.01M12 12h.01M16 12h.01" /></>,
   // Facility types
   study: <><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M12 5v14" /></>,
   microwave: <><rect x="3" y="6" width="18" height="12" rx="2.5" /><rect x="6" y="9" width="8" height="6" rx="1" /><path d="M17.5 10v.01M17.5 13v.01" /></>,

@@ -6,7 +6,7 @@ import { furnishRoom } from './furniture'
 
 const rect = (w: number, h: number): XY[][] => [[[0, 0], [w, 0], [w, h], [0, h], [0, 0]]]
 const room = (kind: RoomKind, w: number, h: number, name: string | null = null): RoomPlan =>
-  ({ id: 'r', f: 0, polygons: [rect(w, h)], point: [w / 2, h / 2], area: w * h, label: null, name, code: 'R', kind })
+  ({ id: 'r', f: 0, hasGeometry: true, polygons: [rect(w, h)], point: [w / 2, h / 2], area: w * h, label: null, name, code: 'R', kind })
 
 describe('furnishRoom', () => {
   it('fills a study room with tables, all inside the room', () => {

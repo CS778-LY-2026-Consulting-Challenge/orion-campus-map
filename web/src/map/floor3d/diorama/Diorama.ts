@@ -99,7 +99,13 @@ type FloorParts = {
   tiles: THREE.BufferGeometry
   /** Depth-only copies that keep the floor looking solid while it fades. */
   twins: Twin[]
+  /** Highlighted patches on the floor (see setPatches), and their material. */
+  patch: THREE.MeshStandardMaterial
+  patches: THREE.Mesh | null
 }
+
+/** A highlighted area on one floor: a polygon (outer ring, then holes) in the building's plan. */
+export type Patch = { f: number; polygon: XY[][] }
 
 
 // ------------------------------------------------------------ the diorama
@@ -254,10 +260,12 @@ export class Diorama {
     if (f < this.options.count - 1) group.add(mesh(extrude(outline, 0.28, STOREY - 0.3, 0.05), this.roofMat))
 
     this.scene.add(group)
-    const solid = [slab, tileMat, wall, wallTop, furnitureBox, furnitureCyl, furnitureLeaf]
+    // Highlighted patches lie just above the room tiles (see setPatches); they fade with the floor.
+    const patch = std(PALETTE.match, { roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+    const solid = [slab, tileMat, wall, wallTop, furnitureBox, furnitureCyl, furnitureLeaf, patch]
     const fading = new Set<THREE.Material>([...solid, ...frameMats, edge, this.roofMat])
     const twins = depthTwins(group, (m) => fading.has(m))
-    const parts2: FloorParts = { group, solid, frame: frameMats, glass, edge, tiles, twins }
+    const parts2: FloorParts = { group, solid, frame: frameMats, glass, edge, tiles, twins, patch, patches: null }
     this.recolourFloor(f, parts2)
     return parts2
   }
@@ -454,6 +462,27 @@ export class Diorama {
     this.repaint()
   }
 
+  /**
+   * Mark areas on the floors in the match colour, above the room tiles: where
+   * a highlighted facility stands in a room with no known shape, and the rooms
+   * that match the filter. Replaces the patches shown before.
+   */
+  setPatches(patches: Patch[]) {
+    this.floors.forEach((parts, f) => {
+      if (parts.patches) {
+        parts.group.remove(parts.patches)
+        parts.patches.geometry.dispose()
+        parts.patches = null
+      }
+      const mine = patches.filter((p) => p.f === f)
+      if (!mine.length) return
+      const geo = mergeAll(mine.map((p) => new THREE.ShapeGeometry(shapeOf(p.polygon), 2).translate(0, 0, TILE_TOP + 0.04)))
+      parts.patches = mesh(geo, parts.patch, false)
+      parts.group.add(parts.patches)
+    })
+    this.repaint()
+  }
+
   setMatched(ids: Set<string>, filtering: boolean) {
     this.matched = ids
     this.filtering = filtering
@@ -526,8 +555,8 @@ export class Diorama {
   }
 
   private tileColour(room: RoomPlan) {
-    if (room.id === this.hover) return PALETTE.hover
     if (this.matched.has(room.id)) return PALETTE.match
+    if (room.id === this.hover) return PALETTE.hover
     if (this.filtering) return PALETTE.dimmed
     return ROOM_PALETTE[room.kind]
   }
