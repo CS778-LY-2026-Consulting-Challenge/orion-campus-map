@@ -42,7 +42,7 @@ export function BuildingPanel({ building, buildingData, has3D, onClose, onOpen3D
       <BuildingAbout code={building.code} />
       <div className="building-facility-summary">
         <span className="building-summary-scope">Across this building</span>
-        <FacilityCollection studyRooms={studyRooms} facilities={shared.facilities}
+        <FacilityCollection studyRooms={studyRooms} rooms={buildingData?.rooms ?? []} facilities={shared.facilities}
           status={shared.status} onRetry={shared.retry} highlightedIds={highlightedIds} onSelect={() => {}}
           onHighlight={has3D ? (ids) => {
             setHighlightedIds(ids)

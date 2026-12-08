@@ -170,3 +170,19 @@ it('says no facilities are recorded rather than claiming the room has none', () 
   expect(html).toContain('No facilities recorded yet.')
   expect(html).not.toContain('Condition and presence unknown')
 })
+
+it('shows information needing an update independently of whether the facility is working', () => {
+  const renderReport = (updatedAt: string) => {
+    const item: Facility = { ...facility, state: { condition: 'working', presence: 'present', updatedAt } }
+    const details = resolvePlaceDetails({ kind: 'facility', id: item.id }, building, [item])!
+    return renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
+  }
+  const old = renderReport(new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString())
+  expect(old).toContain('Working')
+  expect(old).toContain('Needs update')
+  expect(old).toContain('Last report is over 24 hours old')
+  const fresh = renderReport(new Date().toISOString())
+  expect(fresh).toContain('Working')
+  expect(fresh).not.toContain('Needs update')
+  expect(fresh).toContain('Recently checked')
+})

@@ -49,13 +49,17 @@ export async function saveChoice(
 
 const MINUTE = 60_000
 
-/** "just now" for the first minute, then minutes for the first hour, then the date and time. */
-export function updatedLabel(updatedAt: string, now: number, dateTime: Intl.DateTimeFormat) {
+/** Relative report age: minutes, hours, then days and remaining hours. */
+export function updatedLabel(updatedAt: string, now: number) {
   const age = now - Date.parse(updatedAt)
   if (age < MINUTE) return 'just now'
-  if (age < 60 * MINUTE) {
-    const minutes = Math.floor(age / MINUTE)
-    return `${minutes} minute${minutes === 1 ? '' : 's'} ago`
-  }
-  return dateTime.format(new Date(updatedAt))
+  const minutes = Math.floor(age / MINUTE)
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`
+  const days = Math.floor(hours / 24)
+  const remainingHours = hours % 24
+  const dayLabel = `${days} day${days === 1 ? '' : 's'}`
+  const hourLabel = remainingHours ? ` ${remainingHours} hour${remainingHours === 1 ? '' : 's'}` : ''
+  return `${dayLabel}${hourLabel} ago`
 }

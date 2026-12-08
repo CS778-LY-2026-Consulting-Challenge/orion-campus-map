@@ -14,7 +14,7 @@ export function summarizeFacilities(facilities: Facility[], studyRooms: Room[] =
       .map((state) => ({ state, count: members.filter((facility) => markerState(facility.state) === state).length + (state === 'unknown' ? rooms.length : 0) }))
       .filter(({ count }) => count > 0)
       .map(({ state, count }) => `${count} ${markerStateLabels[state].toLowerCase()}`).join(' · ')
-    return { type, ids, count: ids.length, summary }
+    return { type, ids, members, count: ids.length, summary }
   }).filter(({ count }) => count > 0)
   return { real, demo, categories, total: real.length + mappedStudyRooms.length }
 }

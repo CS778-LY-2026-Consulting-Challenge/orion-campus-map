@@ -27,7 +27,7 @@ export function BuildingOverviewSheet({ building, facilities, highlightedIds, st
     <div className="building-facility-summary">
       <span className="building-summary-scope">Across this building</span>
       <FacilityCollection facilities={facilities.filter((facility) => !isDemo(facility))}
-        studyRooms={building.rooms.filter(canAddStudySpace)} highlightedIds={highlightedIds}
+        studyRooms={building.rooms.filter(canAddStudySpace)} rooms={building.rooms} highlightedIds={highlightedIds}
         status={status} onRetry={onRetry} onSelect={() => {}} onHighlight={onHighlight} />
     </div>
   </OverviewSheet>

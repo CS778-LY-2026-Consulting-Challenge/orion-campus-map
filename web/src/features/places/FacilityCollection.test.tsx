@@ -28,9 +28,21 @@ it('keeps the merged floor-progress slot inside the overview and hides it until 
   const render = (status: 'ready' | 'loading') => renderToStaticMarkup(<FloorOverviewSheet
     floor={{ id: 'test-0', buildingId: 'test', name: '0', order: 0, shape: [] }}
     floorInfo={<span>Floor progress content</span>} rooms={[]} facilities={[]} highlightedIds={[]} status={status}
-    onRetry={() => {}} onAddHere={() => {}} onSelect={() => {}} onHighlight={() => {}} onClose={() => {}}>
+    onRetry={() => {}} onSelect={() => {}} onHighlight={() => {}} onClose={() => {}}>
     {null}
   </FloorOverviewSheet>)
   expect(render('ready')).toContain('Floor progress content')
   expect(render('loading')).not.toContain('Floor progress content')
+})
+
+it('does not repeat a zero count or an empty list underneath the purple exploration card', async () => {
+  const { FloorOverviewSheet } = await import('./FloorOverviewSheet')
+  const html = renderToStaticMarkup(<FloorOverviewSheet
+    floor={{ id: 'test-0', buildingId: 'test', name: '0', order: 0, shape: [] }}
+    floorInfo={<button type="button">Add a facility</button>} rooms={[]} facilities={[]} highlightedIds={[]} status="ready"
+    onRetry={() => {}} onSelect={() => {}} onHighlight={() => {}} onClose={() => {}}>{null}</FloorOverviewSheet>)
+  expect(html.match(/Add a facility/g)).toHaveLength(1)
+  expect(html).not.toContain('Recorded facilities')
+  expect(html).not.toContain('No facilities recorded yet')
+  expect(html).not.toContain('floor-summary-actions')
 })

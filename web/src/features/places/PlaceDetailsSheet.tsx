@@ -65,7 +65,7 @@ export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, o
         <PlaceCardContent details={details} building={building} typeLabel={typeLabel} expanded={expanded} />
         {details.kind === 'room' && onSelectFacility && facilityCollection && <FacilityCollection
           facilities={facilityCollection.facilities.filter((facility) => facility.roomId === details.item.id)}
-          status={facilityCollection.status} onRetry={facilityCollection.retry}
+          rooms={[details.item]} status={facilityCollection.status} onRetry={facilityCollection.retry}
           onSelect={onSelectFacility} onHighlight={onHighlightFacilities} highlightedIds={highlightedFacilityIds} />}
         {details.kind === 'facility' && onUpdateState && (
           <StateUpdate status={update} current={details.item.state}

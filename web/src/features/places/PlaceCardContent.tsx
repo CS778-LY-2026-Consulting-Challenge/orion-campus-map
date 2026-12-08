@@ -3,9 +3,10 @@ import { Icon } from '../../shared/brand'
 import type { Building } from '../../shared/types'
 import type { PlaceDetails } from './placeDetails'
 import { updatedLabel } from './updateChoices'
+import { facilityReviewReason } from './facilityReview'
+import { isDemo } from './demoFacilities'
 import { StatusLabel } from './StatusLabel'
 
-const dateTime = new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeStyle: 'short' })
 
 /** The current time, read again every 30 seconds, so "just now" turns into minutes while a card stays open. */
 
@@ -19,6 +20,7 @@ export function PlaceCardContent({ details, building, typeLabel, expanded }: {
   const { item, floor } = details
   const room = details.kind === 'room' ? details.item : details.room
   const state = details.kind === 'facility' ? details.item.state : null
+  const review = details.kind === 'facility' && !isDemo(details.item) ? facilityReviewReason(details.item, now) : null
   const condition = state?.condition ?? 'unknown'
   const presence = state?.presence ?? 'unknown'
   const unreported = condition === 'unknown' && presence === 'unknown'
@@ -39,7 +41,11 @@ export function PlaceCardContent({ details, building, typeLabel, expanded }: {
         <StatusLabel label="Condition" value={condition} />
         <StatusLabel label="Presence" value={presence} />
       </div>
-      {updatedAt && <p className="place-updated">Last updated <time dateTime={updatedAt}>{updatedLabel(updatedAt, now, dateTime)}</time></p>}
+      {updatedAt && <p className="place-updated">Last updated <time dateTime={updatedAt}>{updatedLabel(updatedAt, now)}</time></p>}
+      {!isDemo(details.item) && <p className={`place-report-freshness${review ? '' : ' is-current'}`} aria-label="Information freshness">
+        <strong>{review ? 'Needs update' : 'Recently checked'}</strong>
+        {review && <span>{review === 'overdue' ? 'Last report is over 24 hours old' : 'Status needs confirmation'}</span>}
+      </p>}
       </>}
       <p className={item.details === null ? 'place-description place-description--empty' : 'place-description'}>
         {item.details ?? 'No details recorded yet.'}

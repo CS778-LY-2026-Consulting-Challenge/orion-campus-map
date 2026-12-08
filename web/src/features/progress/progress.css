@@ -1,52 +1,27 @@
-/* Floor progress and the floor guardian (#179), in the 3D floor header. */
 .floor-progress {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: 6px 6px 6px 8px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-kiwi);
+  padding: 16px;
+  border: 1px solid #e5def1;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #f4efff, #fbf9ff);
   color: var(--ink);
   font-family: var(--font-body);
 }
+.floor-progress-intro { display: flex; align-items: center; gap: 12px; position: relative; }
+.floor-progress-portrait { display: grid; place-items: center; width: 88px; height: 88px; flex: none; overflow: hidden; }
+.floor-progress-guardian { display: block; width: 80px; height: 80px; object-fit: contain; }
+.floor-progress-text { min-width: 0; flex: 1; padding-right: 14px; }
+.floor-progress-eyebrow { color: var(--primary); font-size: 9px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.floor-progress-text h3 { margin: 5px 0 6px; color: var(--brand-plum); font: 600 18px/1.15 var(--font-display); }
+.floor-progress-text p { margin: 0; color: var(--ink-muted); font-size: 12px; line-height: 1.45; }
+.floor-progress-toggle { position: absolute; right: -10px; top: -10px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink-muted); cursor: pointer; }
+.floor-progress-toggle:hover { background: var(--surface-sheet); }
+.floor-progress-action { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; margin-top: 12px; padding: 8px 12px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface-sheet); color: var(--primary); font-size: 12px; font-weight: 800; cursor: pointer; }
+.floor-progress-action + .floor-progress-action { margin-top: 8px; }
+.floor-progress-action .room-facility-chevron { margin-left: auto; }
+.floor-progress.is-compact .floor-progress-text { padding-right: 24px; }
+.floor-progress button:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: 2px; }
+@media (max-width: 390px) { .floor-progress { padding: 12px; } .floor-progress-intro { gap: 8px; } .floor-progress-text h3 { font-size: 17px; } }
 
-.floor-progress-guardian { width: 48px; height: 48px; flex: none; object-fit: contain; }
-
-.floor-progress-text { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
-.floor-progress-text strong { color: var(--brand-plum); font-size: 13px; font-weight: 800; }
-.floor-progress-text small { color: var(--ink-muted); font-size: 11px; font-weight: 700; line-height: 1.3; }
-
-.floor-progress-types { display: flex; gap: 3px; margin: 2px 0 0; padding: 0; list-style: none; }
-.floor-progress-types li {
-  display: grid;
-  width: 20px;
-  height: 20px;
-  place-items: center;
-  border: 1.5px dashed var(--disabled-edge);
-  border-radius: var(--radius-pill);
-  color: var(--ink-muted);
-}
-.floor-progress-types li.is-known { border: 1.5px solid var(--state-working-ink); background: var(--state-working-chip); color: var(--state-working-ink); }
-
-.floor-progress-toggle {
-  display: grid;
-  width: var(--tap-min);
-  height: var(--tap-min);
-  flex: none;
-  align-self: flex-start;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--ink-muted);
-  cursor: pointer;
-}
-.floor-progress-toggle:hover { background: var(--surface-sheet); color: var(--ink); }
-.floor-progress-toggle:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: 2px; }
-
-.floor-progress.is-compact { padding-block: 2px; }
-.floor-progress.is-compact .floor-progress-text { flex-direction: row; align-items: center; gap: var(--space-2); }
-.floor-progress.is-compact .floor-progress-types { margin: 0; }
-.floor-progress.is-compact .floor-progress-toggle { align-self: center; }
+.floor-progress-portrait.is-sleeping { overflow: visible; }
+.floor-progress-portrait.is-sleeping .floor-progress-guardian { width: 112px; height: 112px; max-width: none; transform: translate(-14px, -1px) scale(1.2); }
+.floor-progress-portrait.is-awake .floor-progress-guardian { transform: translate(4px, -4px) scale(1.3); }

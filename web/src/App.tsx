@@ -264,6 +264,8 @@ function App() {
             }}
             renderFloorInfo={(floorId) => (
               <FloorProgress facilities={facilities} floorId={floorId} guardianHidden={hideGuardian}
+                onReviewFacilities={setCategoryHighlights}
+                onAddFacility={() => startAdding(null, 'types')}
                 onToggleGuardian={() => {
                   rememberGuardianHidden(!hideGuardian)
                   setHideGuardian(!hideGuardian)
@@ -277,7 +279,7 @@ function App() {
               status={shared.status} onRetry={shared.retry}
               onSelect={(id) => { enterFloor(); setPlace({ selection: { kind: 'facility', id }, showDetails: true }) }}
               onHighlight={(ids) => { enterFloor(); setCategoryHighlights(ids) }} onClose={dismiss}
-              onAddHere={() => { enterFloor(); startAdding(null, 'types') }}>{mapActions}</FloorOverviewSheet>}
+              >{mapActions}</FloorOverviewSheet>}
             renderPlaceDetails={(mapActions) => adding ? (
               <AddLocationSheet building={building} location={picked} entry={addEntry} facilities={facilities}
                 onTypeChange={setAddType} onLockChange={setAddLocked} onClose={closeAdding} onSaved={(facility) => {

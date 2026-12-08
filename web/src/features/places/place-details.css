@@ -258,11 +258,6 @@
 .state-update-label-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .place-report-heading { margin: 16px 0 0; font: 700 12px var(--font-body); color: var(--ink-muted); }
 .place-detail-sheet .place-report-heading + .place-status-summary + .place-states, .place-detail-sheet .place-report-heading + .place-states { margin-top: 8px; }
-.floor-summary-actions { margin-top: 12px; border-top: 1px solid var(--divider); }
-.floor-summary-actions button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 12px 8px 0; border: 0; background: transparent; color: var(--primary); font-size: 13px; font-weight: 800; text-align: left; }
-.floor-summary-actions button > span:nth-child(2) { flex: 1; }
-.floor-add-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 10px; background: var(--state-working-card); }
-.floor-summary-actions button:hover .floor-add-icon { background: var(--state-working-chip); }
 .floor-overview-description { margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 1.5; }
 .floor-overview-sheet .place-sheet-heading { padding-bottom: 12px; }
 .floor-overview-sheet .room-facilities { margin-top: 16px; }
@@ -278,3 +273,24 @@
 .facility-load-error { color: var(--ink-muted); font-size: 13px; }
 
 .floor-overview-progress { margin-top: 16px; }
+
+/* Review information stays within its category rather than opening another card. */
+.facility-category-item.is-highlighted { border-radius: 12px; background: var(--state-working-card); }
+.facility-review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; padding: 0 8px 0 56px; }
+.facility-review-label { color: #896220; font-size: 11px; font-weight: 700; }
+.facility-category-rows .facility-review-link { display: inline-flex; width: auto; min-height: var(--tap-min); gap: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink-muted); font: 600 11px var(--font-body); text-decoration: underline; text-underline-offset: 3px; }
+.facility-category-rows .facility-review-link[aria-pressed="true"] { background: transparent; color: var(--primary); border-radius: 0; font-weight: 800; }
+.facility-review-details { margin: -2px 12px 0 56px; padding: 0 0 8px; background: transparent; }
+.facility-review-details ul { margin: 0; padding: 0; list-style: none; }
+.facility-review-details li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 4px 0; }
+.facility-review-details li + li { border-top: 1px solid var(--divider); }
+.facility-review-details small { flex-basis: 100%; }
+.facility-review-details strong { font-size: 12px; }
+.facility-review-details span, .facility-review-details small { font-size: 11px; color: var(--ink-muted); }
+.place-report-freshness { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin: 10px 0; font-size: 11px; color: var(--ink-muted); }
+.place-report-freshness strong { color: #896220; font-size: 11px; font-weight: 800; }
+
+.place-report-freshness.is-current strong { color: var(--primary); }
+
+.facility-category-item:has(.facility-review-actions) > button { min-height: 54px; padding-top: 10px; padding-bottom: 0; }
+.facility-category-item > button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }

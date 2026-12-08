@@ -1,64 +1,38 @@
 import { describe, expect, it } from 'vitest'
-import type { Facility, FacilityState } from '../../shared/types'
-import { BASIC_TYPES, guardianHidden, guardianLines, guardianLook, knownTypes, rememberGuardianHidden } from './progress'
+import { REVIEW_AFTER_MS } from '../places/facilityReview'
+import type { Facility } from '../../shared/types'
+import { floorInformation, guardianHidden, guardianLook, rememberGuardianHidden } from './progress'
 
-const state = (presence: FacilityState['presence'], condition: FacilityState['condition'] = 'unknown'): FacilityState =>
-  ({ condition, presence, updatedAt: presence === 'unknown' ? null : '2026-12-08T00:00:00Z' })
-
-const facility = (id: string, extra: Partial<Facility>): Facility => ({
-  id, type: 'water', floorId: 'f1', roomId: null, point: [174.7, -36.8], name: id, details: null, state: state('unknown'), ...extra,
+const now = Date.parse('2026-12-08T00:00:00Z')
+const facility = (id: string, extra: Partial<Facility> = {}): Facility => ({
+  id, type: 'water', floorId: 'f1', roomId: null, point: [0, 0], name: id, details: null,
+  state: { presence: 'present', condition: 'working', updatedAt: new Date(now).toISOString() }, ...extra,
 })
 
-describe('knownTypes', () => {
-  it('counts a type as known when one of its facilities on the floor is marked present or absent', () => {
-    const facilities = [
-      facility('water-1', { type: 'water', state: state('present', 'working') }),
-      facility('mw-1', { type: 'microwave', state: state('absent') }),
-      // Unknown presence does not count, even with a known condition.
-      facility('wc-1', { type: 'toilet', state: { ...state('unknown'), condition: 'working' } }),
-      // Another floor does not count.
-      facility('study-1', { type: 'study', floorId: 'f2', state: state('present') }),
-    ]
-    expect(knownTypes(facilities, 'f1')).toEqual(['water', 'microwave'])
-    expect(knownTypes(facilities, 'f2')).toEqual(['study'])
-  })
-
-  it('counts each type once and lists them in the floor order', () => {
-    const facilities = [
-      facility('study-1', { type: 'study', state: state('present') }),
-      facility('water-1', { type: 'water', state: state('present') }),
-      facility('water-2', { type: 'water', state: state('absent') }),
-    ]
-    expect(knownTypes(facilities, 'f1')).toEqual(['water', 'study'])
-  })
-
-  it('leaves out the demo facilities, so only real reports make a type known', () => {
-    const facilities = [
-      facility('demo-water-1', { state: state('present', 'working') }),
-      facility('demo-mw-1', { type: 'microwave', state: state('absent') }),
-      facility('study-1', { type: 'study', state: state('present') }),
-    ]
-    expect(knownTypes(facilities, 'f1')).toEqual(['study'])
-    expect(knownTypes(facilities.slice(0, 2), 'f1')).toHaveLength(0)
-  })
-
-  it('updates when a facility is added or its state changes', () => {
-    const before = [facility('wc-1', { type: 'toilet' })]
-    expect(knownTypes(before, 'f1')).toHaveLength(0)
-    const after = [{ ...before[0], state: state('present') }, facility('mw-1', { type: 'microwave', state: state('present') })]
-    expect(knownTypes(after, 'f1')).toEqual(['microwave', 'toilet'])
-  })
+it('counts individual real records including Other, without a category-completion target', () => {
+  const result = floorInformation([facility('one'), facility('two'), facility('printer', { type: 'other' }), facility('demo-example'), facility('other-floor', { floorId: 'f2' })], 'f1', now)
+  expect(result.recorded).toHaveLength(3)
+  expect(result.recentlyChecked).toHaveLength(3)
+  expect(result.needsCheck).toHaveLength(0)
 })
-
-describe('guardianLook', () => {
-  it('sleeps at 0, wakes at 1, explores at 2 and 3, and shines at 4', () => {
-    expect([0, 1, 2, 3, 4].map(guardianLook)).toEqual(['sleeping', 'awake', 'active', 'active', 'shining'])
-    expect(BASIC_TYPES).toHaveLength(4)
-  })
-
-  it('never says the floor is complete', () => {
-    for (const line of Object.values(guardianLines)) expect(line).not.toMatch(/complete|finished|done/i)
-  })
+it('asks for a check when a record is stale or either required state is unknown', () => {
+  const records = [
+    facility('old', { state: { presence: 'present', condition: 'working', updatedAt: new Date(now - REVIEW_AFTER_MS - 1).toISOString() } }),
+    facility('unknown', { state: { presence: 'unknown', condition: 'working', updatedAt: new Date(now).toISOString() } }),
+    facility('new', { state: { presence: 'unknown', condition: 'unknown', updatedAt: null } }),
+    facility('condition', { state: { presence: 'present', condition: 'unknown', updatedAt: new Date(now).toISOString() } }),
+  ]
+  expect(floorInformation(records, 'f1', now).needsCheck.map((record) => record.id)).toEqual(['old', 'unknown', 'new', 'condition'])
+})
+it('accepts a recent absence report and includes reports at the 24-hour boundary', () => {
+  const result = floorInformation([facility('absent', { state: { presence: 'absent', condition: 'unknown', updatedAt: new Date(now).toISOString() } }), facility('boundary', { state: { presence: 'present', condition: 'not-working', updatedAt: new Date(now - REVIEW_AFTER_MS).toISOString() } })], 'f1', now)
+  expect(result.recentlyChecked).toHaveLength(2)
+})
+it('changes the guardian with record freshness rather than collecting four types', () => {
+  expect(guardianLook(0, 0)).toBe('sleeping')
+  expect(guardianLook(3, 0)).toBe('awake')
+  expect(guardianLook(3, 1)).toBe('active')
+  expect(guardianLook(1, 1)).toBe('shining')
 })
 
 describe('hiding the guardian', () => {
