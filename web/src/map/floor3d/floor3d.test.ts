@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BuildingData, Room, Shape } from '../../shared/types'
 import { makeFrame, tileCentre, type XY } from './frame'
 import { SLAB, STOREY, band, buildScene, roomAt, roomLabel } from './scene'
-import { BASE, GHOST, floorForKey, floorPoses, floorUnder, type Projector } from './stack'
+import { BASE, GHOST, floorForKey, floorPoses, floorUnder } from './stack'
 
 // A made-up 40 m by 20 m building near Auckland, not University data.
 const LNG = 174.77
@@ -180,20 +180,33 @@ describe('floorPoses', () => {
 })
 
 describe('floorUnder', () => {
-  // A side-on test camera: screen x follows the plan's x, and screen y goes up 10 px a metre.
-  const project: Projector = ([x]: XY, alt) => ({ x: 100 + x * 10, y: 2000 - alt * 10 })
-  const bounds = { minX: -20, minY: -10, maxX: 20, maxY: 10 }
-  const middleOf = (f: number) => ({ x: 100, y: 2000 - (BASE + f * STOREY + STOREY / 2) * 10 })
+  // An L-shaped building, 40 m by 30 m, with the same outline on every floor.
+  const L: XY[] = [[0, 0], [40, 0], [40, 10], [10, 10], [10, 30], [0, 30], [0, 0]]
+  const outlines: XY[][][][] = [[[L]], [[L]], [[L]]]
+  // A line of sight from a camera to the south, looking north and down: higher up, it is further south.
+  const sight = (x: number, yAtBase: number) => (alt: number): XY => [x, yAtBase - (alt - BASE) * 0.6]
+  const middle = (f: number) => BASE + f * STOREY + STOREY / 2
 
-  it('finds the floor under the pointer in the whole building', () => {
-    expect(floorUnder(project, middleOf(0), bounds, 3, null)).toBe(0)
-    expect(floorUnder(project, middleOf(2), bounds, 3, null)).toBe(2)
+  it('finds the floor whose wall the pointer is on', () => {
+    // Aimed at the south wall (y = 0) halfway up each floor.
+    for (const f of [0, 1, 2]) expect(floorUnder(sight(20, (middle(f) - BASE) * 0.6), outlines, 3, null)).toBe(f)
   })
 
-  it('finds nothing beside, above or below the building', () => {
-    expect(floorUnder(project, { x: 100 + 40 * 10, y: middleOf(1).y }, bounds, 3, null)).toBeNull()
-    expect(floorUnder(project, { x: 100, y: middleOf(2).y - 200 }, bounds, 3, null)).toBeNull()
-    expect(floorUnder(project, { x: 100, y: middleOf(0).y + 200 }, bounds, 3, null)).toBeNull()
+  it('finds the top floor when the pointer is on the roof', () => {
+    expect(floorUnder(sight(5, 20 + 3 * STOREY * 0.6), outlines, 3, null)).toBe(2)
+  })
+
+  it('finds nothing in the empty corner of the L, though it is inside the bounding box', () => {
+    expect(floorUnder(() => [30, 25], outlines, 3, null)).toBeNull()
+  })
+
+  it('finds nothing beside the building, over the ground around it', () => {
+    expect(floorUnder(() => [55, 5], outlines, 3, null)).toBeNull()
+  })
+
+  it('leaves no dead gap between floors when they come apart', () => {
+    // Straight down through the floor plate, anywhere in the stack, lands on a floor.
+    expect(floorUnder(() => [5, 5], outlines, 3, 1)).toBe(2)
   })
 })
 

@@ -26,3 +26,16 @@ export function minZoom({ inside, flat, buildingZoom, floorZoom, planZoom }: Vie
 export function compactMarkers(zoom: number, { flat, floorZoom, planZoom }: Pick<Views, 'flat' | 'floorZoom' | 'planZoom'>): boolean {
   return zoom < (flat ? planZoom : floorZoom) - COMPACT_BELOW
 }
+
+/**
+ * How far one wheel event zooms, in zoom levels: a mouse wheel's notch about
+ * a quarter of a level, a trackpad's pinch (sent with Ctrl) faster for the
+ * same distance, as MapLibre's own wheel zoom does. Never more than one level
+ * at once, so a fast trackpad flick cannot leap the camera across the island.
+ */
+export function wheelZoomDelta({ deltaY, deltaMode, ctrlKey }: { deltaY: number; deltaMode: number; ctrlKey: boolean }): number {
+  // Lines and pages are turned into pixels first.
+  const pixels = deltaMode === 1 ? deltaY * 40 : deltaMode === 2 ? deltaY * 800 : deltaY
+  const zoom = -pixels * (ctrlKey ? 1 / 100 : 1 / 450)
+  return Math.max(-1, Math.min(1, zoom))
+}

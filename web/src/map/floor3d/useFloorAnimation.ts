@@ -1,12 +1,25 @@
-import type maplibregl from 'maplibre-gl'
+// The floors coming apart and together. Each floor's height and opacity, and
+// the roof, move on critically damped springs that keep their speed when the
+// goal changes mid-move, so a quick hover in and out stays smooth; the diorama
+// draws each step.
 import { useEffect, useRef, type RefObject } from 'react'
-import { LAYERS, SLAB } from './scene'
+import type { Diorama } from './diorama/Diorama'
 import { floorPoses, type FloorPose } from './stack'
-import { EDGE, heights } from './buildingStyle'
-import { PALETTE } from './palette'
+
+/** How quickly the floors settle: a critically damped spring at this rate (per second) takes about 0.45 s. */
+const SPRING = 11
+
+/** One step of a critically damped spring: smooth to start, no overshoot, and it keeps its speed if the goal moves. */
+function springStep(x: number, v: number, goal: number, dt: number): [number, number] {
+  const w = SPRING
+  const d = x - goal
+  const e = Math.exp(-w * dt)
+  const k = v + w * d
+  return [goal + (d + k * dt) * e, (v - w * k * dt) * e]
+}
 
 type Options = {
-  map: maplibregl.Map | null
+  diorama: Diorama | null
   count: number
   focus: number | null
   inside: boolean
@@ -16,54 +29,41 @@ type Options = {
   roof: RefObject<number>
 }
 
-export function useFloorAnimation({ map, count, focus, inside, flat, reduced, poses, roof }: Options) {
+export function useFloorAnimation({ diorama, count, focus, inside, flat, reduced, poses, roof }: Options) {
   const floorRaf = useRef(0)
+  const speeds = useRef<{ o: number; a: number }[]>([])
+  const roofSpeed = useRef(0)
   useEffect(() => {
-    if (!map) return
+    if (!diorama) return
     const goal = floorPoses(count, focus, inside, flat)
     const roofGoal = focus === null ? 1 : 0
-    const ease = (from: number, to: number, snap: number) => (reduced || Math.abs(to - from) < snap ? to : from + (to - from) * 0.18)
-    const apply = (f: number) => {
-      const { o, a } = poses.current[f]
-      const on = f === focus
-      const h = heights(o)
-      for (const layer of LAYERS) {
-        const id = `${layer}-${f}`
-        map.setPaintProperty(id, 'fill-extrusion-base', h['fill-extrusion-base'])
-        map.setPaintProperty(id, 'fill-extrusion-height', h['fill-extrusion-height'])
-        map.setLayoutProperty(id, 'visibility', a > 0.01 ? 'visible' : 'none')
-      }
-      map.setPaintProperty(`footprint-${f}`, 'fill-extrusion-base', o + SLAB + 0.09)
-      map.setPaintProperty(`footprint-${f}`, 'fill-extrusion-height', o + SLAB + 0.10)
-      map.setLayoutProperty(`footprint-${f}`, 'visibility', a > 0.01 ? 'visible' : 'none')
-      map.setPaintProperty(`footprint-${f}`, 'fill-extrusion-opacity', a)
-      // Inside a floor (#112): floors above are faint outlines with no glass; floors below stay as glass.
-      const above = inside && focus !== null && f > focus
-      map.setPaintProperty(`solid-${f}`, 'fill-extrusion-opacity', above ? a * 0.4 : a)
-      map.setPaintProperty(`facade-${f}`, 'fill-extrusion-opacity', on ? (inside ? 0.12 : 0.22) : above ? 0 : a * 0.5)
-      map.setPaintProperty(`edge-${f}`, 'fill-extrusion-opacity', on ? a : Math.min(0.5, a * 3.5))
-      map.setPaintProperty(`edge-${f}`, 'fill-extrusion-color', on ? PALETTE.edgeCurrent : EDGE)
-    }
-    const step = () => {
+    let last = performance.now()
+    const step = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000)
+      last = now
       let moving = false
+      const spring = (from: number, to: number, speed: number, snap: number): [number, number] => {
+        if (reduced) return [to, 0]
+        const [x, v] = springStep(from, speed, to, dt)
+        if (Math.abs(to - x) < snap && Math.abs(v) < snap * 4) return [to, 0]
+        moving = true
+        return [x, v]
+      }
       poses.current.forEach((pose, f) => {
-        const o = ease(pose.o, goal[f].o, 0.02)
-        const a = ease(pose.a, goal[f].a, 0.005)
-        if (o !== pose.o || a !== pose.a) moving = true
+        const sp = speeds.current[f] ?? { o: 0, a: 0 }
+        const [o, vo] = spring(pose.o, goal[f].o, sp.o, 0.01)
+        const [a, va] = spring(pose.a, goal[f].a, sp.a, 0.002)
         poses.current[f] = { o, a }
-        apply(f)
+        speeds.current[f] = { o: vo, a: va }
       })
-      const r = ease(roof.current, roofGoal, 0.01)
-      if (r !== roof.current) moving = true
+      const [r, vr] = spring(roof.current, roofGoal, roofSpeed.current, 0.002)
       roof.current = r
-      // A glass roof: the top floor shows through it (--building-glass-opacity).
-      map.setPaintProperty('roof', 'fill-extrusion-opacity', r * 0.75)
-      map.setLayoutProperty('roof', 'visibility', r > 0.01 ? 'visible' : 'none')
+      roofSpeed.current = vr
+      diorama.setFloors(poses.current, r, { focus, inside, flat })
       if (moving) floorRaf.current = requestAnimationFrame(step)
     }
     cancelAnimationFrame(floorRaf.current)
-    step()
+    step(last)
     return () => cancelAnimationFrame(floorRaf.current)
-  }, [map, count, focus, inside, flat, reduced, poses, roof])
-
+  }, [diorama, count, focus, inside, flat, reduced, poses, roof])
 }

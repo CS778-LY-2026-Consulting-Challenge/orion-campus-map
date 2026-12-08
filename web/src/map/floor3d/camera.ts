@@ -89,14 +89,25 @@ export function planPointAt(map: maplibregl.Map, frame: Frame, pt: { x: number; 
   return frame.fromMap(new maplibregl.MercatorCoordinate(x, y, 0).toLngLat().toArray())
 }
 
-/** Pan in the camera's raised plane so a drag follows the floor at any pitch. */
-export function panBuilding(map: maplibregl.Map, frame: Frame, dx: number, dy: number) {
+/**
+ * Move the camera's centre to `target` (a plan point), kept within `margin`
+ * metres of the building. Every move that shifts the centre goes through here,
+ * so they all share one limit. A centre already outside the limit is never
+ * pulled back in one jump: the limit only stops it going further out.
+ */
+export function moveCentre(map: maplibregl.Map, frame: Frame, target: XY, margin: number) {
+  const now = planPointAt(map, frame, map.transform.centerPoint, map.getCenterElevation()) ?? target
+  const { minX, minY, maxX, maxY } = frame.bounds
+  const clamp = (v: number, lo: number, hi: number, at: number) => Math.max(Math.min(lo, at), Math.min(Math.max(hi, at), v))
+  map.jumpTo({ center: frame.toMap([
+    clamp(target[0], minX - margin, maxX + margin, now[0]),
+    clamp(target[1], minY - margin, maxY + margin, now[1]),
+  ]) })
+}
+
+/** Pan in the camera's raised plane so a drag follows the floor at any pitch, staying within `margin` metres of the building. */
+export function panBuilding(map: maplibregl.Map, frame: Frame, dx: number, dy: number, margin: number) {
   const { x, y } = map.transform.centerPoint
   const target = planPointAt(map, frame, { x: x - dx, y: y - dy }, map.getCenterElevation())
-  if (!target) return
-  const { minX, minY, maxX, maxY } = frame.bounds
-  map.jumpTo({ center: frame.toMap([
-    Math.max(minX, Math.min(maxX, target[0])),
-    Math.max(minY, Math.min(maxY, target[1])),
-  ]) })
+  if (target) moveCentre(map, frame, target, margin)
 }

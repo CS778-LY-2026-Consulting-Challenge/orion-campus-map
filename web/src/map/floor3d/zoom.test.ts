@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compactMarkers, minZoom } from './zoom'
+import { compactMarkers, minZoom, wheelZoomDelta } from './zoom'
 
 const views = { buildingZoom: 17, floorZoom: 17.5, planZoom: 18 }
 
@@ -29,5 +29,21 @@ describe('compactMarkers', () => {
   it('measures the flat plan against the plan view', () => {
     expect(compactMarkers(17.7, { ...views, flat: true })).toBe(true)
     expect(compactMarkers(18, { ...views, flat: true })).toBe(false)
+  })
+})
+
+describe('wheelZoomDelta', () => {
+  it('zooms in when the wheel turns away from the user, and out the other way', () => {
+    expect(wheelZoomDelta({ deltaY: -100, deltaMode: 0, ctrlKey: false })).toBeGreaterThan(0)
+    expect(wheelZoomDelta({ deltaY: 100, deltaMode: 0, ctrlKey: false })).toBeLessThan(0)
+  })
+
+  it('zooms faster per pixel for a trackpad pinch', () => {
+    expect(wheelZoomDelta({ deltaY: -10, deltaMode: 0, ctrlKey: true })).toBeGreaterThan(wheelZoomDelta({ deltaY: -10, deltaMode: 0, ctrlKey: false }))
+  })
+
+  it('never jumps more than one level at once', () => {
+    expect(wheelZoomDelta({ deltaY: -5000, deltaMode: 0, ctrlKey: true })).toBe(1)
+    expect(wheelZoomDelta({ deltaY: 30, deltaMode: 2, ctrlKey: false })).toBe(-1)
   })
 })

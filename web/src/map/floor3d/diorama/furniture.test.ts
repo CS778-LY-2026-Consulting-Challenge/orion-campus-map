@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest'
+import type { RoomKind } from '../../../shared/types'
+import type { XY } from '../frame'
+import { inPolygon, type RoomPlan } from '../scene'
+import { furnishRoom } from './furniture'
+
+const rect = (w: number, h: number): XY[][] => [[[0, 0], [w, 0], [w, h], [0, h], [0, 0]]]
+const room = (kind: RoomKind, w: number, h: number, name: string | null = null): RoomPlan =>
+  ({ id: 'r', f: 0, hasGeometry: true, polygons: [rect(w, h)], point: [w / 2, h / 2], area: w * h, label: null, name, code: 'R', kind })
+
+describe('furnishRoom', () => {
+  it('fills a study room with tables, all inside the room', () => {
+    const r = room('study', 12, 8)
+    const parts = furnishRoom(r)
+    expect(parts.length).toBeGreaterThan(20)
+    for (const p of parts) expect(inPolygon([p.x, p.y], r.polygons[0])).toBe(true)
+  })
+
+  it('furnishes a room by its name when the kind says less', () => {
+    const asService = furnishRoom(room('service', 20, 15))
+    const asStudy = furnishRoom(room('service', 20, 15, 'Study area'))
+    expect(asStudy.length).toBeGreaterThan(asService.length)
+  })
+
+  it('puts a car in a lift, steps in a stairwell, and nothing in a room too small for its furniture', () => {
+    expect(furnishRoom(room('lift', 2, 2))).toHaveLength(2)
+    expect(furnishRoom(room('stairs', 3, 6)).length).toBeGreaterThan(5)
+    expect(furnishRoom(room('lab', 1, 1))).toEqual([])
+  })
+
+  it('gives the same furniture every time', () => {
+    expect(furnishRoom(room('food', 10, 10))).toEqual(furnishRoom(room('food', 10, 10)))
+  })
+})

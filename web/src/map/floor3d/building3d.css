@@ -493,6 +493,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .b3d-map, .b3d-floor { transition: none; }
+  .indoor-stage:not([data-entry-stage='preparing']) .b3d-scene { animation: none; }
 }
 
 /* Picking a location for a new facility (#168): a crosshair over the map,
@@ -565,3 +566,73 @@
 .b3d-info-toggle { position: relative; border: 0; padding: 5px 24px 5px 6px; border-radius: 10px; background: transparent; text-align: left; cursor: pointer; font: inherit; }
 .b3d-info-toggle:hover { background: var(--state-unknown-card); }
 .b3d-title .b3d-info-chevron { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); color: var(--primary); }
+
+/* Time of day and weather for the diorama: two pill groups, plum when chosen.
+   Frosted glass, so the sky's colour shows through them, and they rise in
+   gently once the building has appeared. */
+.b3d-scene {
+  position: absolute;
+  z-index: 2;
+  left: max(var(--space-3), env(safe-area-inset-left));
+  bottom: calc(44px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-family: var(--font-body);
+}
+
+.indoor-stage:not([data-entry-stage='preparing']) .b3d-scene { animation: b3d-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.25s both; }
+
+@keyframes b3d-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+.b3d-segment {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface-sheet) 76%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
+  box-shadow: var(--shadow-float);
+}
+
+.b3d-segment button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-muted);
+  font: 800 13px/1 var(--font-body);
+  cursor: pointer;
+  transition: background-color 0.4s ease, color 0.4s ease;
+}
+
+.b3d-segment button:hover { background: var(--surface-kiwi); color: var(--brand-plum); }
+.b3d-segment button[aria-pressed='true'] { background: var(--brand-plum); color: var(--surface-raised); }
+.b3d-segment button:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: 2px; }
+
+/* Narrow screens: icons only, each still named for screen readers. */
+@media (max-width: 760px) {
+  .b3d-segment button { width: 36px; padding: 0; }
+  .b3d-segment button span { display: none; }
+}
+
+/* Portrait: under the header and the floor rail, clear of the map controls at the bottom. */
+@media (orientation: portrait) {
+  .b3d-scene { top: var(--b3d-overlay-top, 216px); bottom: auto; left: max(var(--space-3), env(safe-area-inset-left)); }
+}
+
+/* When the "Add a facility" button sits at the bottom left (landscape), the time and weather
+   controls stand above it rather than on it. */
+@media not (orientation: portrait) {
+  .b3d:has(> .b3d-add-entry) .b3d-scene { bottom: calc(max(30px, env(safe-area-inset-bottom)) + 64px); }
+}

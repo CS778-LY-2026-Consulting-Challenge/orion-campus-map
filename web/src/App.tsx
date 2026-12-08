@@ -21,9 +21,11 @@ import { useAddFacilityFlow } from './features/add/useAddFacilityFlow'
 import { AddLocationSheet } from './features/add/AddLocationSheet'
 import type { BuildingData, MapSelection, PickedLocation } from './shared/types'
 
-// The pilot building, Kate Edger Information Commons (#79): the only building
-// with a 3D view in the MVP.
+// The pilot building, Kate Edger Information Commons (#79): the MVP's 3D
+// building, and the one whose rooms search can find.
 const PILOT_BUILDING_CODE = '315'
+/** Buildings that open in 3D: the pilot, and three more showing the diorama's style presets. */
+const BUILDINGS_IN_3D: ReadonlySet<string> = new Set([PILOT_BUILDING_CODE, '105', '109', '311'])
 /**
  * Buildings whose floors the API takes new facilities on (ShownFloors in
  * api/Orion.Api/appsettings.json). Kept apart from the buildings that open in
@@ -86,7 +88,7 @@ function App() {
     if (code !== null) setShowWelcome(false)
   }, [])
   const openBuilding3D = useCallback((code: string) => {
-    if (code !== PILOT_BUILDING_CODE || !mapRef.current) return
+    if (!BUILDINGS_IN_3D.has(code) || !mapRef.current) return
     const active = document.activeElement
     openingFocus.current = active instanceof HTMLElement ? active : null
     setView(mapRef.current.getView())
@@ -96,6 +98,7 @@ function App() {
     setOpen(code)
   }, [selectBuilding, filterCount])
   const revealBuilding = useCallback(() => setEntryStage('revealing'), [])
+  const showBuildingError = useCallback(() => setBuildingError(true), [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -178,7 +181,7 @@ function App() {
         <div className="campus-stage" inert={open !== null}>
           <AppShell buildings={campus?.buildings ?? []} loading={!campus && !campusError}
             filter={filter} onChangeFilter={setFilter}
-            selectedBuilding={selectedBuilding} has3D={selectedBuildingCode === PILOT_BUILDING_CODE}
+            selectedBuilding={selectedBuilding} has3D={selectedBuildingCode !== null && BUILDINGS_IN_3D.has(selectedBuildingCode)}
             canAdd={selectedBuildingCode !== null && BUILDINGS_TAKING_ADDITIONS.has(selectedBuildingCode)}
             showWelcome={showWelcome} onDismissWelcome={() => {
               rememberWelcomeClosed()
@@ -209,7 +212,7 @@ function App() {
                 campuses={campus.campuses}
                 view={view}
                 selectedCode={selectedBuildingCode}
-                buildingWith3D={PILOT_BUILDING_CODE}
+                buildingsWith3D={BUILDINGS_IN_3D}
                 onSelectBuilding={selectBuilding}
                 onOpenBuilding3D={openBuilding3D}
               />
@@ -252,6 +255,7 @@ function App() {
             addOpen={adding}
             onAddFacility={canAddHere ? () => startAdding(null, 'types') : undefined}
             onReady={revealBuilding}
+            onError={showBuildingError}
             onClose={close3D}
             matchCounts={matchCounts}
             highlightedRoomIds={highlightedRoomIds}

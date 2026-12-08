@@ -1,5 +1,6 @@
 // The 3D view of one building (#122, #123), built on variant D of prototype
-// #120: stacked floors drawn with MapLibre fill-extrusion layers.
+// #120. The building is drawn as a three.js diorama (diorama/Diorama.ts) inside
+// a MapLibre map, which keeps the camera, the gestures and the screen maths.
 //
 // - Whole building: the floors sit together under a roof.
 // - Preview: pointing at the building (or a level in the floor switcher) takes
@@ -31,7 +32,10 @@ import { bindBuildingInteractions } from './buildingInteractions'
 import { useBuildingMap } from './useBuildingMap'
 import { useFloorAnimation } from './useFloorAnimation'
 import { BuildingMarkers } from './BuildingMarkers'
-import { BACKGROUND, OVERVIEW, INSIDE, TILE_TOP } from './buildingStyle'
+import { BACKGROUND, INSIDE, TILE_TOP } from './buildingStyle'
+import { SceneControls } from './SceneControls'
+import { buildingBox, centreOf, islandBox, OVERVIEW } from './diorama/layout'
+import type { TimeOfDay, Weather } from './diorama/atmosphere'
 
 // Keep the building clear of the back button, the title and the floor rail.
 const padding = (el: HTMLElement) => {
@@ -53,6 +57,8 @@ type Props = CampusMapProps & {
   interactionLocked: boolean
   /** The first 3D frame is ready to show. */
   onReady: () => void
+  /** The 3D view cannot be drawn on this device, such as one without WebGL2. */
+  onError: () => void
   /** Leave the 3D view for the outdoor map (#126). */
   onClose: () => void
   /** Filter results per floor, by floor ID, shown on the floor rail (#160). */
@@ -76,7 +82,7 @@ type Props = CampusMapProps & {
   renderFloorInfo: (floorId: string) => ReactNode
 }
 
-export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onClose, renderPlaceDetails, renderBuildingSummary, renderFloorSummary, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds, onAddFacility, addOpen = false, pickedLocation, interactionLocked, requestedFloorId, overviewObscured, onShowOverview, renderFloorInfo }: Props) {
+export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onError, onClose, renderPlaceDetails, renderBuildingSummary, renderFloorSummary, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds, onAddFacility, addOpen = false, pickedLocation, interactionLocked, requestedFloorId, overviewObscured, onShowOverview, renderFloorInfo }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const count = floors.length
   const frame = useMemo(() => makeFrame(building.building.shape), [building])
@@ -96,7 +102,8 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   })
   // The view opens on the whole building, with its floors together.
   const poses = useRef<FloorPose[]>(floorPoses(count, null, false, false))
-  const map = useBuildingMap(container, frame, scene, poses)
+  const { map, diorama, failed } = useBuildingMap(container, frame, scene, building.building)
+  useEffect(() => { if (failed) onError() }, [failed, onError])
   const ready = map !== null && readyMap === map
   useEffect(() => { if (ready) entryFocus.current?.focus() }, [ready])
   const roof = useRef(1)
@@ -108,10 +115,17 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
 
   // ------------------------------------------------------------ camera
   const bounds = frame.bounds
-  const centre = frame.toMap([(bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2])
-  const overviewCam = (): Camera => ({ center: centre, zoom: fitZoom.current, ...OVERVIEW, elevation: BASE + (count * STOREY) / 2 })
+  // The views are turned from the building's own direction, as its island is, so every
+  // building is seen from the same corner.
+  const own = useMemo(() => buildingBox(scene.outlines[0]), [scene])
+  const isle = useMemo(() => islandBox(own), [own])
+  const turned = (own.angle * 180) / Math.PI
+  // The whole-building view centres on the island; a floor on the building.
+  const centre = frame.toMap(centreOf(own))
+  const islandCentre = frame.toMap(centreOf(isle))
+  const overviewCam = (): Camera => ({ center: islandCentre, zoom: fitZoom.current, pitch: OVERVIEW.pitch, bearing: OVERVIEW.bearing - turned, elevation: BASE + (count * STOREY) / 2 })
   const insideCam = (f: number): Camera => ({
-    center: centre, ...INSIDE, elevation: floorPoses(count, f, true, false)[f].o + 1,
+    center: centre, pitch: INSIDE.pitch, bearing: INSIDE.bearing - turned, elevation: floorPoses(count, f, true, false)[f].o + 1,
     zoom: floorZoom.current,
   })
   const planCam = (f: number): Camera => ({ center: centre, zoom: planZoom.current, pitch: 0, bearing: 0, elevation: floorPoses(count, f, true, true)[f].o })
@@ -119,8 +133,12 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   // easeTo leaves the centre's height alone, and changing the height during an
   // easeTo stops it, so the camera is animated here with jumpTo (#120).
   const cameraRaf = useRef(0)
+  /** The wheel's zoom, eased over a few frames (see buildingInteractions.ts). */
+  const wheelRaf = useRef(0)
   const moveTo = (cam: Camera, duration: number) => {
     if (!map) return
+    cancelAnimationFrame(wheelRaf.current)
+    wheelRaf.current = 0
     const from = { c: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), elevation: map.getCenterElevation() }
     const to = maplibregl.LngLat.convert(cam.center)
     const turn = ((cam.bearing - from.bearing + 540) % 360) - 180 // the short way round
@@ -151,23 +169,25 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     if (!map) return
     const el = map.getContainer()
     const box: [maplibregl.LngLatLike, maplibregl.LngLatLike] = [frame.toMap([bounds.minX, bounds.minY]), frame.toMap([bounds.maxX, bounds.maxY])]
-    // Step back a little so the floors have room to come apart. Phones have
-    // room above and below the building, so it can stay bigger there.
-    const fit = map.cameraForBounds(box, { padding: padding(el), ...OVERVIEW })?.zoom ?? 17.5
-    fitZoom.current = fit + (el.clientWidth < 600 ? 0.1 : -0.45)
-    floorZoom.current = fitZoom.current + (el.clientWidth < 600 ? 0.4 : 0.75)
+    // Sizes are measured as if the box were square to north, seen from the views' turn
+    // relative to it, which is how the turned box is seen.
+    const span = ({ hx, hy }: { hx: number; hy: number }): [maplibregl.LngLatLike, maplibregl.LngLatLike] => [frame.toMap([-hx, -hy]), frame.toMap([hx, hy])]
+    // The whole island fits on screen. A floor opens closer, sized by the building.
+    const fit = map.cameraForBounds(span(isle), { padding: padding(el), ...OVERVIEW })?.zoom ?? 17
+    const buildingFit = map.cameraForBounds(span(own), { padding: padding(el), ...OVERVIEW })?.zoom ?? 17.5
+    // A little closer than a strict fit: the sky above the island is empty, so the island can fill more of the screen.
+    fitZoom.current = fit + (el.clientWidth < 600 ? 0.1 : 0.3)
+    floorZoom.current = buildingFit + (el.clientWidth < 600 ? 0.5 : 0.3)
     planZoom.current = map.cameraForBounds(box, { padding: padding(el), bearing: 0, pitch: 0 })?.zoom ?? 18
     map.setMinZoom(fitZoom.current - 1.5)
-    map.setMaxZoom(fitZoom.current + 4)
+    map.setMaxZoom(fitZoom.current + 5)
     map.jumpTo({ ...overviewCam(), padding: padding(el) })
-    // Keep the loading overlay until a frame contains the building tiles.
+    // The diorama is built before the map loads, so the first frame already shows it.
     const showFirstFrame = () => {
-      if (!map.isSourceLoaded('scene')) return
-      map.off('render', showFirstFrame)
       setReadyMap(map)
       onReady()
     }
-    map.on('render', showFirstFrame)
+    map.once('render', showFirstFrame)
     return () => { map.off('render', showFirstFrame) }
     // Runs once per map. The map is rebuilt when the building changes, so the
     // frame and the cameras are always this building's.
@@ -210,11 +230,18 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     map.touchZoomRotate.enable({ around: 'center' })
   }, [map, flat])
 
-  useFloorAnimation({ map, count, focus, inside, flat, reduced, poses, roof })
+  useFloorAnimation({ diorama, count, focus, inside, flat, reduced, poses, roof })
 
   const { matchedRooms, highlighted, highlightedFloors } = useBuildingHighlights({
-    map, frame, scene, floors, facilities, selected, highlightedFacilityIds, highlightedRoomIds,
+    diorama, frame, scene, floors, facilities, selected, highlightedFacilityIds, highlightedRoomIds,
   })
+
+  // ------------------------------------------------------------ time and weather
+  const [time, setTime] = useState<TimeOfDay>('day')
+  const [weather, setWeather] = useState<Weather>('clear')
+  useEffect(() => {
+    diorama?.setAtmosphere(time, weather)
+  }, [diorama, time, weather])
 
   // A place chosen outside the map, such as a filter result (#160), can be on
   // another floor: go in to that floor and keep it selected.
@@ -354,8 +381,8 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const suppressPointerClick = useRef(false)
   useEffect(() => {
     if (!map) return
-    return bindBuildingInteractions({ map, frame, scene, count, poses, live, actions, cameraRaf, suppressPointerClick })
-  }, [map, frame, scene, count])
+    return bindBuildingInteractions({ map, diorama, frame, scene, count, poses, live, actions, cameraRaf, wheelRaf, suppressPointerClick })
+  }, [map, diorama, frame, scene, count])
 
   const current = focus === null ? null : floors[focus]
   const overviewOpen = !overviewObscured && (current ? dismissedFloor !== current.id : !overviewDismissed)
@@ -443,6 +470,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         <span className="b3d-mouse-gestures">{flat ? 'Left drag to pan · Scroll to zoom' : 'Left drag to pan · Right drag to orbit · Scroll to zoom'}</span>
         <span className="b3d-touch-gestures">{flat ? 'One finger to pan · Pinch to zoom' : 'One finger to pan · Pinch to zoom · Twist to rotate'}</span>
       </p>
+      <SceneControls time={time} weather={weather} onTime={setTime} onWeather={setWeather} />
       {/* The floor renderer passes these callbacks to buttons; they run only on interaction. */}
       {/* oxlint-disable-next-line react/refs */}
       {renderPlaceDetails(mapActions) || (current ? dismissedFloor !== current.id && renderFloorSummary(current, () => enter(focus!), () => setDismissedFloor(current.id), mapActions, renderFloorInfo(current.id)) : !overviewDismissed && renderBuildingSummary(() => setOverviewDismissed(true), mapActions))}

@@ -1,14 +1,19 @@
+// The 3D view's MapLibre map, with the building drawn by a three.js diorama
+// (diorama/Diorama.ts) in a custom layer. MapLibre keeps the camera, the
+// gestures and the screen maths the labels, picking and room framing use.
 import maplibregl from 'maplibre-gl'
 import { useEffect, useState, type RefObject } from 'react'
-import { TILE_ZOOM, type Frame } from './frame'
-import { LAYERS, SLAB, STOREY, type Scene } from './scene'
-import { BASE, type FloorPose } from './stack'
-import { PALETTE } from './palette'
-import { COLOUR, OVERVIEW, STYLE, heights } from './buildingStyle'
+import type { Building } from '../../shared/types'
+import type { Frame } from './frame'
+import type { Scene } from './scene'
+import { STYLE } from './buildingStyle'
+import { Diorama } from './diorama/Diorama'
+import { OVERVIEW } from './diorama/layout'
 
-export function useBuildingMap(container: RefObject<HTMLDivElement | null>, frame: Frame, scene: Scene, poses: RefObject<FloorPose[]>) {
-  const [map, setMap] = useState<maplibregl.Map | null>(null)
+export function useBuildingMap(container: RefObject<HTMLDivElement | null>, frame: Frame, scene: Scene, building: Pick<Building, 'name' | 'code'>) {
+  const [state, setState] = useState<{ map: maplibregl.Map; diorama: Diorama } | 'failed' | null>(null)
   const count = scene.outlines.length
+  const { name, code } = building
   useEffect(() => {
     if (!container.current) return
     const m = new maplibregl.Map({
@@ -19,46 +24,38 @@ export function useBuildingMap(container: RefObject<HTMLDivElement | null>, fram
       ...OVERVIEW,
       maxPitch: 80,
       attributionControl: false,
+      canvasContextAttributes: { antialias: true },
       // Phones with 3x screens draw 2.25 times the pixels for little visible gain.
       pixelRatio: Math.min(window.devicePixelRatio, 2),
-      // The handlers below pan and orbit on the raised building plane.
+      // The handlers in buildingInteractions.ts pan and orbit on the raised building plane,
+      // and the wheel zooms towards what is under the pointer.
       dragPan: false,
       dragRotate: false,
       keyboard: false,
       doubleClickZoom: false,
       boxZoom: false,
+      scrollZoom: false,
     })
     m.on('load', () => {
       m.setCenterClampedToGround(false)
-      // Soft light: walls stay white and rooms keep their colours (#112).
-      m.setLight({ anchor: 'map', color: '#ffffff', intensity: 0.15, position: [1.3, 210, 36] })
-      // One source; each floor is three layers (opaque parts, outline band, glass skin).
-      m.addSource('scene', { type: 'geojson', data: scene.features, maxzoom: TILE_ZOOM, promoteId: 'rid' })
-      for (let f = 0; f < count; f++) {
-        for (const layer of LAYERS) {
-          m.addLayer({ id: `${layer}-${f}`, type: 'fill-extrusion', source: 'scene',
-            filter: ['all', ['==', ['get', 'f'], f], ['==', ['get', 'layer'], layer]],
-            paint: { ...heights(poses.current[f].o), 'fill-extrusion-color': COLOUR, 'fill-extrusion-vertical-gradient': false } })
-        }
+      // The building, its island and the weather, drawn by three.js with the map's camera.
+      // three.js needs WebGL2; where MapLibre fell back to WebGL1, adding the layer throws,
+      // and the view says the building could not be loaded rather than waiting for ever.
+      try {
+        const diorama = new Diorama({ scene, frame, count, name, code })
+        m.addLayer(diorama.layer())
+        setState({ map: m, diorama })
+      } catch (error) {
+        console.error(error)
+        setState('failed')
       }
-      m.addSource('facility-footprints', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, maxzoom: TILE_ZOOM })
-      for (let f = 0; f < count; f++) {
-        m.addLayer({ id: `footprint-${f}`, type: 'fill-extrusion', source: 'facility-footprints', filter: ['==', ['get', 'f'], f],
-          paint: { 'fill-extrusion-base': poses.current[f].o + SLAB + 0.09, 'fill-extrusion-height': poses.current[f].o + SLAB + 0.10, 'fill-extrusion-color': PALETTE.match, 'fill-extrusion-vertical-gradient': false } })
-      }
-      // A roof over the whole building, shown only when the floors are together.
-      const roofAt = BASE + count * STOREY
-      m.addLayer({ id: 'roof', type: 'fill-extrusion', source: 'scene', filter: ['all', ['==', ['get', 'f'], count - 1], ['==', ['get', 'part'], 'slab']],
-        paint: { 'fill-extrusion-base': roofAt - 0.25, 'fill-extrusion-height': roofAt, 'fill-extrusion-color': PALETTE.roof, 'fill-extrusion-opacity': 1 } })
-      // Zoom around the centre: MapLibre's pointer anchor is on the ground, far below the building.
-      m.scrollZoom.enable({ around: 'center' })
-      setMap(m)
     })
     return () => {
       m.remove()
-      setMap(null)
+      setState(null)
     }
-  }, [container, frame, scene, count, poses])
+  }, [container, frame, scene, count, name, code])
 
-  return map
+  if (state === 'failed') return { map: null, diorama: null, failed: true }
+  return { map: state?.map ?? null, diorama: state?.diorama ?? null, failed: false }
 }

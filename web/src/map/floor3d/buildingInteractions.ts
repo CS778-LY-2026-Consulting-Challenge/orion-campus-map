@@ -1,12 +1,15 @@
 import type maplibregl from 'maplibre-gl'
 import type { RefObject } from 'react'
 import type { MapSelection } from '../../shared/types'
-import { panBuilding, planPointAt, projector } from './camera'
+import { moveCentre, panBuilding, planPointAt } from './camera'
+import type { Diorama } from './diorama/Diorama'
+import { ISLAND_MARGIN } from './diorama/layout'
 import type { Frame, XY } from './frame'
 import { inPolygon, roomAt, SLAB, type RoomPlan, type Scene } from './scene'
 import { floorForKey, floorUnder, type FloorPose } from './stack'
 import { pickAt } from './pick'
 import { TILE_TOP } from './buildingStyle'
+import { wheelZoomDelta } from './zoom'
 
 export type BuildingViewState = { focus: number | null; inside: boolean; flat: boolean; picking: boolean; locked: boolean; selected: MapSelection }
 export type BuildingActions = {
@@ -21,6 +24,8 @@ export type BuildingActions = {
 
 type Options = {
   map: maplibregl.Map
+  /** Draws the building: hovered rooms, and the trees a tap can shake. */
+  diorama: Diorama | null
   frame: Frame
   scene: Scene
   count: number
@@ -28,14 +33,17 @@ type Options = {
   live: RefObject<BuildingViewState>
   actions: RefObject<BuildingActions>
   cameraRaf: RefObject<number>
+  /** The wheel's eased zoom; a camera move elsewhere cancels it. */
+  wheelRaf: RefObject<number>
   suppressPointerClick: RefObject<boolean>
 }
 
-const COLLAPSE_DELAY = 200
+/** ms off the building before it closes up. */
+const COLLAPSE_DELAY = 120
 const DRAG_THRESHOLD = 4
 
 /** Bind mouse, touch and keyboard input together, and remove every listener on disposal. */
-export function bindBuildingInteractions({ map, frame, scene, count, poses, live, actions, cameraRaf, suppressPointerClick }: Options) {
+export function bindBuildingInteractions({ map, diorama, frame, scene, count, poses, live, actions, cameraRaf, wheelRaf, suppressPointerClick }: Options) {
     const surface = map.getCanvasContainer()
     const level = (f: number) => poses.current[f].o + TILE_TOP
 
@@ -69,8 +77,11 @@ export function bindBuildingInteractions({ map, frame, scene, count, poses, live
       }
       drag = { ...drag, x: e.clientX, y: e.clientY, moved: true }
       cancelAnimationFrame(cameraRaf.current)
+      // A wheel zoom still easing would pull the view back to its anchor under the drag.
+      cancelAnimationFrame(wheelRaf.current)
+      wheelRaf.current = 0
       if (!drag.rotate) {
-        panBuilding(map, frame, dx, dy)
+        panBuilding(map, frame, dx, dy, ISLAND_MARGIN)
       } else if (!live.current.flat) {
         const pitch = Math.min(75, Math.max(0, map.getPitch() - dy * 0.3))
         map.jumpTo({ bearing: map.getBearing() - dx * 0.4, pitch })
@@ -88,7 +99,52 @@ export function bindBuildingInteractions({ map, frame, scene, count, poses, live
       map.getCanvas().style.cursor = ''
     }
     const onContextMenu = (e: MouseEvent) => e.preventDefault()
-    const onWheel = () => cancelAnimationFrame(cameraRaf.current)
+
+    // The wheel zooms towards what is under the pointer: a tree's crown, a floor of the
+    // building, or the island's ground, and keeps it under the pointer as the view closes in.
+    // (MapLibre's own wheel zoom holds a point on the ground, far below the raised building, so
+    // the view slid sideways; zooming on the centre instead pulled the view into the building
+    // whatever the pointer was on.)
+    type Anchor = { px: { x: number; y: number }; plan: XY; alt: number }
+    let wheelGoal = 0
+    let anchor: Anchor | null = null
+    const anchorAt = (px: { x: number; y: number }): Anchor | null => {
+      const { inside: isInside, focus: f } = live.current
+      const target = isInside && f !== null ? { floor: f, tree: false } : overviewTarget(px, f)
+      const tree = target.tree ? diorama?.treePointAt(px.x, px.y) : null
+      if (tree) return { px, plan: tree.plan, alt: tree.alt }
+      const under = target.floor
+      const alt = under !== null ? level(under) : poses.current[0].o
+      const plan = planPointAt(map, frame, px, alt)
+      return plan ? { px, plan, alt } : null
+    }
+    // Move the view sideways so the anchor is back under the pointer, staying over the island.
+    const keepUnder = (a: Anchor) => {
+      const now = planPointAt(map, frame, a.px, a.alt)
+      const centre = planPointAt(map, frame, map.transform.centerPoint, map.getCenterElevation())
+      if (!now || !centre) return
+      moveCentre(map, frame, [centre[0] + a.plan[0] - now[0], centre[1] + a.plan[1] - now[1]], ISLAND_MARGIN)
+    }
+    const stepWheel = () => {
+      wheelRaf.current = 0
+      const z = map.getZoom()
+      const next = Math.abs(wheelGoal - z) < 0.003 ? wheelGoal : z + (wheelGoal - z) * 0.3
+      map.jumpTo({ zoom: next })
+      if (anchor) keepUnder(anchor)
+      // Done, or stopped by a zoom limit.
+      if (next === wheelGoal || Math.abs(map.getZoom() - next) > 0.001) return
+      wheelRaf.current = requestAnimationFrame(stepWheel)
+    }
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      cancelAnimationFrame(cameraRaf.current)
+      const rect = surface.getBoundingClientRect()
+      const px = { x: e.clientX - rect.left, y: e.clientY - rect.top }
+      const from = wheelRaf.current ? wheelGoal : map.getZoom()
+      wheelGoal = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), from + wheelZoomDelta(e)))
+      anchor = anchorAt(px)
+      if (!wheelRaf.current) wheelRaf.current = requestAnimationFrame(stepWheel)
+    }
 
     let collapse = 0
     let recheck = 0
@@ -99,15 +155,28 @@ export function bindBuildingInteractions({ map, frame, scene, count, poses, live
     let hovered: string | null = null
     const hover = (id: string | null) => {
       if (id === hovered) return
-      if (hovered !== null) map.setFeatureState({ source: 'scene', id: hovered }, { hover: false })
       hovered = id
-      if (id !== null) map.setFeatureState({ source: 'scene', id }, { hover: true })
+      diorama?.setHover(id)
       map.getCanvas().style.cursor = id === null || live.current.picking ? '' : 'pointer'
     }
-    const floorAt = (pt: maplibregl.Point, f: number | null) => floorUnder(projector(map, frame), pt, frame.bounds, count, f)
+    type ScreenPoint = { x: number; y: number }
+    const floorAt = (pt: ScreenPoint, f: number | null) => floorUnder((alt) => planPointAt(map, frame, pt, alt), scene.outlines, count, f)
     const roomUnder = (pt: maplibregl.Point, f: number) => {
       const p = planPointAt(map, frame, pt, level(f))
       return p && roomAt(scene.rooms, f, p)
+    }
+
+    // What the pointer is on in the whole-building view: a floor, or a tree. A tree standing
+    // between the camera and the building takes the pointer, so hovering it does not open the
+    // floors behind it and tapping it shakes it rather than going into a floor.
+    const overviewTarget = (pt: ScreenPoint, f: number | null): { floor: number | null; tree: boolean } => {
+      const floor = floorAt(pt, f)
+      const tree = diorama?.treePointAt(pt.x, pt.y)
+      if (!diorama || !tree) return { floor, tree: false }
+      if (floor === null) return { floor: null, tree: true }
+      const onFloor = planPointAt(map, frame, pt, level(floor))
+      const treeNearer = !onFloor || tree.distance < diorama.distanceFromEye(onFloor, level(floor))
+      return treeNearer ? { floor: null, tree: true } : { floor, tree: false }
     }
 
     const onMove = (e: maplibregl.MapMouseEvent) => {
@@ -117,8 +186,8 @@ export function bindBuildingInteractions({ map, frame, scene, count, poses, live
         hover(roomUnder(e.point, f)?.id ?? null)
         return
       }
-      const under = floorAt(e.point, f)
-      map.getCanvas().style.cursor = under === null ? '' : 'pointer'
+      const { floor: under, tree } = overviewTarget(e.point, f)
+      map.getCanvas().style.cursor = under !== null || tree ? 'pointer' : ''
       if (under === null) {
         if (f !== null && !collapse) collapse = window.setTimeout(() => { collapse = 0; actions.current.preview(null) }, COLLAPSE_DELAY)
         return
@@ -131,10 +200,24 @@ export function bindBuildingInteractions({ map, frame, scene, count, poses, live
         clearTimeout(recheck)
         recheck = window.setTimeout(() => {
           const now = live.current
-          const again = now.inside ? null : floorAt(e.point, now.focus)
+          const again = now.inside ? null : overviewTarget(e.point, now.focus).floor
           if (again !== null && again !== now.focus) actions.current.preview(again)
         }, 600)
       }
+    }
+
+    // Off the map onto the 3D view's own controls and cards, such as the floor rail or the
+    // floor card, the preview stays, so the floor can be picked or entered there. Onto the
+    // time and weather buttons, or out of the view, the building closes up.
+    const onLeave = (e: maplibregl.MapMouseEvent) => {
+      clearTimeout(recheck)
+      const to = (e.originalEvent as MouseEvent).relatedTarget
+      if (to instanceof Element && to.closest('.b3d') && !to.closest('.b3d-scene')) {
+        cancelCollapse()
+        return
+      }
+      const { inside: isInside, focus: f } = live.current
+      if (!isInside && f !== null && !collapse) collapse = window.setTimeout(() => { collapse = 0; actions.current.preview(null) }, COLLAPSE_DELAY)
     }
 
     const onClick = (e: maplibregl.MapMouseEvent) => {
@@ -144,12 +227,14 @@ export function bindBuildingInteractions({ map, frame, scene, count, poses, live
       const { inside: isInside, focus: f } = live.current
       if (!isInside || f === null) {
         cancelCollapse()
-        const under = floorAt(e.point, f)
+        const { floor: under, tree } = overviewTarget(e.point, f)
         // A mouse has already previewed by hovering, so a click goes in. On
         // touch the first tap previews and a second tap on it goes in.
         const touch = (e.originalEvent as PointerEvent).pointerType === 'touch'
-        if (under === null) actions.current.preview(null)
-        else if (under === f || !touch) actions.current.enter(under)
+        if (under === null) {
+          actions.current.preview(null)
+          if (tree) diorama?.shakeTreeAt(e.point.x, e.point.y)
+        } else if (under === f || !touch) actions.current.enter(under)
         else actions.current.preview(under)
         return
       }
@@ -204,17 +289,19 @@ export function bindBuildingInteractions({ map, frame, scene, count, poses, live
 
     surface.addEventListener('pointerdown', onDown)
     surface.addEventListener('contextmenu', onContextMenu)
-    surface.addEventListener('wheel', onWheel, { passive: true, capture: true })
+    surface.addEventListener('wheel', onWheel, { passive: false, capture: true })
     window.addEventListener('pointermove', onDrag)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onUp)
     window.addEventListener('blur', onBlur)
     map.on('mousemove', onMove)
-    map.on('mouseout', cancelCollapse)
+    map.on('mouseout', onLeave)
     map.on('click', onClick)
     window.addEventListener('keydown', onKey)
     return () => {
       cancelAnimationFrame(cameraRaf.current)
+      cancelAnimationFrame(wheelRaf.current)
+      wheelRaf.current = 0
       cancelCollapse()
       clearTimeout(recheck)
       surface.removeEventListener('pointerdown', onDown)
@@ -225,7 +312,7 @@ export function bindBuildingInteractions({ map, frame, scene, count, poses, live
       window.removeEventListener('pointercancel', onUp)
       window.removeEventListener('blur', onBlur)
       map.off('mousemove', onMove)
-      map.off('mouseout', cancelCollapse)
+      map.off('mouseout', onLeave)
       map.off('click', onClick)
       window.removeEventListener('keydown', onKey)
     }
