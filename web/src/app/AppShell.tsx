@@ -46,6 +46,7 @@ type Props = {
   onDismissWelcome: () => void
   onCloseBuilding: () => void
   onOpen3D: (code: string) => void
+  onAddFacility: (code: string) => void
   /** The pilot building's rooms for room-code search (#159); null while they load. */
   pilot: BuildingData | null
   pilotFailed: boolean
@@ -54,7 +55,7 @@ type Props = {
   onHighlightBuildingFacilities: (code: string, ids: string[], floorId: string | null) => void
 }
 
-export function AppShell({ children, buildings, loading, selectedTypes, onToggleType, selectedBuilding, has3D, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, pilot, pilotFailed, onOpenRoom, onBrowseFacilities, onHighlightBuildingFacilities }: Props) {
+export function AppShell({ children, buildings, loading, selectedTypes, onToggleType, selectedBuilding, has3D, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onAddFacility, pilot, pilotFailed, onOpenRoom, onBrowseFacilities, onHighlightBuildingFacilities }: Props) {
   const [section, setSection] = useState<AppSection | 'ask' | 'help'>('explore')
   const [choosingBuilding, setChoosingBuilding] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -93,7 +94,7 @@ export function AppShell({ children, buildings, loading, selectedTypes, onToggle
           buildingData={pilot?.building.code === selectedBuilding.code ? pilot : null}
           onClose={() => { searchRef.current?.focus(); onCloseBuilding() }}
           onHighlightFacilities={(ids, floorId) => onHighlightBuildingFacilities(selectedBuilding.code, ids, floorId)}
-          onAddFacility={() => { setChoosingBuilding(false); onOpen3D(selectedBuilding.code) }}
+          onAddFacility={() => { setChoosingBuilding(false); onAddFacility(selectedBuilding.code) }}
           onOpen3D={() => { setChoosingBuilding(false); onOpen3D(selectedBuilding.code) }} />
       )}
       {section === 'contribute' ? (

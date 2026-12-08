@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { Icon } from '../../shared/brand'
 import './place-details.css'
 
@@ -16,9 +16,7 @@ type Props = {
 
 export function OverviewSheet({ label, eyebrow, title, closeLabel, className = '', onClose, children, footer, mapActions }: Props) {
   const [collapsed, setCollapsed] = useState(false)
-  const heading = useRef<HTMLHeadingElement>(null)
   const contentId = useId()
-  useEffect(() => { heading.current?.focus() }, [])
   const toggle = () => setCollapsed((value) => !value)
 
   return <section id="map-overview-card" className={`place-sheet place-detail-sheet ${className}${collapsed ? ' is-collapsed' : ''}`}
@@ -29,9 +27,9 @@ export function OverviewSheet({ label, eyebrow, title, closeLabel, className = '
       event.preventDefault()
       toggle()
     }}
-    onKeyDown={(event) => { event.stopPropagation(); if (event.key === 'Escape') onClose() }}>
+    onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose() } }}>
     <header className="place-sheet-heading">
-      <div><span className="place-sheet-eyebrow">{eyebrow}</span><h2 ref={heading} tabIndex={-1}>{title}</h2></div>
+      <div><span className="place-sheet-eyebrow">{eyebrow}</span><h2 tabIndex={-1}>{title}</h2></div>
       <div className="overview-sheet-controls">
         <button type="button" className="place-sheet-close" aria-label={collapsed ? 'Expand information' : 'Collapse information'}
           aria-expanded={!collapsed} aria-controls={contentId} onClick={toggle}>

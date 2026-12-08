@@ -89,9 +89,9 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const [dismissedFloor, setDismissedFloor] = useState<string | null>(null)
   const [inside, setInside] = useState(false)
   const [flat, setFlat] = useState(false)
-  const live = useRef({ focus, inside, flat, picking: pickingLocation, locked: interactionLocked })
+  const live = useRef({ focus, inside, flat, picking: pickingLocation, locked: interactionLocked, selected })
   useLayoutEffect(() => {
-    live.current = { focus, inside, flat, picking: pickingLocation, locked: interactionLocked }
+    live.current = { focus, inside, flat, picking: pickingLocation, locked: interactionLocked, selected }
   })
   // The view opens on the whole building, with its floors together.
   const poses = useRef<FloorPose[]>(floorPoses(count, null, false, false))
@@ -390,6 +390,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   return (
     <div ref={shell} className="b3d" style={{ background: BACKGROUND }}>
       {/* The header and the floor rail come before the map, so Tab reaches them before the markers on the floor (#230). */}
+      <div className="app-selection-status" aria-live="polite" aria-atomic="true">{current ? `Floor ${current.name}` : 'All floors'}</div>
       <header inert={interactionLocked} ref={bar} className="b3d-bar">
         {inside && current ? (
           <button ref={entryFocus} type="button" className="b3d-back" onClick={back} aria-label="Back to buildings" title="Back to buildings (Esc)">

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import type { CampusBuilding } from '../../map/adapter'
 import { useSharedFacilities } from '../places/sharedFacilities'
 import { canAddStudySpace } from '../../shared/placeEligibility'
@@ -21,7 +21,6 @@ type Props = {
 
 export function BuildingPanel({ building, buildingData, has3D, onClose, onOpen3D, onAddFacility, onHighlightFacilities }: Props) {
   const shared = useSharedFacilities(building.code)
-  const [highlightedIds, setHighlightedIds] = useState<string[]>([])
   const studyRooms = buildingData?.rooms.filter(canAddStudySpace) ?? []
   const headingRef = useRef<HTMLHeadingElement>(null)
   useEffect(() => { headingRef.current?.focus() }, [building.code])
@@ -43,9 +42,8 @@ export function BuildingPanel({ building, buildingData, has3D, onClose, onOpen3D
       <div className="building-facility-summary">
         <span className="building-summary-scope">Across this building</span>
         <FacilityCollection studyRooms={studyRooms} rooms={buildingData?.rooms ?? []} facilities={shared.facilities}
-          status={shared.status} onRetry={shared.retry} highlightedIds={highlightedIds} onSelect={() => {}}
+          status={shared.status} onRetry={shared.retry} highlightedIds={[]} onSelect={() => {}}
           onHighlight={has3D ? (ids) => {
-            setHighlightedIds(ids)
             const floorId = shared.facilities.find((facility) => ids.includes(facility.id))?.floorId
               ?? studyRooms.find((room) => ids.includes(room.id))?.floorId ?? null
             onHighlightFacilities(ids, floorId)

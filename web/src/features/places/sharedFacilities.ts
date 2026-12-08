@@ -19,6 +19,7 @@ type Save = (facilityId: string, change: StateChange, requestId: string) => Prom
  */
 export function createFacilityFeed(load: Load, save: Save, onChange: (facilities: Facility[]) => void, onStatus: (status: FacilityLoadStatus) => void = () => {}) {
   let facilities: Facility[] = []
+  let hasLoaded = false
   let saves = 0
   let loading: AbortController | null = null
   let stopped = false
@@ -30,7 +31,7 @@ export function createFacilityFeed(load: Load, save: Save, onChange: (facilities
     if (!stopped) { onChange(next); onStatus('ready') }
   }
 
-  return {
+  const feed = {
     /** Loads the list again. Leaves the list as it is when the server cannot be reached; the next refresh tries again. */
     async refresh() {
       loading?.abort()
@@ -39,10 +40,13 @@ export function createFacilityFeed(load: Load, save: Save, onChange: (facilities
       const savesAtStart = saves
       try {
         const next = await load(controller.signal)
-        if (saves === savesAtStart) show(next)
+        if (!controller.signal.aborted && saves === savesAtStart) {
+          hasLoaded = true
+          show(next)
+        }
       } catch (error) {
         if (controller.signal.aborted) return
-        if (error instanceof ApiError) { if (!stopped) onStatus('failed'); return }
+        if (error instanceof ApiError) { if (!stopped && !hasLoaded && facilities.length === 0) onStatus('failed'); return }
         throw error
       }
     },
@@ -58,6 +62,7 @@ export function createFacilityFeed(load: Load, save: Save, onChange: (facilities
     acceptAddition(saved: Facility) {
       saves += 1
       show([...facilities.filter((facility) => facility.id !== saved.id), saved])
+      if (!hasLoaded && !stopped) void feed.refresh()
     },
 
     /** Stops loading and showing. A save already sent still finishes, but its feed shows nothing more. */
@@ -66,6 +71,7 @@ export function createFacilityFeed(load: Load, save: Save, onChange: (facilities
       loading?.abort()
     },
   }
+  return feed
 }
 
 /** The saved facilities of the open building, or none while no building is open. */

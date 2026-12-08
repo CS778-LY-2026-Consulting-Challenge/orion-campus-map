@@ -37,7 +37,11 @@ export function useFacilitySubmission({ building, onSaved, onLockChange }: Optio
     try {
       onSaved(await addFacility(submission.input, submission.requestId))
     } catch (cause) {
-      if (!(cause instanceof ApiError)) throw cause
+      if (!(cause instanceof ApiError)) {
+        setPending(null)
+        onLockChange(false)
+        throw cause
+      }
       setError('Not saved. Your type and location are kept. Please retry.')
       if (cause.status !== null && cause.status >= 400 && cause.status < 500 && cause.status !== 429) {
         setPending(null)

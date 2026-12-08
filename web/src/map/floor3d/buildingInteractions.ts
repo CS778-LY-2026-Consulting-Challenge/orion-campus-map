@@ -8,7 +8,7 @@ import { floorForKey, floorUnder, type FloorPose } from './stack'
 import { pickAt } from './pick'
 import { TILE_TOP } from './buildingStyle'
 
-export type BuildingViewState = { focus: number | null; inside: boolean; flat: boolean; picking: boolean; locked: boolean }
+export type BuildingViewState = { focus: number | null; inside: boolean; flat: boolean; picking: boolean; locked: boolean; selected: MapSelection }
 export type BuildingActions = {
   enter: (floor: number) => void
   back: () => void
@@ -164,7 +164,7 @@ export function bindBuildingInteractions({ map, frame, scene, count, poses, live
         return
       }
       const p = planPointAt(map, frame, e.point, level(f))
-      if (p && pickAt(scene, f, p)) {
+      if (!live.current.selected && p && pickAt(scene, f, p)) {
         actions.current.pick(f, p)
         return
       }

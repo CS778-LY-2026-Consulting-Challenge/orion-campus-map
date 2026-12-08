@@ -35,6 +35,7 @@ export function AddLocationSheet({ building, location, entry, facilities, onClos
   const invalidStudy = type === 'study' && shownLocation !== null && !studyLocationAllowed(building, shownLocation)
   const duplicate = shownLocation && type !== null && facilities.some((item) =>
     item.type === type && !isDemo(item)
+    && (type !== 'other' || item.name.trim().toLowerCase() === facilityName.toLowerCase())
     && item.floorId === shownLocation.floorId
     && Math.hypot((item.point[0] - shownLocation.point[0]) * Math.cos(shownLocation.point[1] * Math.PI / 180), item.point[1] - shownLocation.point[1]) * 111_320 < 4,
   )

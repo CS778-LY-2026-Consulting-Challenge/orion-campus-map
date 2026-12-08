@@ -186,6 +186,7 @@ function App() {
               setRequestedFloorId(floorId)
               openBuilding3D(code)
             }}
+            onAddFacility={(code) => { openBuilding3D(code); startAdding(null, 'types') }}
             onOpen3D={openBuilding3D}
             pilot={pilot} pilotFailed={pilotFailed}
             onOpenRoom={(roomId) => {

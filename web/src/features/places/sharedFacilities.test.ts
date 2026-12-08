@@ -83,11 +83,13 @@ it("shows other people's updates on the next refresh", async () => {
 it('keeps the last list when the server cannot be reached', async () => {
   const onChange = vi.fn()
   const load = vi.fn().mockResolvedValueOnce([unknown]).mockRejectedValueOnce(new ApiError('offline', 'Could not reach the server.'))
-  const feed = createFacilityFeed(load, vi.fn(), onChange)
+  const onStatus = vi.fn()
+  const feed = createFacilityFeed(load, vi.fn(), onChange, onStatus)
 
   await feed.refresh()
   await expect(feed.refresh()).resolves.toBeUndefined()
   expect(onChange).toHaveBeenCalledTimes(1)
+  expect(onStatus).toHaveBeenLastCalledWith('ready')
 })
 
 it('shows a newly added facility at once and keeps it when an older refresh returns', async () => {
@@ -127,4 +129,37 @@ it('does not publish an error from an aborted or stopped refresh', async () => {
   feed.stop()
   await loading
   expect(onStatus).not.toHaveBeenCalled()
+})
+
+it('reloads the complete list when an addition finishes during the initial load', async () => {
+  const initial = deferred<Facility[]>()
+  const afterAddition = deferred<Facility[]>()
+  const added: Facility = { ...unknown, id: 'new' }
+  const onChange = vi.fn()
+  const load = vi.fn().mockReturnValueOnce(initial.promise).mockReturnValueOnce(afterAddition.promise)
+  const feed = createFacilityFeed(load, vi.fn(), onChange)
+  const firstLoad = feed.refresh()
+  feed.acceptAddition(added)
+  expect(load).toHaveBeenCalledTimes(2)
+  expect(onChange).toHaveBeenLastCalledWith([added])
+  afterAddition.resolve([unknown, added])
+  await afterAddition.promise
+  expect(onChange).toHaveBeenLastCalledWith([unknown, added])
+  initial.resolve([unknown])
+  await firstLoad
+  expect(onChange).toHaveBeenLastCalledWith([unknown, added])
+})
+
+it('keeps the newly added facility visible if the replacement initial load fails', async () => {
+  const initial = deferred<Facility[]>()
+  const added: Facility = { ...unknown, id: 'new' }
+  const onStatus = vi.fn()
+  const load = vi.fn().mockReturnValueOnce(initial.promise).mockRejectedValueOnce(new ApiError('offline', 'Offline'))
+  const feed = createFacilityFeed(load, vi.fn(), vi.fn(), onStatus)
+  const firstLoad = feed.refresh()
+  feed.acceptAddition(added)
+  await Promise.resolve()
+  expect(onStatus).toHaveBeenLastCalledWith('ready')
+  initial.resolve([])
+  await firstLoad
 })
