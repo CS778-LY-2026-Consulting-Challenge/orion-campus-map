@@ -9,11 +9,16 @@ export function StateBadge({ state, className = '' }: { state: MarkerState; clas
   return <span className={`b3d-badge is-${state} ${className}`} aria-hidden="true"><Icon name={markerStateIcons[state]} size={11} /></span>
 }
 
-type Props = { counts: { state: MarkerState; count: number }[] }
+type Props = {
+  counts: { state: MarkerState; count: number }[]
+  /** Whether the explanations are shown. The view closes them when a place card opens (#195). */
+  open: boolean
+  onToggle: (open: boolean) => void
+}
 
-export function StateKey({ counts }: Props) {
+export function StateKey({ counts, open, onToggle }: Props) {
   return (
-    <details className="b3d-key">
+    <details className="b3d-key" open={open} onToggle={(event) => onToggle(event.currentTarget.open)}>
       <summary>
         <span className="b3d-key-counts">
           {counts.length === 0 ? <span className="b3d-key-count is-none">No facilities on this floor</span> : counts.map(({ state, count }) => (
