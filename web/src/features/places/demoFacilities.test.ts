@@ -21,8 +21,8 @@ const building: BuildingData = {
 it('puts each demo facility in a room of a fitting kind, at most one of each type per floor', () => {
   const facilities = demoFacilitiesFor(building)
   expect(facilities.map((f) => `${f.type}@${f.roomId}`)).toEqual([
-    'toilet@900-1/900-101', 'water@900-1/900-103', 'microwave@900-1/900-104',
-    'toilet@900-2/900-201', 'study@900-2/900-202',
+    'water@900-1/900-103', 'microwave@900-1/900-104', 'vending@900-1/900-104',
+    'printer@900-2/900-202',
   ])
   expect(new Set(facilities.map((f) => f.id)).size).toBe(facilities.length)
 })

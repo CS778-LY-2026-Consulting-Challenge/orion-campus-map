@@ -1,10 +1,10 @@
 import type { FacilityType, RoomKind } from './types'
 
 export const facilityTypeLabels: Record<FacilityType, string> = {
-  water: 'Water',
   microwave: 'Microwave',
-  toilet: 'Toilet',
-  study: 'Study space',
+  printer: 'Printer',
+  vending: 'Vending machine',
+  water: 'Water',
   other: 'Other facility',
 }
 

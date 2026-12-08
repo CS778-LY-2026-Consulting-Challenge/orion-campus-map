@@ -77,7 +77,11 @@ export type BuildingData = {
 
 const lngLatSchema = z.tuple([z.number(), z.number()])
 
-export const facilityTypeSchema = z.enum(['water', 'microwave', 'toilet', 'study', 'other'])
+/**
+ * The types of an Added facility. Toilets and study spaces are not facility
+ * types: they are rooms in the University's map data (see `RoomKind`).
+ */
+export const facilityTypeSchema = z.enum(['microwave', 'printer', 'vending', 'water', 'other'])
 export type FacilityType = z.infer<typeof facilityTypeSchema>
 
 export const facilityStateSchema = z.object({

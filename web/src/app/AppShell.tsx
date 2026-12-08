@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { CampusBuilding } from '../map/adapter'
 import { Icon, kiwiMascot, type IconName } from '../shared/brand'
-import type { BuildingData, FacilityType } from '../shared/types'
+import type { BuildingData } from '../shared/types'
+import type { FilterChoice } from '../features/filter/filter'
 import { FacilityTypeChips } from '../features/explore/FacilityTypeChips'
 import { BuildingPanel } from '../features/explore/BuildingPanel'
 import { SearchBar } from '../features/explore/SearchBar'
@@ -38,8 +39,8 @@ type Props = {
   children: ReactNode
   buildings: CampusBuilding[]
   loading: boolean
-  selectedTypes: FacilityType[]
-  onToggleType: (type: FacilityType) => void
+  filter: FilterChoice
+  onChangeFilter: (filter: FilterChoice) => void
   selectedBuilding: CampusBuilding | null
   has3D: boolean
   showWelcome: boolean
@@ -55,7 +56,7 @@ type Props = {
   onHighlightBuildingFacilities: (code: string, ids: string[], floorId: string | null) => void
 }
 
-export function AppShell({ children, buildings, loading, selectedTypes, onToggleType, selectedBuilding, has3D, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onAddFacility, pilot, pilotFailed, onOpenRoom, onBrowseFacilities, onHighlightBuildingFacilities }: Props) {
+export function AppShell({ children, buildings, loading, filter, onChangeFilter, selectedBuilding, has3D, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onAddFacility, pilot, pilotFailed, onOpenRoom, onBrowseFacilities, onHighlightBuildingFacilities }: Props) {
   const [section, setSection] = useState<AppSection | 'ask' | 'help'>('explore')
   const [choosingBuilding, setChoosingBuilding] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -82,7 +83,7 @@ export function AppShell({ children, buildings, loading, selectedTypes, onToggle
       <header className="app-explore-header" inert={placeholder !== null}>
         <SearchBar ref={searchRef} buildings={buildings} loading={loading} onOpenMe={() => openSection('me')}
           pilot={pilot} pilotFailed={pilotFailed} onOpenRoom={onOpenRoom} />
-        <FacilityTypeChips selected={selectedTypes} onToggle={onToggleType}
+        <FacilityTypeChips filter={filter} onChange={onChangeFilter}
           onAsk={() => openSection('ask')} />
       </header>
       <div className="app-map-layer" inert={placeholder !== null}>{children}</div>

@@ -23,7 +23,7 @@ describe('facility entry paths', () => {
   })
   it('offers five types immediately from the Add button, without a text form or default selection', () => {
     const html = render('types')
-    for (const label of ['Water', 'Microwave', 'Toilet', 'Study space', 'Other facility']) expect(html).toContain(label)
+    for (const label of ['Microwave', 'Printer', 'Vending machine', 'Water', 'Other facility']) expect(html).toContain(label)
     expect(html).not.toContain('<input')
     expect(html).not.toContain('aria-pressed="true"')
     expect(html).not.toContain('Confirm addition')

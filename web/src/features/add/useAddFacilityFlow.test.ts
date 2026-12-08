@@ -14,6 +14,6 @@ it('keeps type and position immutable while a save or uncertain retry is locked'
   const chosen = addFacilityFlow(opened(), { type: 'chooseType', facilityType: 'water' })
   const locked = addFacilityFlow(chosen, { type: 'lock', locked: true })
   expect(addFacilityFlow(locked, { type: 'pick', location: null })).toBe(locked)
-  expect(addFacilityFlow(locked, { type: 'chooseType', facilityType: 'toilet' })).toBe(locked)
+  expect(addFacilityFlow(locked, { type: 'chooseType', facilityType: 'printer' })).toBe(locked)
   expect(addFacilityFlow(addFacilityFlow(locked, { type: 'lock', locked: false }), { type: 'pick', location: null })).toMatchObject({ phase: 'open', type: 'water', location: null })
 })

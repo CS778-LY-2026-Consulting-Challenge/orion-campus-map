@@ -1,22 +1,20 @@
-import { facilityTypeLabels } from '../../shared/placeLabels'
 import type { Facility, Room } from '../../shared/types'
 import { Icon } from '../../shared/brand'
 import { facilityTypeIcons, markerState, markerStateLabels } from '../../map/floor3d/facilityState'
 import { CategoryReview } from './CategoryReview'
 import { useNow } from './useNow'
 import { updatedLabel } from './updateChoices'
-import { categoryIsHighlighted, summarizeFacilities } from './facilitySummary'
+import { categoryIsHighlighted, summarizeFacilities, summarizeRooms, type SummaryCategory } from './facilitySummary'
 
 type Props = {
   facilities: Facility[]
-  studyRooms?: Room[]
+  /** Rooms from the map data to summarise apart from the facilities, such as a building's rooms. */
+  mapRooms?: Room[]
   rooms?: Room[]
   highlightedIds?: string[]
   onSelect: (id: string) => void
   onHighlight?: (ids: string[]) => void
 }
-
-type Category = ReturnType<typeof summarizeFacilities>['categories'][number]
 
 function FacilityRows({ facilities, onSelect }: Pick<Props, 'facilities' | 'onSelect'>) {
   const now = useNow()
@@ -41,7 +39,7 @@ function FacilityRows({ facilities, onSelect }: Pick<Props, 'facilities' | 'onSe
 }
 
 function CategoryRows({ categories, rooms, highlightedIds, onHighlight }: {
-  categories: Category[]
+  categories: SummaryCategory[]
   rooms: Room[]
   highlightedIds: string[]
   onHighlight: (ids: string[]) => void
@@ -50,15 +48,15 @@ function CategoryRows({ categories, rooms, highlightedIds, onHighlight }: {
   const selected = categories.filter(({ ids }) => categoryIsHighlighted(ids, highlightedIds))
   return <>
     <ul className="room-facility-list facility-category-rows">
-      {categories.map(({ type, count, ids, members, summary }) => {
+      {categories.map(({ key, group, label, icon, count, ids, members, summary }) => {
         const active = categoryIsHighlighted(ids, highlightedIds)
-        return <li key={type} className={active ? 'facility-category-item is-highlighted' : 'facility-category-item'}>
+        return <li key={key} className={active ? 'facility-category-item is-highlighted' : 'facility-category-item'}>
           <button type="button" aria-pressed={active}
-            aria-label={`Highlight ${count} ${facilityTypeLabels[type]} facilities on map`}
+            aria-label={`Highlight ${count} ${label} ${group === 'room' ? 'rooms' : 'facilities'} on map`}
             onClick={() => onHighlight(active ? [] : ids)}>
-            <span className="room-facility-icon"><Icon name={facilityTypeIcons[type]} size={21} /></span>
+            <span className="room-facility-icon"><Icon name={icon} size={21} /></span>
             <span className="room-facility-name">
-              <strong>{facilityTypeLabels[type]}</strong><span className="room-facility-status">{summary}</span>
+              <strong>{label}</strong><span className="room-facility-status">{summary}</span>
             </span>
             <span className="facility-category-total">{count}</span><Icon name="locate" size={17} />
           </button>
@@ -67,14 +65,16 @@ function CategoryRows({ categories, rooms, highlightedIds, onHighlight }: {
       })}
     </ul>
     {selected.length > 0 && <span className="facility-selection-status" role="status">
-      {selected.map(({ type }) => facilityTypeLabels[type]).join(', ')} highlighted on the map.
+      {selected.map(({ label }) => label).join(', ')} highlighted on the map.
     </span>}
   </>
 }
 
-export function FacilityList({ facilities, onSelect, onHighlight, highlightedIds = [], studyRooms = [], rooms = [] }: Props) {
-  const { real, demo, categories, total } = summarizeFacilities(facilities, studyRooms)
-  return <section className="room-facilities" aria-label="Facilities at this place">
+export function FacilityList({ facilities, onSelect, onHighlight, highlightedIds = [], mapRooms = [], rooms = [] }: Props) {
+  const { real, demo, categories, total } = summarizeFacilities(facilities)
+  const roomCategories = summarizeRooms(mapRooms)
+  return <>
+  <section className="room-facilities" aria-label="Facilities at this place">
     <h3>Recorded facilities <span>{total}</span></h3>
     {total === 0 ? <p className="room-facility-empty">No facilities recorded yet.</p>
       : onHighlight ? <CategoryRows categories={categories} rooms={rooms} highlightedIds={highlightedIds} onHighlight={onHighlight} />
@@ -85,4 +85,9 @@ export function FacilityList({ facilities, onSelect, onHighlight, highlightedIds
       <FacilityRows facilities={demo} onSelect={onSelect} />
     </details>}
   </section>
+  {onHighlight && roomCategories.length > 0 && <section className="room-facilities map-rooms" aria-label="Rooms on the University map">
+    <h3>Rooms on the University map</h3>
+    <CategoryRows categories={roomCategories} rooms={rooms} highlightedIds={highlightedIds} onHighlight={onHighlight} />
+  </section>}
+  </>
 }

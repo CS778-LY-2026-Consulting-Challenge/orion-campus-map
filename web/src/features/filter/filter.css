@@ -1,8 +1,9 @@
-/* The facility type filter (#160), after the #94 design. Layout comes from .place-sheet (#210). */
+/* The filter (#160), after the #94 design: rooms from the map data, then facilities. Layout comes from .place-sheet (#210). */
 .filter-sheet .place-sheet-scroll { display: flex; flex-direction: column; gap: var(--space-3); }
 
 .filter-types { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
-.filter-types legend { padding: 0 0 var(--space-2); color: var(--ink-muted); font-size: 13px; font-weight: 700; }
+.filter-intro { margin: 0; color: var(--ink-muted); font-size: 13px; font-weight: 700; }
+.filter-types legend { padding: 0 0 var(--space-2); color: var(--ink); font-size: 13px; font-weight: 800; }
 
 .filter-type,
 .filter-switch {
@@ -26,9 +27,12 @@
 
 .filter-type-icon { display: grid; width: 40px; height: 40px; flex: none; place-items: center; border-radius: var(--radius-sm); }
 .filter-type[data-type='study'] .filter-type-icon { background: var(--category-study); }
-.filter-type[data-type='microwave'] .filter-type-icon { background: var(--category-microwave); }
-.filter-type[data-type='water'] .filter-type-icon { background: var(--category-water); }
 .filter-type[data-type='toilet'] .filter-type-icon { background: var(--category-toilet); }
+.filter-type[data-type='microwave'] .filter-type-icon { background: var(--category-microwave); }
+.filter-type[data-type='printer'] .filter-type-icon { background: var(--category-printer); }
+.filter-type[data-type='vending'] .filter-type-icon { background: var(--category-vending); }
+.filter-type[data-type='water'] .filter-type-icon { background: var(--category-water); }
+.filter-type[data-type='other'] .filter-type-icon { background: var(--category-other); }
 
 .filter-type-text { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .filter-type-text strong { font-size: 15px; font-weight: 800; }
@@ -102,5 +106,6 @@
 .filter-tag.is-not-working { background: var(--state-not-working-card); color: var(--state-not-working-ink); }
 .filter-tag.is-unknown { background: var(--state-unknown-chip); color: var(--state-unknown-ink); }
 .filter-tag.is-absent { border: 1.5px dashed var(--presence-absent-ink); background: var(--presence-absent-chip); color: var(--presence-absent-ink); }
+.filter-tag.is-room { border: 1.5px solid var(--divider); background: var(--surface-raised); color: var(--ink); }
 .filter-tag-state { margin-left: 1px; }
 .filter-tag-demo { font-weight: 600; opacity: 0.8; }
