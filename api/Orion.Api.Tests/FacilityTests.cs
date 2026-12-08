@@ -63,6 +63,26 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         Assert.Equal(JsonValueKind.Null, state.GetProperty("updatedAt").ValueKind);
     }
 
+    [Fact]
+    public async Task An_other_facility_keeps_its_custom_name_and_starts_unknown()
+    {
+        var added = await Add(new
+        {
+            type = "other",
+            floorId = "315-1",
+            roomId = (string?)null,
+            point = new[] { 174.77, -36.85 },
+            name = "  Printer  ",
+            details = (string?)null
+        });
+
+        Assert.Equal("other", Text(added, "type"));
+        var listed = Assert.Single(await List());
+        Assert.Equal("Printer", Text(listed, "name"));
+        Assert.Equal("unknown", Text(listed.GetProperty("state"), "condition"));
+        Assert.Equal("unknown", Text(listed.GetProperty("state"), "presence"));
+    }
+
     [Theory]
     [InlineData("water", "315-9", null, "Drinking water", "Choose a floor that the map shows.")]
     [InlineData("printer", "315-1", null, "Printer", "Choose one of the facility types.")]

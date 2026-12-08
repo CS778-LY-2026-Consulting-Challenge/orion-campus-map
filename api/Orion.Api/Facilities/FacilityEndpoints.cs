@@ -28,7 +28,7 @@ public static class FacilityEndpoints
     public const string WritePolicy = "writes";
     public const string TeamPolicy = "team";
 
-    static readonly string[] Types = ["water", "microwave", "toilet", "study"];
+    static readonly string[] Types = ["water", "microwave", "toilet", "study", "other"];
     static readonly string[] Conditions = ["unknown", "working", "not-working"];
     static readonly string[] Presences = ["unknown", "present", "absent"];
 

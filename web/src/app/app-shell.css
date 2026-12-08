@@ -218,3 +218,15 @@
   .app-placeholder > img { margin-top: var(--space-8); }
   .app-map-layer { --map-controls-top: 12px; }
 }
+
+.app-placeholder.app-contribute { text-align: left; max-height: calc(100dvh - 100px); overflow-y: auto; }
+.app-contribute > p { margin: 0 0 20px; }
+.contribute-options { display: grid; gap: 10px; }
+.contribute-options > button { display: flex; align-items: center; gap: 12px; padding: 15px; min-height: 72px; background: var(--surface-raised); border: 1px solid var(--divider); border-radius: 14px; color: var(--primary); text-align: left; }
+.contribute-options > button span { flex: 1; display: grid; gap: 4px; color: var(--ink); }
+.contribute-options small { font-size: 12px; color: var(--ink-muted); font-weight: 600; }
+.contribute-soon { display: flex; align-items: center; gap: 12px; padding: 12px 4px; color: var(--ink-muted); }
+.contribute-soon span { flex: 1; }
+.app-building-prompt { position: absolute; z-index: 31; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 12px; align-items: center; width: min(420px, calc(100vw - 32px)); box-sizing: border-box; padding: 14px 16px; border-radius: 16px; background: var(--surface-sheet); color: var(--ink); box-shadow: var(--shadow-float); font-size: 13px; }
+.app-building-prompt > svg { flex: none; color: var(--primary); }
+.app-building-prompt button { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 0; background: transparent; color: var(--ink-muted); }

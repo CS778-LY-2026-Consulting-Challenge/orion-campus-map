@@ -14,37 +14,23 @@
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
-import type { CampusMapProps, FacilityType, MapSelection } from '../../shared/types'
+import type { CampusMapProps, Floor, MapSelection, PickedLocation } from '../../shared/types'
 import { Icon } from '../../shared/brand'
 import '../../theme/tokens.css'
 import './building3d.css'
-import { panBuilding, planPointAt, projector, roomFraming } from './camera'
-import { facilityTypeIcons, markerState, markerStateLabels, stateCounts, type MarkerState } from './facilityState'
+import { roomFraming } from './camera'
 import { FloorSwitcher } from './FloorSwitcher'
 import { pickAt } from './pick'
-import { StateBadge, StateKey } from './StateKey'
-import { TILE_ZOOM, makeFrame, type XY } from './frame'
-import { PALETTE } from './palette'
-import { LAYERS, SLAB, STOREY, buildScene, inPolygon, roomAt, type RoomPlan } from './scene'
-import { BASE, floorForKey, floorPoses, floorUnder, type FloorPose } from './stack'
-import { compactMarkers, minZoom } from './zoom'
-
-const BACKGROUND = PALETTE.background
-const OVERVIEW = { pitch: 58, bearing: -32 }
-const INSIDE = { pitch: 50, bearing: -24 }
-const SELECTED = ['boolean', ['feature-state', 'selected'], false] as maplibregl.ExpressionSpecification
-const HOVER = ['boolean', ['feature-state', 'hover'], false] as maplibregl.ExpressionSpecification
-const MATCH = ['boolean', ['feature-state', 'match'], false] as maplibregl.ExpressionSpecification
-const COLLAPSE_DELAY = 200 // ms on an empty area before the building closes up
-const TILE_TOP = SLAB + 0.08
-const DRAG_THRESHOLD = 4
-
-const STYLE: maplibregl.StyleSpecification = {
-  version: 8,
-  sources: {},
-  layers: [{ id: 'background', type: 'background', paint: { 'background-color': BACKGROUND } }],
-}
+import { useBuildingHighlights } from './useBuildingHighlights'
+import { makeFrame, type XY } from './frame'
+import { STOREY, buildScene, type RoomPlan } from './scene'
+import { BASE, floorForKey, floorPoses, type FloorPose } from './stack'
+import { minZoom } from './zoom'
+import { bindBuildingInteractions } from './buildingInteractions'
+import { useBuildingMap } from './useBuildingMap'
+import { useFloorAnimation } from './useFloorAnimation'
+import { BuildingMarkers } from './BuildingMarkers'
+import { BACKGROUND, OVERVIEW, INSIDE, TILE_TOP } from './buildingStyle'
 
 // Keep the building clear of the back button, the title and the floor rail.
 const padding = (el: HTMLElement) => {
@@ -56,35 +42,14 @@ const padding = (el: HTMLElement) => {
   return el.clientWidth < 600 ? { top: 120, bottom: 30, left: 10, right: 76 } : { top: 100, bottom: 40, left: 40, right: 84 }
 }
 
-// Each floor's parts sit `o` metres up; the selected room's tile lifts a little.
-const SELECTED_TILE = ['all', SELECTED, ['==', ['get', 'part'], 'tile']] as maplibregl.ExpressionSpecification
-const heights = (o: number) => ({
-  'fill-extrusion-base': ['+', ['get', 'b'], o] as maplibregl.ExpressionSpecification,
-  'fill-extrusion-height': ['+', ['get', 'h'], o, ['case', SELECTED_TILE, 0.3, 0]] as maplibregl.ExpressionSpecification,
-})
-// The selected room's tile and walls stand out; a hovered tile is lightly tinted.
-// While the facility filter is on (#160), matching rooms are yellow and the
-// others fade, as in the #94 design.
-const colour = (filtering: boolean) => ['case',
-  SELECTED, ['match', ['get', 'part'], 'tile', PALETTE.selected, 'wall', PALETTE.selectedWall, ['get', 'c']],
-  HOVER, ['match', ['get', 'part'], 'tile', PALETTE.hover, ['get', 'c']],
-  MATCH, ['match', ['get', 'part'], 'tile', PALETTE.match, ['get', 'c']],
-  filtering ? ['match', ['get', 'part'], 'tile', PALETTE.dimmed, ['get', 'c']] : ['get', 'c'],
-] as maplibregl.ExpressionSpecification
-const COLOUR = colour(false)
-const EDGE = PALETTE.edgeOther
-
 type Camera = { center: maplibregl.LngLatLike; zoom: number; pitch: number; bearing: number; elevation: number; padding?: Required<maplibregl.PaddingOptions> }
-type Marker = {
-  key: string; f: number; xy: XY; lift: number; text: string; area: number
-  sub?: string; pinned?: boolean; matched?: boolean; wayfinding?: boolean; highlighted?: boolean
-  /** The pin for a location picked for a new facility (#168). */
-  pick?: boolean
-  facility?: { id: string; type: FacilityType; state: MarkerState }
-}
-
 type Props = CampusMapProps & {
+  requestedFloorId: string | null
+  overviewObscured: boolean
+  onShowOverview: () => void
   selected: MapSelection
+  pickedLocation: PickedLocation | null
+  interactionLocked: boolean
   /** The first 3D frame is ready to show. */
   onReady: () => void
   /** Leave the 3D view for the outdoor map (#126). */
@@ -103,10 +68,12 @@ type Props = CampusMapProps & {
   /** Rooms that match the facility filter (#160), highlighted like matching facilities. */
   highlightedRoomIds?: string[]
   /** The place card or the filter sheet; it shows the map actions beside it. */
+  renderBuildingSummary: (dismiss: () => void, mapActions: ReactNode) => ReactNode
+  renderFloorSummary: (floor: Floor, enterFloor: () => void, dismiss: () => void, mapActions: ReactNode) => ReactNode
   renderPlaceDetails: (mapActions: ReactNode) => ReactNode
 }
 
-export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onClose, renderPlaceDetails, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds, onAddFacility, addOpen = false }: Props) {
+export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onClose, renderPlaceDetails, renderBuildingSummary, renderFloorSummary, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds, onAddFacility, addOpen = false, pickedLocation, interactionLocked, requestedFloorId, overviewObscured, onShowOverview }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const count = floors.length
   const frame = useMemo(() => makeFrame(building.building.shape), [building])
@@ -114,74 +81,27 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
 
   const container = useRef<HTMLDivElement>(null)
   const entryFocus = useRef<HTMLButtonElement>(null)
-  const [map, setMap] = useState<maplibregl.Map | null>(null)
-  const [ready, setReady] = useState(false)
-  useEffect(() => { if (ready) entryFocus.current?.focus() }, [ready])
+  const [readyMap, setReadyMap] = useState<maplibregl.Map | null>(null)
   const [focus, setFocus] = useState<number | null>(null)
+  const [overviewDismissed, setOverviewDismissed] = useState(false)
+  const [dismissedFloor, setDismissedFloor] = useState<string | null>(null)
   const [inside, setInside] = useState(false)
   const [flat, setFlat] = useState(false)
-  // A location picked for a new facility (#168), on floor `f`.
-  const [picked, setPicked] = useState<{ f: number; xy: XY } | null>(null)
-  const live = useRef({ focus, inside, flat, picking: pickingLocation })
+  const live = useRef({ focus, inside, flat, picking: pickingLocation, locked: interactionLocked })
   useLayoutEffect(() => {
-    live.current = { focus, inside, flat, picking: pickingLocation }
+    live.current = { focus, inside, flat, picking: pickingLocation, locked: interactionLocked }
   })
   // The view opens on the whole building, with its floors together.
   const poses = useRef<FloorPose[]>(floorPoses(count, null, false, false))
+  const map = useBuildingMap(container, frame, scene, poses)
+  const ready = map !== null && readyMap === map
+  useEffect(() => { if (ready) entryFocus.current?.focus() }, [ready])
   const roof = useRef(1)
   const fitZoom = useRef(17.5)
   const planZoom = useRef(18)
   // A floor opens a little closer than the whole building, so the floor fills the screen.
   const floorZoom = useRef(18)
   const reduced = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, [])
-
-  // ------------------------------------------------------------ the map
-  useEffect(() => {
-    if (!container.current) return
-    const m = new maplibregl.Map({
-      container: container.current,
-      style: STYLE,
-      center: frame.toMap([0, 0]),
-      zoom: 17,
-      ...OVERVIEW,
-      maxPitch: 80,
-      attributionControl: false,
-      // Phones with 3x screens draw 2.25 times the pixels for little visible gain.
-      pixelRatio: Math.min(window.devicePixelRatio, 2),
-      // The handlers below pan and orbit on the raised building plane.
-      dragPan: false,
-      dragRotate: false,
-      keyboard: false,
-      doubleClickZoom: false,
-      boxZoom: false,
-    })
-    m.on('load', () => {
-      m.setCenterClampedToGround(false)
-      // Soft light: walls stay white and rooms keep their colours (#112).
-      m.setLight({ anchor: 'map', color: '#ffffff', intensity: 0.15, position: [1.3, 210, 36] })
-      // One source; each floor is three layers (opaque parts, outline band, glass skin).
-      m.addSource('scene', { type: 'geojson', data: scene.features, maxzoom: TILE_ZOOM, promoteId: 'rid' })
-      for (let f = 0; f < count; f++) {
-        for (const layer of LAYERS) {
-          m.addLayer({ id: `${layer}-${f}`, type: 'fill-extrusion', source: 'scene',
-            filter: ['all', ['==', ['get', 'f'], f], ['==', ['get', 'layer'], layer]],
-            paint: { ...heights(poses.current[f].o), 'fill-extrusion-color': COLOUR, 'fill-extrusion-vertical-gradient': false } })
-        }
-      }
-      // A roof over the whole building, shown only when the floors are together.
-      const roofAt = BASE + count * STOREY
-      m.addLayer({ id: 'roof', type: 'fill-extrusion', source: 'scene', filter: ['all', ['==', ['get', 'f'], count - 1], ['==', ['get', 'part'], 'slab']],
-        paint: { 'fill-extrusion-base': roofAt - 0.25, 'fill-extrusion-height': roofAt, 'fill-extrusion-color': PALETTE.roof, 'fill-extrusion-opacity': 1 } })
-      // Zoom around the centre: MapLibre's pointer anchor is on the ground, far below the building.
-      m.scrollZoom.enable({ around: 'center' })
-      setMap(m)
-    })
-    return () => {
-      m.remove()
-      setMap(null)
-      setReady(false)
-    }
-  }, [frame, scene, count])
 
   // ------------------------------------------------------------ camera
   const bounds = frame.bounds
@@ -241,7 +161,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     const showFirstFrame = () => {
       if (!map.isSourceLoaded('scene')) return
       map.off('render', showFirstFrame)
-      setReady(true)
+      setReadyMap(map)
       onReady()
     }
     map.on('render', showFirstFrame)
@@ -287,79 +207,11 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     map.touchZoomRotate.enable({ around: 'center' })
   }, [map, flat])
 
-  // ------------------------------------------------------------ floors
-  const floorRaf = useRef(0)
-  useEffect(() => {
-    if (!map) return
-    const goal = floorPoses(count, focus, inside, flat)
-    const roofGoal = focus === null ? 1 : 0
-    const ease = (from: number, to: number, snap: number) => (reduced || Math.abs(to - from) < snap ? to : from + (to - from) * 0.18)
-    const apply = (f: number) => {
-      const { o, a } = poses.current[f]
-      const on = f === focus
-      const h = heights(o)
-      for (const layer of LAYERS) {
-        const id = `${layer}-${f}`
-        map.setPaintProperty(id, 'fill-extrusion-base', h['fill-extrusion-base'])
-        map.setPaintProperty(id, 'fill-extrusion-height', h['fill-extrusion-height'])
-        map.setLayoutProperty(id, 'visibility', a > 0.01 ? 'visible' : 'none')
-      }
-      // Inside a floor (#112): floors above are faint outlines with no glass; floors below stay as glass.
-      const above = inside && focus !== null && f > focus
-      map.setPaintProperty(`solid-${f}`, 'fill-extrusion-opacity', above ? a * 0.4 : a)
-      map.setPaintProperty(`facade-${f}`, 'fill-extrusion-opacity', on ? (inside ? 0.12 : 0.22) : above ? 0 : a * 0.5)
-      map.setPaintProperty(`edge-${f}`, 'fill-extrusion-opacity', on ? a : Math.min(0.5, a * 3.5))
-      map.setPaintProperty(`edge-${f}`, 'fill-extrusion-color', on ? PALETTE.edgeCurrent : EDGE)
-    }
-    const step = () => {
-      let moving = false
-      poses.current.forEach((pose, f) => {
-        const o = ease(pose.o, goal[f].o, 0.02)
-        const a = ease(pose.a, goal[f].a, 0.005)
-        if (o !== pose.o || a !== pose.a) moving = true
-        poses.current[f] = { o, a }
-        apply(f)
-      })
-      const r = ease(roof.current, roofGoal, 0.01)
-      if (r !== roof.current) moving = true
-      roof.current = r
-      // A glass roof: the top floor shows through it (--building-glass-opacity).
-      map.setPaintProperty('roof', 'fill-extrusion-opacity', r * 0.75)
-      map.setLayoutProperty('roof', 'visibility', r > 0.01 ? 'visible' : 'none')
-      if (moving) floorRaf.current = requestAnimationFrame(step)
-    }
-    cancelAnimationFrame(floorRaf.current)
-    step()
-    return () => cancelAnimationFrame(floorRaf.current)
-  }, [map, count, focus, inside, flat, reduced])
+  useFloorAnimation({ map, count, focus, inside, flat, reduced, poses, roof })
 
-  // ------------------------------------------------------------ selection
-  const shownRoom = useRef<string | null>(null)
-  useEffect(() => {
-    if (!map) return
-    const room = selected?.kind === 'room' ? selected.id : null
-    if (room === shownRoom.current) return
-    for (const [id, on] of [[shownRoom.current, false], [room, true]] as const) {
-      if (id === null) continue
-      map.setFeatureState({ source: 'scene', id }, { selected: on })
-    }
-    shownRoom.current = room
-  }, [map, selected])
-
-  // Rooms that match the facility filter (#160).
-  const matchedRooms = useMemo(() => new Set(highlightedRoomIds), [highlightedRoomIds])
-  const shownMatches = useRef(new Set<string>())
-  useEffect(() => {
-    if (!map) return
-    for (const id of shownMatches.current) if (!matchedRooms.has(id)) map.setFeatureState({ source: 'scene', id }, { match: false })
-    for (const id of matchedRooms) if (!shownMatches.current.has(id)) map.setFeatureState({ source: 'scene', id }, { match: true })
-    shownMatches.current = new Set(matchedRooms)
-  }, [map, matchedRooms])
-  const filtering = highlightedRoomIds !== undefined && highlightedRoomIds.length > 0
-  useEffect(() => {
-    if (!map) return
-    for (let f = 0; f < count; f++) map.setPaintProperty(`solid-${f}`, 'fill-extrusion-color', colour(filtering))
-  }, [map, count, filtering])
+  const { matchedRooms, highlighted, highlightedFloors } = useBuildingHighlights({
+    map, frame, scene, floors, facilities, selected, highlightedFacilityIds, highlightedRoomIds,
+  })
 
   // A place chosen outside the map, such as a filter result (#160), can be on
   // another floor: go in to that floor and keep it selected.
@@ -384,18 +236,18 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   // A pin on a floor the student has left is no longer the place being added:
   // drop it, and tell the app so its sheet asks again.
   const clearPick = () => {
-    if (!picked) return
-    setPicked(null)
-    onPickLocation(null)
+    if (pickedLocation) onPickLocation(null)
   }
   const enter = (f: number) => {
-    if (picked?.f !== f) clearPick()
+    setDismissedFloor(null)
+    if (pickedLocation?.floorId !== floors[f].id) clearPick()
     onSelect(null)
     setFocus(f)
     setInside(true)
     moveTo(live.current.flat ? planCam(f) : insideCam(f), 900)
   }
   const back = () => {
+    setOverviewDismissed(false)
     clearPick()
     onSelect(null)
     setInside(false)
@@ -404,7 +256,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     moveTo(overviewCam(), 900)
   }
   const preview = (f: number | null) => {
-    if (!live.current.inside) setFocus(f)
+    if (!live.current.inside) { setFocus(f); setDismissedFloor(null) }
   }
   // The rail's arrows move like the arrow keys.
   const step = (dir: 'up' | 'down') => {
@@ -437,17 +289,20 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const pick = (f: number, p: XY) => {
     const at = pickAt(scene, f, p)
     if (!at) return
-    setPicked({ f, xy: p })
     // A real position, so a facility saved here shows on this spot again (toMap is only where it is drawn).
     onPickLocation({ floorId: floors[f].id, roomId: at.roomId, point: frame.toLngLat(p) })
   }
-  const shownPick = pickingLocation ? picked : null
-  // A pin from an earlier form does not come back when the form opens again.
-  const [wasPicking, setWasPicking] = useState(pickingLocation)
-  if (wasPicking !== pickingLocation) {
-    setWasPicking(pickingLocation)
-    if (!pickingLocation) setPicked(null)
-  }
+  const pickedFloor = pickedLocation ? floorOf.get(pickedLocation.floorId) : undefined
+  const shownPick = useMemo(() => addOpen && pickedLocation && pickedFloor !== undefined
+    ? { f: pickedFloor, xy: frame.toLocal(pickedLocation.point) } : null, [addOpen, pickedLocation, pickedFloor, frame])
+  useEffect(() => {
+    if (map && addOpen && !live.current.inside) {
+      const f = pickedFloor ?? live.current.focus ?? floorOf.get(building.building.entranceFloorId) ?? 0
+      enter(f)
+    }
+    // Opening Add enters a floor once; later floor changes stay under the user's control.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, addOpen])
   // The place card and the filter sheet start below the header and, when it sits
   // above the map, the floor rail. The header grows with the state key (#157),
   // so its real height is kept in a CSS variable.
@@ -485,299 +340,34 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     }, 500)
   })
 
-  // ------------------------------------------------------------ pointer and keys
+  useEffect(() => {
+    if (!map || requestedFloorId === null) return
+    const target = floorOf.get(requestedFloorId)
+    if (target !== undefined) actions.current.enter(target)
+    // Enter once for a building-summary request, keeping later browsing free.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, requestedFloorId])
+
   const suppressPointerClick = useRef(false)
   useEffect(() => {
     if (!map) return
-    const surface = map.getCanvasContainer()
-    const level = (f: number) => poses.current[f].o + TILE_TOP
-
-    // Let MapLibre handle two-finger gestures. A drag must never become a room tap.
-    const pointers = new Set<number>()
-    let drag: { id: number; x: number; y: number; rotate: boolean; moved: boolean } | null = null
-    const onDown = (e: PointerEvent) => {
-      if (e.button !== 0 && e.button !== 2) return
-      if (pointers.size === 0) suppressPointerClick.current = false
-      pointers.add(e.pointerId)
-      if (pointers.size > 1) {
-        drag = null
-        suppressPointerClick.current = true
-        map.getCanvas().style.cursor = ''
-        cancelAnimationFrame(cameraRaf.current)
-        return
-      }
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, rotate: e.button === 2, moved: false }
-    }
-    const onDrag = (e: PointerEvent) => {
-      if (!drag || e.pointerId !== drag.id) return
-      const dx = e.clientX - drag.x
-      const dy = e.clientY - drag.y
-      if (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return
-      if (!drag.moved) {
-        suppressPointerClick.current = true
-        hover(null)
-        cancelCollapse()
-        clearTimeout(recheck)
-        map.getCanvas().style.cursor = 'grabbing'
-      }
-      drag = { ...drag, x: e.clientX, y: e.clientY, moved: true }
-      cancelAnimationFrame(cameraRaf.current)
-      if (!drag.rotate) {
-        panBuilding(map, frame, dx, dy)
-      } else if (!live.current.flat) {
-        const pitch = Math.min(75, Math.max(0, map.getPitch() - dy * 0.3))
-        map.jumpTo({ bearing: map.getBearing() - dx * 0.4, pitch })
-      }
-    }
-    const onUp = (e: PointerEvent) => {
-      pointers.delete(e.pointerId)
-      if (drag?.id !== e.pointerId) return
-      if (drag.moved) map.getCanvas().style.cursor = ''
-      drag = null
-    }
-    const onBlur = () => {
-      pointers.clear()
-      drag = null
-      map.getCanvas().style.cursor = ''
-    }
-    const onContextMenu = (e: MouseEvent) => e.preventDefault()
-    const onWheel = () => cancelAnimationFrame(cameraRaf.current)
-
-    let collapse = 0
-    let recheck = 0
-    const cancelCollapse = () => {
-      clearTimeout(collapse)
-      collapse = 0
-    }
-    let hovered: string | null = null
-    const hover = (id: string | null) => {
-      if (id === hovered) return
-      if (hovered !== null) map.setFeatureState({ source: 'scene', id: hovered }, { hover: false })
-      hovered = id
-      if (id !== null) map.setFeatureState({ source: 'scene', id }, { hover: true })
-      map.getCanvas().style.cursor = id === null || live.current.picking ? '' : 'pointer'
-    }
-    const floorAt = (pt: maplibregl.Point, f: number | null) => floorUnder(projector(map, frame), pt, frame.bounds, count, f)
-    const roomUnder = (pt: maplibregl.Point, f: number) => {
-      const p = planPointAt(map, frame, pt, level(f))
-      return p && roomAt(scene.rooms, f, p)
-    }
-
-    const onMove = (e: maplibregl.MapMouseEvent) => {
-      if (drag?.moved || pointers.size > 1) return
-      const { inside: isInside, focus: f } = live.current
-      if (isInside && f !== null) {
-        hover(roomUnder(e.point, f)?.id ?? null)
-        return
-      }
-      const under = floorAt(e.point, f)
-      map.getCanvas().style.cursor = under === null ? '' : 'pointer'
-      if (under === null) {
-        if (f !== null && !collapse) collapse = window.setTimeout(() => { collapse = 0; actions.current.preview(null) }, COLLAPSE_DELAY)
-        return
-      }
-      cancelCollapse()
-      if (under !== f) actions.current.preview(under)
-      // The building comes apart when the first floor is previewed, which moves
-      // the floors under a still pointer: look again once it has settled.
-      if (f === null) {
-        clearTimeout(recheck)
-        recheck = window.setTimeout(() => {
-          const now = live.current
-          const again = now.inside ? null : floorAt(e.point, now.focus)
-          if (again !== null && again !== now.focus) actions.current.preview(again)
-        }, 600)
-      }
-    }
-
-    const onClick = (e: maplibregl.MapMouseEvent) => {
-      if (suppressPointerClick.current) return
-      const target = e.originalEvent.target
-      if (target instanceof Element && target.closest('.b3d-facility')) return
-      const { inside: isInside, focus: f } = live.current
-      if (!isInside || f === null) {
-        cancelCollapse()
-        const under = floorAt(e.point, f)
-        // A mouse has already previewed by hovering, so a click goes in. On
-        // touch the first tap previews and a second tap on it goes in.
-        const touch = (e.originalEvent as PointerEvent).pointerType === 'touch'
-        if (under === null) actions.current.preview(null)
-        else if (under === f || !touch) actions.current.enter(under)
-        else actions.current.preview(under)
-        return
-      }
-      if (live.current.picking) {
-        const p = planPointAt(map, frame, e.point, level(f))
-        if (p) actions.current.pick(f, p)
-        return
-      }
-      const room = roomUnder(e.point, f)
-      if (room) {
-        actions.current.selectRoom(room)
-        return
-      }
-      // A click on any floor in view clears the selection; empty space goes back.
-      const onFloor = poses.current.some((pose, i) => {
-        if (pose.a <= 0.01) return false
-        const p = planPointAt(map, frame, e.point, pose.o + SLAB)
-        return p !== null && scene.outlines[i].some((poly) => inPolygon(p, poly))
-      })
-      if (onFloor) actions.current.select(null)
-      else actions.current.back()
-    }
-
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null
-      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
-      const { inside: isInside, focus: f } = live.current
-      const next = floorForKey(e.key, f, count)
-      if (next !== null) {
-        e.preventDefault()
-        if (isInside) actions.current.enter(next)
-        else actions.current.preview(next)
-      } else if (e.key === 'Enter' && !isInside && f !== null && target?.tagName !== 'BUTTON') {
-        actions.current.enter(f)
-      } else if (e.key === 'Enter' && isInside && f !== null && live.current.picking && target?.tagName !== 'BUTTON') {
-        // Without a pointer, Enter places the pin at the centre of the view.
-        const canvas = map.getCanvas()
-        const p = planPointAt(map, frame, { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }, level(f))
-        if (p) actions.current.pick(f, p)
-      } else if (e.key === 'Escape' && (isInside || f !== null)) {
-        actions.current.back()
-      } else if (e.key === 'Escape') {
-        actions.current.onClose()
-      }
-    }
-
-    surface.addEventListener('pointerdown', onDown)
-    surface.addEventListener('contextmenu', onContextMenu)
-    surface.addEventListener('wheel', onWheel, { passive: true, capture: true })
-    window.addEventListener('pointermove', onDrag)
-    window.addEventListener('pointerup', onUp)
-    window.addEventListener('pointercancel', onUp)
-    window.addEventListener('blur', onBlur)
-    map.on('mousemove', onMove)
-    map.on('mouseout', cancelCollapse)
-    map.on('click', onClick)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      cancelAnimationFrame(cameraRaf.current)
-      cancelCollapse()
-      clearTimeout(recheck)
-      surface.removeEventListener('pointerdown', onDown)
-      surface.removeEventListener('contextmenu', onContextMenu)
-      surface.removeEventListener('wheel', onWheel, true)
-      window.removeEventListener('pointermove', onDrag)
-      window.removeEventListener('pointerup', onUp)
-      window.removeEventListener('pointercancel', onUp)
-      window.removeEventListener('blur', onBlur)
-      map.off('mousemove', onMove)
-      map.off('mouseout', cancelCollapse)
-      map.off('click', onClick)
-      window.removeEventListener('keydown', onKey)
-    }
+    return bindBuildingInteractions({ map, frame, scene, count, poses, live, actions, cameraRaf, suppressPointerClick })
   }, [map, frame, scene, count])
 
-  // ------------------------------------------------------------ labels and markers
-  // Drawn as HTML at the floor's height: MapLibre's own labels stay on the ground.
-  const highlighted = useMemo(() => new Set(highlightedFacilityIds), [highlightedFacilityIds])
-  const floorIndex = useMemo(() => new Map(floors.map((f, i) => [f.id, i])), [floors])
-  const selectedRoomId = selected?.kind === 'room' ? selected.id : null
-  const markers = useMemo((): Marker[] => {
-    if (!inside || focus === null) return []
-    const rooms = scene.rooms
-      .filter((r) => r.f === focus && (r.label || r.name))
-      // Name over code (#212); just the code when the name adds nothing.
-      .map((r): Marker => ({
-        key: `r:${r.id}`, f: r.f, xy: r.point, lift: 1.4, text: r.name ?? r.label ?? '', area: r.area,
-        sub: r.name ? r.code ?? undefined : undefined,
-        pinned: r.id === selectedRoomId,
-        matched: matchedRooms.has(r.id),
-        wayfinding: r.kind === 'toilet' || r.kind === 'lift' || r.kind === 'stairs',
-      }))
-    const facs = facilities
-      .filter((x) => floorIndex.get(x.floorId) === focus)
-      .map((x): Marker => ({
-        key: `f:${x.id}`, f: focus, xy: frame.toLocal(x.point), lift: 2.2, text: x.name, area: Infinity,
-        highlighted: highlighted.has(x.id), facility: { id: x.id, type: x.type, state: markerState(x.state) },
-      }))
-    // Facilities and the selected room stay visible. Rooms that match the filter come next;
-    // on selection, wayfinding labels come before other rooms.
-    const rank = (marker: Marker) => marker.pick ? 5 : marker.facility ? 4 : marker.pinned ? 3 : marker.matched ? 2 : selectedRoomId !== null && marker.wayfinding ? 1 : 0
-    // The pin stands on the floor, so its tip marks the picked spot.
-    const pin: Marker[] = shownPick?.f === focus
-      ? [{ key: 'pick', f: focus, xy: shownPick.xy, lift: TILE_TOP, text: 'New facility', area: Infinity, pinned: true, pick: true }]
-      : []
-    return [...pin, ...facs, ...rooms].sort((a, b) => rank(b) - rank(a) || b.area - a.area)
-  }, [inside, focus, scene, facilities, floorIndex, frame, highlighted, selectedRoomId, matchedRooms, shownPick])
-
-  const markerEls = useRef(new Map<string, HTMLElement>())
-  const markerLayer = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!map) return
-    // Label sizes change only when markers switch to compact dots, so each is
-    // measured once per look. Reading a size right after moving another label
-    // makes the browser lay the page out again, once per label per frame.
-    const sizes = new Map<string, { w: number; h: number }>()
-    let compact: boolean | null = null
-    const place = () => {
-      // Zoomed out, facility markers shrink to state dots (#156).
-      const nowCompact = compactMarkers(map.getZoom(), { flat: live.current.flat, floorZoom: floorZoom.current, planZoom: planZoom.current })
-      if (nowCompact !== compact) {
-        compact = nowCompact
-        markerLayer.current?.classList.toggle('is-compact', compact)
-        sizes.clear()
-      }
-      // All reads first, then all writes.
-      const els = markers.flatMap((mk) => {
-        const el = markerEls.current.get(mk.key)
-        if (!el) return []
-        const size = sizes.get(mk.key) ?? { w: el.offsetWidth / 2, h: el.offsetHeight / 2 }
-        sizes.set(mk.key, size)
-        return [{ mk, el, size }]
-      })
-      const project = projector(map, frame)
-      const placed: { l: number; t: number; r: number; b: number }[] = []
-      for (const { mk, el, size: { w, h } } of els) {
-        const p = project(mk.xy, poses.current[mk.f].o + mk.lift)
-        const box = { l: p.x - w, t: p.y - h, r: p.x + w, b: p.y + h }
-        // Facilities are never hidden, so each one can be tapped and reached by keyboard (#156).
-        const clash = !mk.pinned && !mk.facility && placed.some((q) => box.l < q.r && box.r > q.l && box.t < q.b && box.b > q.t)
-        // Markers grow through --marker-scale inside this transform: a separate CSS
-        // scale would also scale this position and push the marker off its place.
-        el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%) scale(var(--marker-scale, 1))`
-        el.style.visibility = clash ? 'hidden' : 'visible'
-        if (!clash) placed.push(box)
-      }
-    }
-    map.on('render', place)
-    place()
-    return () => {
-      map.off('render', place)
-    }
-  }, [map, frame, markers])
-
-  // How many facilities on the floor in view show each state, for the key (#157).
-  const floorStates = useMemo(
-    () => (focus === null ? [] : stateCounts(facilities.filter((x) => floorIndex.get(x.floorId) === focus).map((x) => x.state))),
-    [facilities, floorIndex, focus],
-  )
-
-  // Floors holding a highlighted facility, marked in the floor switcher.
-  const highlightedFloors = useMemo(
-    () => new Set(facilities.filter((x) => highlighted.has(x.id)).map((x) => floorIndex.get(x.floorId))),
-    [facilities, highlighted, floorIndex],
-  )
-
   const current = focus === null ? null : floors[focus]
+  const overviewOpen = !overviewObscured && (current ? dismissedFloor !== current.id : !overviewDismissed)
+  const toggleOverview = () => {
+    if (overviewOpen) {
+      if (current) setDismissedFloor(current.id)
+      else setOverviewDismissed(true)
+    } else {
+      onShowOverview()
+      if (current) setDismissedFloor(null)
+      else setOverviewDismissed(false)
+    }
+  }
   const mapActions = (
-    <div className="b3d-map-actions" role="group" aria-label="Map controls">
-      {onAddFacility && (
-        <button type="button" className={`b3d-add${addOpen ? ' is-active' : ''}`} onClick={onAddFacility} aria-expanded={addOpen}
-          aria-label="Add a facility" title="Add a facility">
-          <Icon name="add" size={22} />
-        </button>
-      )}
+    <div inert={interactionLocked} className="b3d-map-actions" role="group" aria-label="Map controls">
       {onFilter && (
         <button type="button" className={`b3d-filter${filterCount ? ' is-active' : ''}`} onClick={onFilter} aria-expanded={filterOpen}
           aria-label={filterCount ? `Filter facility types, ${filterCount} chosen` : 'Filter facility types'} title="Filter facility types">
@@ -798,11 +388,11 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   return (
     <div ref={shell} className="b3d" style={{ background: BACKGROUND }}>
       {/* The header and the floor rail come before the map, so Tab reaches them before the markers on the floor (#230). */}
-      <header ref={bar} className="b3d-bar">
+      <header inert={interactionLocked} ref={bar} className="b3d-bar">
         {inside && current ? (
-          <button ref={entryFocus} type="button" className="b3d-back" onClick={back} aria-label="Back to all levels" title="Back to all levels (Esc)">
+          <button ref={entryFocus} type="button" className="b3d-back" onClick={back} aria-label="Back to buildings" title="Back to buildings (Esc)">
             <Icon name="back" size={20} />
-            All floors
+            Buildings
           </button>
         ) : (
           <button ref={entryFocus} type="button" className="b3d-back" onClick={onClose} aria-label="Back to the campus map" title="Back to the campus map (Esc)">
@@ -810,17 +400,18 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
             Campus map
           </button>
         )}
-        <div className="b3d-title" aria-live="polite">
+        <button type="button" className="b3d-title b3d-info-toggle" onClick={toggleOverview}
+          aria-expanded={overviewOpen} aria-controls="map-overview-card"
+          aria-label={`${overviewOpen ? 'Hide' : 'Show'} ${current ? `Floor ${current.name}` : 'building'} information`}>
           <span>{building.building.name}</span>
           <strong>{current ? `Floor ${current.name}` : 'All floors'}</strong>
+          <Icon name={overviewOpen ? 'up' : 'down'} size={16} className="b3d-info-chevron" />
           {!inside && <small>{current ? 'Click or tap again to go in' : 'Choose a floor'}</small>}
           {inside && pickingLocation && <small>{shownPick?.f === focus ? 'Pin placed. Tap again to move it' : 'Tap the floor to place the facility'}</small>}
-        </div>
-        {/* The key stays on floors with no facilities, so the states can always be looked up. */}
-        {inside && current && <StateKey counts={floorStates} />}
+        </button>
       </header>
 
-      <div ref={side} className="b3d-side">
+      <div inert={interactionLocked} ref={side} className="b3d-side">
         <FloorSwitcher
           names={floors.map((f) => f.name)}
           focus={focus}
@@ -834,56 +425,22 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         {mapActions}
       </div>
 
-      <div ref={container} className={pickingLocation ? 'b3d-map is-picking' : 'b3d-map'} style={{ opacity: ready ? 1 : 0 }} />
+      {onAddFacility && inside && !addOpen && <button type="button" className="b3d-add-entry" onClick={onAddFacility}><Icon name="add" size={23} />Add a facility</button>}
+      <div inert={interactionLocked} ref={container} className={pickingLocation ? 'b3d-map is-picking' : 'b3d-map'} style={{ opacity: ready ? 1 : 0 }} />
       {/* MapLibre counts touches that start inside its canvas container. */}
-      {map && createPortal(
-        <div ref={markerLayer} className={`b3d-markers${selectedRoomId === null ? '' : ' has-selected-room'}${pickingLocation ? ' is-picking' : ''}`}>
-          {markers.map((mk) => {
-            const ref = (el: HTMLElement | null) => {
-              if (el) markerEls.current.set(mk.key, el)
-              else markerEls.current.delete(mk.key)
-            }
-            if (mk.pick) {
-              return (
-                <div key={mk.key} ref={ref} className="b3d-pick" aria-hidden="true">
-                  <Icon name="present" size={26} />
-                </div>
-              )
-            }
-            if (!mk.facility) {
-              const className = `b3d-label${mk.pinned ? ' is-selected' : ''}${mk.matched ? ' is-match' : ''}${mk.wayfinding ? ' is-wayfinding' : ''}`
-              return (
-                <div key={mk.key} ref={ref} className={className} aria-hidden="true">
-                  <strong>{mk.text}</strong>
-                  {mk.sub && <small>{mk.sub}</small>}
-                </div>
-              )
-            }
-            const { id, type, state } = mk.facility
-            const on = selected?.kind === 'facility' && selected.id === id
-            // The state is said in words and shown by the badge's icon, not by colour alone (#156).
-            const label = `${mk.text}, ${markerStateLabels[state]}`
-            return (
-              <button key={mk.key} ref={ref} type="button" aria-label={label} aria-pressed={on} title={label}
-                className={`b3d-facility is-${state}${mk.highlighted ? ' is-highlighted' : ''}${on ? ' is-selected' : ''}`}
-                onClick={(event) => {
-                  // Keyboard activation has no pointer click count.
-                  if (event.detail === 0 || !suppressPointerClick.current) select({ kind: 'facility', id })
-                }}>
-                <Icon name={facilityTypeIcons[type]} size={16} className="b3d-facility-type" />
-                <StateBadge state={state} className="b3d-facility-state" />
-              </button>
-            )
-          })}
-        </div>,
-        map.getCanvasContainer(),
-      )}
+      {map && <BuildingMarkers map={map} frame={frame} scene={scene} floors={floors} facilities={facilities}
+        focus={focus} inside={inside} selected={selected} highlighted={highlighted} matchedRooms={matchedRooms}
+        shownPick={shownPick} poses={poses} flat={flat} floorZoom={floorZoom} planZoom={planZoom}
+        suppressPointerClick={suppressPointerClick} interactionLocked={interactionLocked}
+        pickingLocation={pickingLocation} select={select} />}
 
       <p className="b3d-gestures">
         <span className="b3d-mouse-gestures">{flat ? 'Left drag to pan · Scroll to zoom' : 'Left drag to pan · Right drag to orbit · Scroll to zoom'}</span>
         <span className="b3d-touch-gestures">{flat ? 'One finger to pan · Pinch to zoom' : 'One finger to pan · Pinch to zoom · Twist to rotate'}</span>
       </p>
-      {renderPlaceDetails(mapActions)}
+      {/* The floor renderer passes these callbacks to buttons; they run only on interaction. */}
+      {/* oxlint-disable-next-line react/refs */}
+      {renderPlaceDetails(mapActions) || (current ? dismissedFloor !== current.id && renderFloorSummary(current, () => enter(focus!), () => setDismissedFloor(current.id), mapActions) : !overviewDismissed && renderBuildingSummary(() => setOverviewDismissed(true), mapActions))}
     </div>
   )
 }

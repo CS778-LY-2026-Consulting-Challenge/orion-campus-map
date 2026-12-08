@@ -89,3 +89,42 @@ it('keeps the last list when the server cannot be reached', async () => {
   await expect(feed.refresh()).resolves.toBeUndefined()
   expect(onChange).toHaveBeenCalledTimes(1)
 })
+
+it('shows a newly added facility at once and keeps it when an older refresh returns', async () => {
+  const onChange = vi.fn()
+  const stale = deferred<Facility[]>()
+  const load = vi.fn().mockResolvedValueOnce([unknown]).mockReturnValueOnce(stale.promise)
+  const feed = createFacilityFeed(load, vi.fn(), onChange)
+  await feed.refresh()
+  const refreshing = feed.refresh()
+  const added: Facility = { ...unknown, id: 'new-printer', type: 'other', name: 'Printer' }
+  feed.acceptAddition(added)
+  expect(onChange).toHaveBeenLastCalledWith([unknown, added])
+  stale.resolve([unknown])
+  await refreshing
+  expect(onChange).toHaveBeenLastCalledWith([unknown, added])
+  feed.acceptAddition(added)
+  expect(onChange).toHaveBeenLastCalledWith([unknown, added])
+})
+
+it('reports a failed initial load separately from a genuinely empty collection and recovers on retry', async () => {
+  const onChange = vi.fn()
+  const onStatus = vi.fn()
+  const load = vi.fn().mockRejectedValueOnce(new ApiError('offline', 'Offline')).mockResolvedValueOnce([])
+  const feed = createFacilityFeed(load, vi.fn(), onChange, onStatus)
+  await feed.refresh()
+  expect(onStatus).toHaveBeenLastCalledWith('failed')
+  expect(onChange).not.toHaveBeenCalled()
+  await feed.refresh()
+  expect(onStatus).toHaveBeenLastCalledWith('ready')
+  expect(onChange).toHaveBeenLastCalledWith([])
+})
+
+it('does not publish an error from an aborted or stopped refresh', async () => {
+  const onStatus = vi.fn()
+  const feed = createFacilityFeed(async () => { throw new ApiError('offline', 'Offline') }, vi.fn(), vi.fn(), onStatus)
+  const loading = feed.refresh()
+  feed.stop()
+  await loading
+  expect(onStatus).not.toHaveBeenCalled()
+})

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useNow } from './useNow'
 import { Icon } from '../../shared/brand'
 import type { Building } from '../../shared/types'
 import type { PlaceDetails } from './placeDetails'
@@ -8,14 +8,6 @@ import { StatusLabel } from './StatusLabel'
 const dateTime = new Intl.DateTimeFormat('en-NZ', { dateStyle: 'medium', timeStyle: 'short' })
 
 /** The current time, read again every 30 seconds, so "just now" turns into minutes while a card stays open. */
-function useNow() {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000)
-    return () => window.clearInterval(timer)
-  }, [])
-  return now
-}
 
 export function PlaceCardContent({ details, building, typeLabel, expanded }: {
   details: PlaceDetails
@@ -42,12 +34,13 @@ export function PlaceCardContent({ details, building, typeLabel, expanded }: {
           <span>Floor {floor.name} · {roomCode}</span>
         </span>
       </p>
-      {!expanded && unreported && <p className="place-status-summary">Condition and presence unknown</p>}
+      {details.kind === 'facility' && <><p className="place-report-heading">Latest report</p>{!expanded && unreported && <p className="place-status-summary">Condition and presence unknown</p>}
       <div className="place-states">
         <StatusLabel label="Condition" value={condition} />
         <StatusLabel label="Presence" value={presence} />
       </div>
       {updatedAt && <p className="place-updated">Last updated <time dateTime={updatedAt}>{updatedLabel(updatedAt, now, dateTime)}</time></p>}
+      </>}
       <p className={item.details === null ? 'place-description place-description--empty' : 'place-description'}>
         {item.details ?? 'No details recorded yet.'}
       </p>

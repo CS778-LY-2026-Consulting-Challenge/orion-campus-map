@@ -3,12 +3,13 @@
 // which chosen types it has, and places that have all of them come first. The
 // same results drive the list, the count on the button and the floor counts
 // (decided in #94).
+import { isRestricted } from '../../shared/placeEligibility'
 import { isDemo } from '../places/demoFacilities'
 import { roomKindLabels } from '../../shared/placeLabels'
 import type { BuildingData, Facility, FacilityState, FacilityType, Room, RoomKind } from '../../shared/types'
 
 /** The types the filter offers, in the order it shows them. */
-export const FILTER_TYPES: FacilityType[] = ['study', 'microwave', 'water', 'toilet']
+export const FILTER_TYPES: FacilityType[] = ['study', 'microwave', 'water', 'toilet', 'other']
 
 /**
  * One state per facility on the map and in the results (#94): Absent shows as
@@ -44,16 +45,6 @@ export type FilterChoice = { types: FacilityType[]; onlyWorking: boolean }
 
 /** Room kinds that count as a facility type in their own right. */
 const ROOM_TYPES: Partial<Record<RoomKind, FacilityType>> = { study: 'study', toilet: 'toilet' }
-
-/**
- * Rooms the public cannot use, from words in their name or details. They are
- * never offered as study spaces or toilets (#160).
- */
-const RESTRICTED = /\b(restricted|staff only|staff use|authori[sz]ed|no public access|postgrad(uate)?|key access)\b/i
-
-export function isRestricted(room: Room) {
-  return RESTRICTED.test(`${room.name} ${room.details ?? ''}`)
-}
 
 /** Names the map source gives spaces it has no real name for. */
 const PLACEHOLDER_NAME = /^(unclassified|nonasgn|non-assignable|unassigned)\b/i

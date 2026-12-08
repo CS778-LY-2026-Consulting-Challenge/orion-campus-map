@@ -24,7 +24,7 @@ const icons: Record<StateValue, IconName> = {
 
 export function StatusLabel({ label, value }: Props) {
   return (
-    <div className={`place-state place-state--${value}`}>
+    <div className={`place-state place-state--${value}`} aria-label={`${label}: ${labels[value]}`}>
       <span className="place-state-icon"><Icon name={icons[value]} size={21} /></span>
       <span><small>{label}</small><strong>{labels[value]}</strong></span>
     </div>

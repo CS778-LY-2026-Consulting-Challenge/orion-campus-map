@@ -50,10 +50,13 @@ type Props = {
   pilot: BuildingData | null
   pilotFailed: boolean
   onOpenRoom: (roomId: string) => void
+  onBrowseFacilities: () => void
+  onHighlightBuildingFacilities: (code: string, ids: string[], floorId: string | null) => void
 }
 
-export function AppShell({ children, buildings, loading, selectedTypes, onToggleType, selectedBuilding, has3D, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, pilot, pilotFailed, onOpenRoom }: Props) {
+export function AppShell({ children, buildings, loading, selectedTypes, onToggleType, selectedBuilding, has3D, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, pilot, pilotFailed, onOpenRoom, onBrowseFacilities, onHighlightBuildingFacilities }: Props) {
   const [section, setSection] = useState<AppSection | 'ask' | 'help'>('explore')
+  const [choosingBuilding, setChoosingBuilding] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
   const placeholder = section === 'explore' ? null : placeholderCopy[section]
   const items = section === 'explore' ? [] : previewItems[section] ?? []
@@ -86,11 +89,27 @@ export function AppShell({ children, buildings, loading, selectedTypes, onToggle
         {selectedBuilding ? `Selected ${selectedBuilding.name}, building ${selectedBuilding.code}` : ''}
       </div>
       {!placeholder && selectedBuilding && (
-        <BuildingPanel building={selectedBuilding} has3D={has3D}
+        <BuildingPanel key={selectedBuilding.code} building={selectedBuilding} has3D={has3D}
+          buildingData={pilot?.building.code === selectedBuilding.code ? pilot : null}
           onClose={() => { searchRef.current?.focus(); onCloseBuilding() }}
-          onOpen3D={() => onOpen3D(selectedBuilding.code)} />
+          onHighlightFacilities={(ids, floorId) => onHighlightBuildingFacilities(selectedBuilding.code, ids, floorId)}
+          onAddFacility={() => { setChoosingBuilding(false); onOpen3D(selectedBuilding.code) }}
+          onOpen3D={() => { setChoosingBuilding(false); onOpen3D(selectedBuilding.code) }} />
       )}
-      {placeholder ? (
+      {section === 'contribute' ? (
+        <>
+          <button className="app-placeholder-scrim" type="button" aria-label="Close Contribute" onClick={() => setSection('explore')} />
+          <section className="app-placeholder app-contribute" aria-label="Contribute">
+            <div className="app-placeholder-heading"><h1>Contribute</h1><button type="button" aria-label="Close Contribute" onClick={() => setSection('explore')}><Icon name="close" size={22} /></button></div>
+            <p>Small updates help everyone find what they need.</p>
+            <div className="contribute-options">
+              <button type="button" onClick={() => { setSection('explore'); onBrowseFacilities() }}><Icon name="working" size={24} /><span><strong>Confirm or update a facility</strong><small>Check what’s there and whether it works</small></span><Icon name="back" className="room-facility-chevron" size={18} /></button>
+              <button type="button" onClick={() => { setSection('explore'); setChoosingBuilding(true) }}><Icon name="add" size={24} /><span><strong>Add a facility</strong><small>Put something missing on the map</small></span><Icon name="back" className="room-facility-chevron" size={18} /></button>
+              {previewItems.contribute!.slice(2).map(({ label, icon }) => <div className="contribute-soon" key={label}><Icon name={icon} size={20} /><span>{label}</span><small>Coming soon</small></div>)}
+            </div>
+          </section>
+        </>
+      ) : placeholder ? (
         <>
           <button type="button" className="app-placeholder-scrim" aria-label={`Close ${placeholder.title}`}
             onClick={() => setSection('explore')} />
@@ -122,6 +141,7 @@ export function AppShell({ children, buildings, loading, selectedTypes, onToggle
           </button>
         </div>
       ) : null}
+      {!placeholder && choosingBuilding && !selectedBuilding && <div className="app-building-prompt" role="status"><Icon name="building" size={22} /><span>Select a building on the map, then choose a floor to add a facility.</span><button type="button" aria-label="Cancel adding" onClick={() => setChoosingBuilding(false)}><Icon name="close" size={18} /></button></div>}
       <MobileNav active={section === 'contribute' || section === 'me' ? section : 'explore'}
         onSelect={openSection} />
     </main>
