@@ -1,0 +1,52 @@
+/* Floor progress and the floor guardian (#179), in the 3D floor header. */
+.floor-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 6px 6px 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-kiwi);
+  color: var(--ink);
+  font-family: var(--font-body);
+}
+
+.floor-progress-guardian { width: 48px; height: 48px; flex: none; object-fit: contain; }
+
+.floor-progress-text { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
+.floor-progress-text strong { color: var(--brand-plum); font-size: 13px; font-weight: 800; }
+.floor-progress-text small { color: var(--ink-muted); font-size: 11px; font-weight: 700; line-height: 1.3; }
+
+.floor-progress-types { display: flex; gap: 3px; margin: 2px 0 0; padding: 0; list-style: none; }
+.floor-progress-types li {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border: 1.5px dashed var(--disabled-edge);
+  border-radius: var(--radius-pill);
+  color: var(--ink-muted);
+}
+.floor-progress-types li.is-known { border: 1.5px solid var(--state-working-ink); background: var(--state-working-chip); color: var(--state-working-ink); }
+
+.floor-progress-toggle {
+  display: grid;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  flex: none;
+  align-self: flex-start;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.floor-progress-toggle:hover { background: var(--surface-sheet); color: var(--ink); }
+.floor-progress-toggle:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: 2px; }
+
+.floor-progress.is-compact { padding-block: 2px; }
+.floor-progress.is-compact .floor-progress-text { flex-direction: row; align-items: center; gap: var(--space-2); }
+.floor-progress.is-compact .floor-progress-types { margin: 0; }
+.floor-progress.is-compact .floor-progress-toggle { align-self: center; }

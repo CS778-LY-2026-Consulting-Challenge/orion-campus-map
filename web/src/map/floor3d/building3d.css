@@ -179,6 +179,8 @@
 .b3d-bar { flex-wrap: wrap; }
 .b3d-title { display: grid; flex: 1; min-width: 0; }
 
+/* More about the floor in view, such as floor progress (#179): its own row under the floor title. */
+
 /* The state key (#157): a second row under the floor title. */
 .b3d-key {
   flex-basis: 100%;

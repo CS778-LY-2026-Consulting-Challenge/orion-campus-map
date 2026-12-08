@@ -276,3 +276,5 @@
 
 .facility-load-retry { min-height: 44px; padding: 8px 14px; border: 1px solid var(--divider); border-radius: 10px; background: var(--surface-raised); color: var(--primary); }
 .facility-load-error { color: var(--ink-muted); font-size: 13px; }
+
+.floor-overview-progress { margin-top: 16px; }

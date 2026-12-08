@@ -69,11 +69,13 @@ type Props = CampusMapProps & {
   highlightedRoomIds?: string[]
   /** The place card or the filter sheet; it shows the map actions beside it. */
   renderBuildingSummary: (dismiss: () => void, mapActions: ReactNode) => ReactNode
-  renderFloorSummary: (floor: Floor, enterFloor: () => void, dismiss: () => void, mapActions: ReactNode) => ReactNode
+  renderFloorSummary: (floor: Floor, enterFloor: () => void, dismiss: () => void, mapActions: ReactNode, floorInfo: ReactNode) => ReactNode
   renderPlaceDetails: (mapActions: ReactNode) => ReactNode
+  /** Additional floor information, displayed inside its overview card. */
+  renderFloorInfo: (floorId: string) => ReactNode
 }
 
-export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onClose, renderPlaceDetails, renderBuildingSummary, renderFloorSummary, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds, onAddFacility, addOpen = false, pickedLocation, interactionLocked, requestedFloorId, overviewObscured, onShowOverview }: Props) {
+export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onClose, renderPlaceDetails, renderBuildingSummary, renderFloorSummary, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds, onAddFacility, addOpen = false, pickedLocation, interactionLocked, requestedFloorId, overviewObscured, onShowOverview, renderFloorInfo }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const count = floors.length
   const frame = useMemo(() => makeFrame(building.building.shape), [building])
@@ -440,7 +442,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       </p>
       {/* The floor renderer passes these callbacks to buttons; they run only on interaction. */}
       {/* oxlint-disable-next-line react/refs */}
-      {renderPlaceDetails(mapActions) || (current ? dismissedFloor !== current.id && renderFloorSummary(current, () => enter(focus!), () => setDismissedFloor(current.id), mapActions) : !overviewDismissed && renderBuildingSummary(() => setOverviewDismissed(true), mapActions))}
+      {renderPlaceDetails(mapActions) || (current ? dismissedFloor !== current.id && renderFloorSummary(current, () => enter(focus!), () => setDismissedFloor(current.id), mapActions, renderFloorInfo(current.id)) : !overviewDismissed && renderBuildingSummary(() => setOverviewDismissed(true), mapActions))}
     </div>
   )
 }

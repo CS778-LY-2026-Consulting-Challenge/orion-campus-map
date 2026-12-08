@@ -22,3 +22,15 @@ it('keeps heading semantics and exposes standard buttons for card controls', () 
   expect(html).toContain('aria-expanded="true"')
   expect(html).not.toContain('role="button"')
 })
+
+it('keeps the merged floor-progress slot inside the overview and hides it until facilities load', async () => {
+  const { FloorOverviewSheet } = await import('./FloorOverviewSheet')
+  const render = (status: 'ready' | 'loading') => renderToStaticMarkup(<FloorOverviewSheet
+    floor={{ id: 'test-0', buildingId: 'test', name: '0', order: 0, shape: [] }}
+    floorInfo={<span>Floor progress content</span>} rooms={[]} facilities={[]} highlightedIds={[]} status={status}
+    onRetry={() => {}} onAddHere={() => {}} onSelect={() => {}} onHighlight={() => {}} onClose={() => {}}>
+    {null}
+  </FloorOverviewSheet>)
+  expect(render('ready')).toContain('Floor progress content')
+  expect(render('loading')).not.toContain('Floor progress content')
+})

@@ -13,6 +13,8 @@ import { BuildingOverviewSheet } from './features/places/BuildingOverviewSheet'
 import { useFacilityHighlighting } from './features/places/useFacilityHighlighting'
 import { FloorOverviewSheet } from './features/places/FloorOverviewSheet'
 import { PlaceDetailsSheet } from './features/places/PlaceDetailsSheet'
+import { FloorProgress } from './features/progress/FloorProgress'
+import { guardianHidden, rememberGuardianHidden } from './features/progress/progress'
 import { FILTER_TYPES, filterPlaces, type FilterChoice, type PlaceResult } from './features/filter/filter'
 import { FilterSheet } from './features/filter/FilterSheet'
 import { canAddStudySpace } from './shared/placeEligibility'
@@ -47,7 +49,9 @@ function App() {
   // refresh (#146, #147) shows while the card is open.
   const [place, setPlace] = useState<{ selection: NonNullable<MapSelection>; showDetails: boolean } | null>(null)
   const shared = useSharedFacilities(building?.building.id ?? null)
-  // #133 replaces the demo facilities with saved seed facilities.
+  // The facilities of the open building: the saved ones, then the demo ones
+  // until #133 replaces them. Floor progress (#179) and the filter read this
+  // list, so they follow each added facility and each state change.
   const demoFacilities = useMemo(() => building ? demoFacilitiesFor(building) : [], [building])
   const facilities = useMemo(() => [...shared.facilities, ...demoFacilities], [shared.facilities, demoFacilities])
   const details = place && building && resolvePlaceDetails(place.selection, building, facilities)
@@ -61,6 +65,7 @@ function App() {
   // The facility type filter (#160): chosen on the campus map or in 3D.
   const [filter, setFilter] = useState<FilterChoice>({ types: [], onlyWorking: false })
   const [filterOpen, setFilterOpen] = useState(false)
+  const [hideGuardian, setHideGuardian] = useState(() => guardianHidden())
   // Both entry paths share the same location and confirmation card.
   const { adding, entry: addEntry, type: addType, location: picked, locked: addLocked,
     start: startAddFlow, close: closeAdding, setType: setAddType, pick: setPicked, setLocked: setAddLocked } = useAddFacilityFlow()
@@ -257,11 +262,18 @@ function App() {
               closeAdding()
               setPlace((p) => p && { ...p, showDetails: false })
             }}
+            renderFloorInfo={(floorId) => (
+              <FloorProgress facilities={facilities} floorId={floorId} guardianHidden={hideGuardian}
+                onToggleGuardian={() => {
+                  rememberGuardianHidden(!hideGuardian)
+                  setHideGuardian(!hideGuardian)
+                }} />
+            )}
             renderBuildingSummary={(dismiss, mapActions) => <BuildingOverviewSheet
               building={building} facilities={facilities} highlightedIds={categoryHighlights}
               status={shared.status} onRetry={shared.retry} onHighlight={setCategoryHighlights} onClose={dismiss}>{mapActions}</BuildingOverviewSheet>}
-            renderFloorSummary={(floor, enterFloor, dismiss, mapActions) => <FloorOverviewSheet key={floor.id}
-              floor={floor} rooms={building.rooms} facilities={facilities} highlightedIds={categoryHighlights}
+            renderFloorSummary={(floor, enterFloor, dismiss, mapActions, floorInfo) => <FloorOverviewSheet key={floor.id}
+              floor={floor} floorInfo={floorInfo} rooms={building.rooms} facilities={facilities} highlightedIds={categoryHighlights}
               status={shared.status} onRetry={shared.retry}
               onSelect={(id) => { enterFloor(); setPlace({ selection: { kind: 'facility', id }, showDetails: true }) }}
               onHighlight={(ids) => { enterFloor(); setCategoryHighlights(ids) }} onClose={dismiss}

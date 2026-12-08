@@ -9,6 +9,7 @@ import { OverviewSheet } from './OverviewSheet'
 
 type Props = {
   floor: Floor
+  floorInfo: ReactNode
   rooms: Room[]
   facilities: Facility[]
   highlightedIds: string[]
@@ -21,7 +22,7 @@ type Props = {
   children: ReactNode
 }
 
-export function FloorOverviewSheet({ floor, rooms, facilities, highlightedIds, status, onRetry, onAddHere, onSelect, onHighlight, onClose, children }: Props) {
+export function FloorOverviewSheet({ floor, floorInfo, rooms, facilities, highlightedIds, status, onRetry, onAddHere, onSelect, onHighlight, onClose, children }: Props) {
   const floorRooms = rooms.filter((room) => room.floorId === floor.id)
   const footer = <footer className="floor-summary-actions">
     <button type="button" onClick={onAddHere}>
@@ -33,6 +34,7 @@ export function FloorOverviewSheet({ floor, rooms, facilities, highlightedIds, s
   return <OverviewSheet label="Facilities on this floor" eyebrow="On this floor" title={`Floor ${floor.name}`}
     closeLabel="Close facilities" className="floor-overview-sheet" onClose={onClose} footer={footer} mapActions={children}>
     <p className="floor-overview-description">{floorOverview(floorRooms)}</p>
+    {status === 'ready' && <div className="floor-overview-progress">{floorInfo}</div>}
     <FacilityCollection facilities={facilities.filter((facility) => facility.floorId === floor.id)}
       studyRooms={floorRooms.filter(canAddStudySpace)} highlightedIds={highlightedIds}
       status={status} onRetry={onRetry} onSelect={onSelect} onHighlight={onHighlight} />
