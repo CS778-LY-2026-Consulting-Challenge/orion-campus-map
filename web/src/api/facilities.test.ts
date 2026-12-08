@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Facility, NewFacility } from '../shared/types'
-import { ApiError, addFacility, listFacilities, listRecentUpdates, undoUpdate, updateFacilityState } from './facilities'
+import { ApiError, addFacility, listFacilities, listRecentUpdates, newRequestId, undoUpdate, updateFacilityState } from './facilities'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -88,6 +88,21 @@ it('reports offline when a save waits longer than the timeout', async () => {
   vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => Promise.reject(init.signal?.reason)))
 
   await expect(updateFacilityState(facility.id, { condition: 'working' }, REQUEST_ID)).rejects.toMatchObject({ kind: 'offline' })
+})
+
+it('reports offline when the answer breaks off after its headers arrived', async () => {
+  const brokenBody = new ReadableStream({ start: (stream) => stream.error(new DOMException('The operation timed out.', 'TimeoutError')) })
+  stubFetch(new Response(brokenBody, { status: 200 }))
+
+  await expect(updateFacilityState(facility.id, { condition: 'working' }, REQUEST_ID)).rejects.toMatchObject({ kind: 'offline' })
+})
+
+it('makes request IDs without crypto.randomUUID, which plain-HTTP pages lack', () => {
+  vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
+
+  const first = newRequestId()
+  expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  expect(newRequestId()).not.toBe(first)
 })
 
 it("passes on the caller's own abort", async () => {

@@ -167,7 +167,7 @@ A failure throws `ApiError`:
 
 Show Not saved with Retry for both. Adding and updating wait up to 90 seconds, because a sleeping API takes about a minute to wake. Show a waiting state during that time, not an error.
 
-Make a new `requestId` with `crypto.randomUUID()` when the student submits, keep it while the save is Not saved, and pass the same one on Retry. `saveChoice` in `web/src/features/places/updateChoices.ts` does this for the card.
+Make a new `requestId` with `newRequestId()` from `web/src/api/facilities.ts` when the student submits (not `crypto.randomUUID()`, which a phone testing the dev server over plain HTTP does not have), keep it while the save is Not saved, and pass the same one on Retry. `saveChoice` in `web/src/features/places/updateChoices.ts` does this for the card.
 
 `useSharedFacilities(buildingId)` in `web/src/features/places/sharedFacilities.ts` holds the open building's list. Call its `updateState` to save, so the card shows the saved state at once. A refresh that started before a save finished is dropped, so the old state cannot reappear.
 

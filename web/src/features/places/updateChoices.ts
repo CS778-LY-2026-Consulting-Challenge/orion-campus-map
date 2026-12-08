@@ -1,5 +1,5 @@
 // Updating a facility's state from its card in one tap (#146, design in #141).
-import { ApiError } from '../../api/facilities'
+import { ApiError, newRequestId } from '../../api/facilities'
 import type { StateChange } from '../../shared/types'
 
 export type UpdateChoice = 'working' | 'not-working' | 'absent'
@@ -32,7 +32,7 @@ export async function saveChoice(
   choice: UpdateChoice,
   save: (change: StateChange, requestId: string) => Promise<void>,
   report: (status: UpdateStatus) => void,
-  requestId: string = crypto.randomUUID(),
+  requestId: string = newRequestId(),
 ) {
   const { change } = UPDATE_CHOICES.find((item) => item.choice === choice)!
   report({ phase: 'saving', choice })

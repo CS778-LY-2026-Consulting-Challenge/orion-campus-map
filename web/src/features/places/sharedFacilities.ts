@@ -19,10 +19,13 @@ export function createFacilityFeed(load: Load, save: Save, onChange: (facilities
   let facilities: Facility[] = []
   let saves = 0
   let loading: AbortController | null = null
+  let stopped = false
 
+  // A stopped feed's list is out of date: showing it would replace the newer
+  // list of the building opened again since.
   const show = (next: Facility[]) => {
     facilities = next
-    onChange(next)
+    if (!stopped) onChange(next)
   }
 
   return {
@@ -48,7 +51,9 @@ export function createFacilityFeed(load: Load, save: Save, onChange: (facilities
       show(facilities.map((facility) => facility.id === saved.id ? saved : facility))
     },
 
+    /** Stops loading and showing. A save already sent still finishes, but its feed shows nothing more. */
     stop() {
+      stopped = true
       loading?.abort()
     },
   }
@@ -80,8 +85,12 @@ export function useSharedFacilities(buildingId: string | null) {
   }, [buildingId])
 
   const updateState = useCallback(async (facilityId: string, change: StateChange, requestId: string) => {
-    if (!feed.current) throw new Error('No building is open')
-    await feed.current.updateState(facilityId, change, requestId)
+    const sentFrom = feed.current
+    if (!sentFrom) throw new Error('No building is open')
+    await sentFrom.updateState(facilityId, change, requestId)
+    // The building was closed and opened again while saving: its new list may
+    // have loaded before the save, so load it again.
+    if (feed.current !== sentFrom) void feed.current?.refresh()
   }, [])
 
   return { facilities, updateState }

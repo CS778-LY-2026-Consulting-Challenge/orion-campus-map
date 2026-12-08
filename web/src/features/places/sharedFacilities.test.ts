@@ -57,6 +57,19 @@ it('drops a refresh sent before a save finished, so the old state does not come 
   expect(onChange).toHaveBeenLastCalledWith([working])
 })
 
+it('shows nothing from a save that finishes after its feed was stopped', async () => {
+  const onChange = vi.fn()
+  const slowSave = deferred<Facility>()
+  const feed = createFacilityFeed(async () => [unknown], () => slowSave.promise, onChange)
+  await feed.refresh()
+
+  const saving = feed.updateState('f1', { condition: 'working' }, 'request-1')
+  feed.stop()
+  slowSave.resolve(working)
+  await saving
+  expect(onChange).toHaveBeenCalledTimes(1)
+})
+
 it("shows other people's updates on the next refresh", async () => {
   const onChange = vi.fn()
   const load = vi.fn().mockResolvedValueOnce([unknown]).mockResolvedValueOnce([working])
