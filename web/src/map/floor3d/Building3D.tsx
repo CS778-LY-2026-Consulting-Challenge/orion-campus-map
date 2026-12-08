@@ -20,7 +20,7 @@ import type { CampusMapProps, FacilityType, MapSelection } from '../../shared/ty
 import { Icon } from '../../shared/brand'
 import '../../theme/tokens.css'
 import './building3d.css'
-import { panBuilding, planPointAt, projector, roomFraming } from './camera'
+import { moveCentre, panBuilding, planPointAt, projector, roomFraming } from './camera'
 import { facilityTypeIcons, markerState, markerStateLabels, stateCounts, type MarkerState } from './facilityState'
 import { FloorSwitcher } from './FloorSwitcher'
 import { pickAt } from './pick'
@@ -515,7 +515,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       drag = { ...drag, x: e.clientX, y: e.clientY, moved: true }
       cancelAnimationFrame(cameraRaf.current)
       if (!drag.rotate) {
-        panBuilding(map, frame, dx, dy)
+        panBuilding(map, frame, dx, dy, ISLAND_MARGIN)
       } else if (!live.current.flat) {
         const pitch = Math.min(75, Math.max(0, map.getPitch() - dy * 0.3))
         map.jumpTo({ bearing: map.getBearing() - dx * 0.4, pitch })
@@ -542,7 +542,6 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     type Anchor = { px: { x: number; y: number }; plan: XY; alt: number }
     let wheelGoal = 0
     let anchor: Anchor | null = null
-    const { minX, minY, maxX, maxY } = frame.bounds
     const anchorAt = (px: { x: number; y: number }): Anchor | null => {
       const { inside: isInside, focus: f } = live.current
       const point = new maplibregl.Point(px.x, px.y)
@@ -559,9 +558,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       const now = planPointAt(map, frame, a.px, a.alt)
       const centre = planPointAt(map, frame, map.transform.centerPoint, map.getCenterElevation())
       if (!now || !centre) return
-      const x = Math.max(minX - ISLAND_MARGIN, Math.min(maxX + ISLAND_MARGIN, centre[0] + a.plan[0] - now[0]))
-      const y = Math.max(minY - ISLAND_MARGIN, Math.min(maxY + ISLAND_MARGIN, centre[1] + a.plan[1] - now[1]))
-      map.jumpTo({ center: frame.toMap([x, y]) })
+      moveCentre(map, frame, [centre[0] + a.plan[0] - now[0], centre[1] + a.plan[1] - now[1]], ISLAND_MARGIN)
     }
     const stepWheel = () => {
       wheelRaf.current = 0

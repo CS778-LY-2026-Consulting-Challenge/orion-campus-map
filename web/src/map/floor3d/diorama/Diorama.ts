@@ -17,6 +17,7 @@ import { SLAB, STOREY, inPolygon, type RoomPlan, type Scene } from '../scene'
 import type { FloorPose } from '../stack'
 import { atmosphereGoal, lookOf, settled, stepAtmosphere, still, type Atmosphere, type Look, type TimeOfDay, type Weather } from './atmosphere'
 import { buildFacade } from './facade'
+import { drawStats } from './frames'
 import { furnishRoom, type Part } from './furniture'
 import { bands, colourOf, depthTwins, extrude, fade, flakeTexture, instanced, mergeAll, mesh, random, reflectionTexture, shapeOf, showTwins, std, tmp, toon, UNIT, type Twin } from './kit'
 import { Island } from './island'
@@ -718,6 +719,7 @@ export class Diorama {
         }
         renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
         renderer.render(this.scene, this.camera)
+        drawStats.current = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }
         // Clouds drift and weather falls, so the diorama keeps drawing.
         map.triggerRepaint()
       },
@@ -800,6 +802,7 @@ export class Diorama {
     this.scene.environment?.dispose()
     this.renderer?.dispose()
     this.renderer = null
+    drawStats.current = null
     this.map = null
   }
 }

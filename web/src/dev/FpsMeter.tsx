@@ -2,13 +2,15 @@
 // when the address has `?fps`. Collapsed it is a small pill; tap it for the
 // details, and close it until the page reloads.
 import { useEffect, useState } from 'react'
+import { drawStats } from '../map/floor3d/diorama/frames'
 import './fps.css'
 
-type Stats = { fps: number; avgMs: number; worstMs: number; slow: number }
+/** `scene` is what the 3D view drew in its last frame, when one is open. */
+type Stats = { fps: number; avgMs: number; worstMs: number; slow: number; scene: { calls: number; triangles: number } | null }
 
 /** Frame statistics over the last two seconds, updated twice a second. */
 function useFrameStats(): Stats {
-  const [stats, setStats] = useState<Stats>({ fps: 0, avgMs: 0, worstMs: 0, slow: 0 })
+  const [stats, setStats] = useState<Stats>({ fps: 0, avgMs: 0, worstMs: 0, slow: 0, scene: null })
   useEffect(() => {
     let raf = 0
     let last = performance.now()
@@ -26,6 +28,7 @@ function useFrameStats(): Stats {
           avgMs: total / frames.length,
           worstMs: Math.max(...frames.map((f) => f.ms)),
           slow: frames.filter((f) => f.ms > 50).length,
+          scene: drawStats.current,
         })
       }
       raf = requestAnimationFrame(tick)
@@ -54,6 +57,12 @@ export function FpsMeter() {
             <dt>Slowest frame</dt><dd>{Math.round(stats.worstMs)} ms</dd>
             <dt>Frames over 50 ms</dt><dd>{stats.slow}</dd>
             <dt>Pixel ratio</dt><dd>{window.devicePixelRatio}</dd>
+            {stats.scene && (
+              <>
+                <dt>3D draw calls</dt><dd>{stats.scene.calls}</dd>
+                <dt>3D triangles</dt><dd>{(stats.scene.triangles / 1e6).toFixed(2)}M</dd>
+              </>
+            )}
           </dl>
           <p>Last 2 seconds</p>
           <button type="button" className="fps-close" onClick={() => setClosed(true)}>Close until reload</button>
