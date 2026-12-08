@@ -11,7 +11,7 @@ import { Diorama } from './diorama/Diorama'
 import { OVERVIEW } from './diorama/layout'
 
 export function useBuildingMap(container: RefObject<HTMLDivElement | null>, frame: Frame, scene: Scene, building: Pick<Building, 'name' | 'code'>) {
-  const [state, setState] = useState<{ map: maplibregl.Map; diorama: Diorama } | null>(null)
+  const [state, setState] = useState<{ map: maplibregl.Map; diorama: Diorama } | 'failed' | null>(null)
   const count = scene.outlines.length
   const { name, code } = building
   useEffect(() => {
@@ -39,9 +39,16 @@ export function useBuildingMap(container: RefObject<HTMLDivElement | null>, fram
     m.on('load', () => {
       m.setCenterClampedToGround(false)
       // The building, its island and the weather, drawn by three.js with the map's camera.
-      const diorama = new Diorama({ scene, frame, count, name, code })
-      m.addLayer(diorama.layer())
-      setState({ map: m, diorama })
+      // three.js needs WebGL2; where MapLibre fell back to WebGL1, adding the layer throws,
+      // and the view says the building could not be loaded rather than waiting for ever.
+      try {
+        const diorama = new Diorama({ scene, frame, count, name, code })
+        m.addLayer(diorama.layer())
+        setState({ map: m, diorama })
+      } catch (error) {
+        console.error(error)
+        setState('failed')
+      }
     })
     return () => {
       m.remove()
@@ -49,5 +56,6 @@ export function useBuildingMap(container: RefObject<HTMLDivElement | null>, fram
     }
   }, [container, frame, scene, count, name, code])
 
-  return { map: state?.map ?? null, diorama: state?.diorama ?? null }
+  if (state === 'failed') return { map: null, diorama: null, failed: true }
+  return { map: state?.map ?? null, diorama: state?.diorama ?? null, failed: false }
 }

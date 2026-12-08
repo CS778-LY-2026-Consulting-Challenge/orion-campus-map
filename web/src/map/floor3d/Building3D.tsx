@@ -57,6 +57,8 @@ type Props = CampusMapProps & {
   interactionLocked: boolean
   /** The first 3D frame is ready to show. */
   onReady: () => void
+  /** The 3D view cannot be drawn on this device, such as one without WebGL2. */
+  onError: () => void
   /** Leave the 3D view for the outdoor map (#126). */
   onClose: () => void
   /** Filter results per floor, by floor ID, shown on the floor rail (#160). */
@@ -80,7 +82,7 @@ type Props = CampusMapProps & {
   renderFloorInfo: (floorId: string) => ReactNode
 }
 
-export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onClose, renderPlaceDetails, renderBuildingSummary, renderFloorSummary, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds, onAddFacility, addOpen = false, pickedLocation, interactionLocked, requestedFloorId, overviewObscured, onShowOverview, renderFloorInfo }: Props) {
+export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onError, onClose, renderPlaceDetails, renderBuildingSummary, renderFloorSummary, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds, onAddFacility, addOpen = false, pickedLocation, interactionLocked, requestedFloorId, overviewObscured, onShowOverview, renderFloorInfo }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const count = floors.length
   const frame = useMemo(() => makeFrame(building.building.shape), [building])
@@ -100,7 +102,8 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   })
   // The view opens on the whole building, with its floors together.
   const poses = useRef<FloorPose[]>(floorPoses(count, null, false, false))
-  const { map, diorama } = useBuildingMap(container, frame, scene, building.building)
+  const { map, diorama, failed } = useBuildingMap(container, frame, scene, building.building)
+  useEffect(() => { if (failed) onError() }, [failed, onError])
   const ready = map !== null && readyMap === map
   useEffect(() => { if (ready) entryFocus.current?.focus() }, [ready])
   const roof = useRef(1)

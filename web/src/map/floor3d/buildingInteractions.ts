@@ -77,6 +77,9 @@ export function bindBuildingInteractions({ map, diorama, frame, scene, count, po
       }
       drag = { ...drag, x: e.clientX, y: e.clientY, moved: true }
       cancelAnimationFrame(cameraRaf.current)
+      // A wheel zoom still easing would pull the view back to its anchor under the drag.
+      cancelAnimationFrame(wheelRaf.current)
+      wheelRaf.current = 0
       if (!drag.rotate) {
         panBuilding(map, frame, dx, dy, ISLAND_MARGIN)
       } else if (!live.current.flat) {
@@ -203,12 +206,13 @@ export function bindBuildingInteractions({ map, diorama, frame, scene, count, po
       }
     }
 
-    // Off the map onto the floor rail the preview stays, so a floor can be picked there;
-    // anywhere else, such as the time and weather buttons, the building closes up.
+    // Off the map onto the 3D view's own controls and cards, such as the floor rail or the
+    // floor card, the preview stays, so the floor can be picked or entered there. Onto the
+    // time and weather buttons, or out of the view, the building closes up.
     const onLeave = (e: maplibregl.MapMouseEvent) => {
       clearTimeout(recheck)
       const to = (e.originalEvent as MouseEvent).relatedTarget
-      if (to instanceof Element && to.closest('.b3d-side')) {
+      if (to instanceof Element && to.closest('.b3d') && !to.closest('.b3d-scene')) {
         cancelCollapse()
         return
       }

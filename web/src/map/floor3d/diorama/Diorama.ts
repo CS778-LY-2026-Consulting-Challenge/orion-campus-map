@@ -340,7 +340,7 @@ export class Diorama {
     // Small trees in a roof garden, grown like the island's, kept over the roof. Numbered after
     // the island's trees, so they never shake with them.
     if (roofTrees.length) {
-      const garden = new Grove(rnd, roofTrees, (x, y) => !outline.some((poly) => inPolygon(turn([x, y], angle), poly)), 0.6, 80)
+      const garden = new Grove(rnd, roofTrees, (x, y) => !outline.some((poly) => inPolygon(turn([x, y], angle), poly)), 0.6, this.island.nextTree)
       garden.group.position.z = 0.4
       fittings.add(garden.group)
     }

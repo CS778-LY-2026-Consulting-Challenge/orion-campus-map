@@ -95,6 +95,7 @@ function App() {
     setOpen(code)
   }, [selectBuilding, filter.types.length])
   const revealBuilding = useCallback(() => setEntryStage('revealing'), [])
+  const showBuildingError = useCallback(() => setBuildingError(true), [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -248,6 +249,7 @@ function App() {
             addOpen={adding}
             onAddFacility={() => startAdding(null, 'types')}
             onReady={revealBuilding}
+            onError={showBuildingError}
             onClose={close3D}
             matchCounts={matchCounts}
             highlightedRoomIds={adding && addType === 'study' ? building.rooms.filter(canAddStudySpace).map((room) => room.id) : highlightedRoomIds}

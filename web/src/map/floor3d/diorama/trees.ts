@@ -379,9 +379,12 @@ export class Grove {
   /** Each tree's shake: how long since the tap, and which way it was pushed. */
   private readonly shaking = new Map<number, { t: number; dx: number; dy: number }>()
   private readonly first: number
+  /** The number after this grove's last tree, where another grove's trees can start. */
+  readonly next: number
 
   constructor(rnd: Random, sites: TreeSite[], blocked: (x: number, y: number) => boolean, quality = 1, first = 0) {
     this.first = first
+    this.next = first + sites.length
     const bark = new Bark()
     const clusters: Cluster[] = []
     // Clusters are kept apart, so light shows between them: a coarse grid finds near ones quickly.

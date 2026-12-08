@@ -620,6 +620,11 @@ export class Island {
 
   private readonly toLocal = new THREE.Matrix4()
 
+  /** Where another grove's tree numbers start, so its trees never share a shake with the island's. */
+  get nextTree() {
+    return this.grove.next
+  }
+
   /** The tree whose crown a ray (in the scene's frame) meets first, and where, in the island's own frame. */
   treeAt(ray: THREE.Ray): { tree: number; point: THREE.Vector3 } | null {
     if (!this.group.visible) return null
