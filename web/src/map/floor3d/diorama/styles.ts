@@ -45,7 +45,7 @@ export const STYLES: Record<BuildingStyle['id'], BuildingStyle> = {
   },
   timber: {
     id: 'timber', facade: 'timber', wall: '#F3EEE4', frame: '#B07A4A', glass: '#86A6B6', glassOpacity: 0.55,
-    roof: 'garden', roofColour: '#93AE6C', accent: '#5C7F45', stone: ['#7A6552', '#4D3F33'],
+    roof: 'garden', roofColour: '#A9B88E', accent: '#5C7F45', stone: ['#7A6552', '#4D3F33'],
     trees: ['jacaranda', 'green', 'jacaranda'], flowers: ['#B490E0', '#FFFFFF', '#F4A6B8', '#F2D16B'],
   },
 }
@@ -61,16 +61,17 @@ export function styleFor(code: string): BuildingStyle {
   return STYLES[ids[hash % ids.length]]
 }
 
-/** Canopy colours for each kind of tree: leaves, then blossom (if it flowers). */
-export const TREE_TONES: Record<TreeKind, { leaves: string[]; blossom?: string[] }> = {
-  cherry: { leaves: ['#F4B8C8', '#EFA6BB', '#F8CAD6', '#EB9CB3', '#FBD9E2'] },
-  green: { leaves: ['#6FA35C', '#7DB06A', '#5E9150', '#8BBE74'] },
-  pohutukawa: { leaves: ['#3F6B45', '#4B7A4F', '#355E3C'], blossom: ['#C8202F', '#E03A3E', '#B3172A'] },
-  jacaranda: { leaves: ['#A88BDB', '#B79BE6', '#9678CC', '#C4ADEE'] },
-  golden: { leaves: ['#E2B13C', '#D89A2B', '#EAC45A', '#C98B2A'] },
+/**
+ * Canopy colours for each kind of tree, lightest first and darkest last: the
+ * top of a crown takes the light tones and its underside the dark one, so it
+ * reads as a rounded mass lit from above. Flowering trees also carry small
+ * blossoms on the outside of the crown, paler where they face the sky.
+ */
+export const TREE_TONES: Record<TreeKind, { leaves: string[]; blossom?: string[]; blooms?: string[] }> = {
+  cherry: { leaves: ['#F8CAD6', '#F4B8C8', '#EFA6BB', '#E39CB2'], blooms: ['#FFEDF2', '#FBD9E2', '#F6C7D5'] },
+  green: { leaves: ['#8BBE74', '#7DB06A', '#6FA35C', '#4F7F45'] },
+  pohutukawa: { leaves: ['#4B7A4F', '#3F6B45', '#3A6340', '#2E5235'], blossom: ['#C8202F', '#E03A3E', '#B3172A'], blooms: ['#F0484C', '#E03A3E', '#FF6A5E'] },
+  jacaranda: { leaves: ['#C4ADEE', '#B79BE6', '#A88BDB', '#7C66BF'], blooms: ['#D9CCF7', '#CBBAF3', '#BCA7EE'] },
+  golden: { leaves: ['#EAC45A', '#E2B13C', '#D89A2B', '#B37A24'] },
 }
 
-/** Trees that drop petals or leaves you can watch fall. */
-export const SHEDS: Record<TreeKind, string | null> = {
-  cherry: '#F6C2D0', green: null, pohutukawa: '#D8333F', jacaranda: '#B79BE6', golden: '#E0A93A',
-}

@@ -33,6 +33,18 @@ export type TurnedBox = { cx: number; cy: number; hx: number; hy: number; angle:
 /** The island in the building's direction. */
 export type IslandBox = TurnedBox
 
+/**
+ * The whole-building view, turned from the building's own direction: every
+ * building is seen from the same corner. The island uses it too, to keep its
+ * tallest trees at the back, where they frame the building instead of hiding it.
+ */
+// Pitch is measured from looking straight down: 66 looks down about 24 degrees, low enough that
+// the walls and trees fill the view rather than a wide roof, as a model is seen across a table.
+export const OVERVIEW = { pitch: 66, bearing: -32 }
+
+/** Which way the whole-building view looks from, across the island's plan (a unit vector, x east, y north). */
+export const VIEWED_FROM: XY = [-Math.sin((OVERVIEW.bearing * Math.PI) / 180), -Math.cos((OVERVIEW.bearing * Math.PI) / 180)]
+
 /** How far the island reaches past the building on each side, in metres. */
 export const ISLAND_MARGIN = 18
 /** How much further it reaches in front. None: the island is the same on every side, so no side reads as the front. */

@@ -5,11 +5,11 @@ import type { TimeOfDay, Weather } from './diorama/atmosphere'
 
 const TIMES: { id: TimeOfDay; label: string; icon: IconName }[] = [
   { id: 'day', label: 'Day', icon: 'sun' },
+  { id: 'dusk', label: 'Dusk', icon: 'dusk' },
   { id: 'night', label: 'Night', icon: 'moon' },
 ]
 const WEATHER: { id: Weather; label: string; icon: IconName }[] = [
   { id: 'clear', label: 'Clear', icon: 'sun' },
-  { id: 'cloudy', label: 'Cloudy', icon: 'cloud' },
   { id: 'rain', label: 'Rain', icon: 'rain' },
   { id: 'snow', label: 'Snow', icon: 'snow' },
 ]

@@ -3,9 +3,12 @@
 // Each kind keeps its own state and moves a little every frame.
 import * as THREE from 'three'
 import type { XY } from '../frame'
-import type { Shedder } from './nature'
+import { toon, UNIT } from './kit'
+import type { Shedder } from './trees'
 
 type Random = () => number
+/** A normally distributed number, mostly between -2 and 2. */
+const gauss = (rnd: Random) => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd())
 
 // ------------------------------------------------------------ people
 
@@ -37,18 +40,15 @@ const BODY = {
 
 const UMBRELLAS = ['#C0504D', '#3F6FA8', '#2F3640', '#E3A33B', '#5C8F62', '#E07A8F', '#F4F1EA']
 
-const materials = new Map<string, THREE.MeshStandardMaterial>()
-const paint = (colour: string) => {
-  let m = materials.get(colour)
-  if (!m) {
-    m = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.75 })
-    materials.set(colour, m)
-  }
-  return m
-}
-export const peopleMaterials = () => [...materials.values()]
+/** One cel-shaded material for everyone; each part's colour is its instance colour. */
+const PEOPLE = toon('#FFFFFF')
+export const peopleMaterials = () => [PEOPLE]
 
-type Person = { root: THREE.Group; legs: THREE.Group[]; arms: THREE.Group[]; body: THREE.Group; umbrella: THREE.Group }
+type Shape = keyof typeof BODY
+/** One shape of one person: drawn with that shape's instances, coloured `colour`, hidden with the umbrella when it is down. */
+type Piece = { node: THREE.Object3D; shape: Shape; colour: string; withUmbrella: boolean }
+
+type Person = { root: THREE.Group; legs: THREE.Group[]; arms: THREE.Group[]; body: THREE.Group; umbrella: THREE.Group; pieces: Piece[] }
 
 /**
  * A small person, about 2.3 m tall so they read at diorama scale, standing on
@@ -57,62 +57,66 @@ type Person = { root: THREE.Group; legs: THREE.Group[]; arms: THREE.Group[]; bod
  */
 function person(rnd: Random): Person {
   const pick = <T>(list: T[]) => list[Math.floor(rnd() * list.length)]
-  const skin = paint(pick(SKIN))
-  const top = paint(pick(TOPS))
-  const bottom = paint(pick(BOTTOMS))
-  const hair = paint(pick(HAIR))
-  const shoe = paint('#26272B')
+  const skin = pick(SKIN)
+  const top = pick(TOPS)
+  const bottom = pick(BOTTOMS)
+  const hair = pick(HAIR)
+  const shoe = '#26272B'
+  const pieces: Piece[] = []
+  let underUmbrella = false
   const root = new THREE.Group()
   // Built standing up along y, then turned so y is up in the map (z) and the face looks along +x.
   const body = new THREE.Group()
   body.rotation.set(Math.PI / 2, 0, Math.PI / 2, 'ZXY')
   body.scale.setScalar(1.32)
   root.add(body)
-  const add = (parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0) => {
-    const m = new THREE.Mesh(geo, mat)
-    m.position.set(x, y, z)
-    m.castShadow = true
-    parent.add(m)
-    return m
+  // Each part is a placed node; People draws all parts of a shape as one instanced mesh.
+  const add = (parent: THREE.Object3D, shape: Shape, colour: string, x = 0, y = 0, z = 0) => {
+    const node = new THREE.Object3D()
+    node.position.set(x, y, z)
+    parent.add(node)
+    pieces.push({ node, shape, colour, withUmbrella: underUmbrella })
+    return node
   }
   const legs = [-0.1, 0.1].map((x) => {
     const pivot = new THREE.Group()
     pivot.position.set(x, 0.92, 0)
-    add(pivot, BODY.leg, bottom)
-    add(pivot, BODY.shoe, shoe)
+    add(pivot, 'leg', bottom)
+    add(pivot, 'shoe', shoe)
     body.add(pivot)
     return pivot
   })
-  add(body, BODY.torso, top, 0, 1.24, 0).scale.set(1.12, 1, 0.78)
-  if (rnd() < 0.3) add(body, BODY.skirt, paint(pick(TOPS)), 0, 0.86, 0)
-  add(body, BODY.neck, skin, 0, 1.56, 0)
-  add(body, BODY.head, skin, 0, 1.74, 0)
+  add(body, 'torso', top, 0, 1.24, 0).scale.set(1.12, 1, 0.78)
+  if (rnd() < 0.3) add(body, 'skirt', pick(TOPS), 0, 0.86, 0)
+  add(body, 'neck', skin, 0, 1.56, 0)
+  add(body, 'head', skin, 0, 1.74, 0)
   const style = rnd()
   if (style < 0.15) {
-    add(body, BODY.cap, paint(pick(TOPS)), 0, 1.86, 0)
-    add(body, BODY.brim, paint(pick(TOPS)), 0, 1.83, 0.16)
+    add(body, 'cap', pick(TOPS), 0, 1.86, 0)
+    add(body, 'brim', pick(TOPS), 0, 1.83, 0.16)
   } else {
-    add(body, BODY.hair, hair, 0, 1.76, -0.01)
-    if (style < 0.45) add(body, BODY.longHair, hair, 0, 1.62, -0.09)
-    else if (style < 0.6) add(body, BODY.bun, hair, 0, 1.86, -0.13)
+    add(body, 'hair', hair, 0, 1.76, -0.01)
+    if (style < 0.45) add(body, 'longHair', hair, 0, 1.62, -0.09)
+    else if (style < 0.6) add(body, 'bun', hair, 0, 1.86, -0.13)
   }
-  if (rnd() < 0.5) add(body, BODY.bag, paint(pick(BAGS)), 0, 1.24, -0.2)
+  if (rnd() < 0.5) add(body, 'bag', pick(BAGS), 0, 1.24, -0.2)
   const arms = [-0.27, 0.27].map((x) => {
     const pivot = new THREE.Group()
     pivot.position.set(x, 1.45, 0)
     pivot.rotation.z = x < 0 ? -0.08 : 0.08
-    add(pivot, BODY.arm, top)
-    add(pivot, BODY.hand, skin)
+    add(pivot, 'arm', top)
+    add(pivot, 'hand', skin)
     body.add(pivot)
     return pivot
   })
   // The umbrella, held up in the right hand, hidden until it rains.
   const umbrella = new THREE.Group()
-  add(umbrella, BODY.stick, paint('#3A3F47'), 0.27, 1.75, 0.42)
-  add(umbrella, BODY.canopy, paint(pick(UMBRELLAS)), 0.2, 2.42, 0.3)
+  underUmbrella = true
+  add(umbrella, 'stick', '#3A3F47', 0.27, 1.75, 0.42)
+  add(umbrella, 'canopy', pick(UMBRELLAS), 0.2, 2.42, 0.3)
   umbrella.visible = false
   body.add(umbrella)
-  return { root, legs, arms, body, umbrella }
+  return { root, legs, arms, body, umbrella, pieces }
 }
 
 type Walker = Person & { route: XY[]; length: number; s: number; speed: number; phase: number; loop: boolean; dir: 1 | -1 }
@@ -145,30 +149,68 @@ function along(route: XY[], s: number, loop: boolean): { p: XY; heading: number 
   return { p: route[0], heading: 0 }
 }
 
+/**
+ * Everyone on the island. Each person is a small tree of placed parts that
+ * moves every frame; all the parts of one shape, everyone's heads say, are
+ * drawn as one instanced mesh. Twenty people of twenty parts each are so a
+ * few dozen draw calls instead of several hundred.
+ */
 export class People {
   readonly group = new THREE.Group()
   private readonly walkers: Walker[] = []
   private readonly idlers: Idler[] = []
+  /** Each piece's mesh and its instance in it. */
+  private readonly slots: { piece: Piece; mesh: THREE.InstancedMesh; index: number }[] = []
+  private readonly meshes: THREE.InstancedMesh[] = []
+  /** A soft shadow under each person. */
+  private readonly shadows: THREE.InstancedMesh
+  private readonly hidden = new THREE.Matrix4().makeScale(0, 0, 0)
+  private readonly m = new THREE.Matrix4()
+  private readonly ground: (x: number, y: number) => number
 
-  /** `pace` scales a route's walking speed: below 1 for a stroll. */
-  constructor(rnd: Random, routes: { route: XY[]; loop: boolean; count: number; pace?: number }[], spots: { p: XY; facing: number }[]) {
+  /**
+   * `pace` scales a route's walking speed: below 1 for a stroll. `ground` gives the height people stand at
+   * (the paving stands above the lawn); `shadow` is the material of the shadows under them.
+   */
+  constructor(rnd: Random, routes: { route: XY[]; loop: boolean; count: number; pace?: number }[], spots: { p: XY; facing: number }[],
+    ground: (x: number, y: number) => number, shadow: THREE.Material) {
+    this.ground = ground
     for (const { route, loop, count, pace = 1 } of routes) {
       const length = routeLength(route, loop)
       if (length < 2) continue
       for (let k = 0; k < count; k++) {
-        const w: Walker = { ...person(rnd), route, length, loop, s: rnd() * length, speed: (1.4 + rnd() * 0.8) * pace, phase: rnd() * 6, dir: rnd() < 0.5 ? 1 : -1 }
-        this.walkers.push(w)
-        this.group.add(w.root)
+        this.walkers.push({ ...person(rnd), route, length, loop, s: rnd() * length, speed: (1.4 + rnd() * 0.8) * pace, phase: rnd() * 6, dir: rnd() < 0.5 ? 1 : -1 })
       }
     }
     for (const { p, facing } of spots) {
       const i: Idler = { ...person(rnd), phase: rnd() * 6 }
-      i.root.position.set(p[0], p[1], 0)
+      i.root.position.set(p[0], p[1], ground(p[0], p[1]))
       i.root.rotation.z = facing
       i.arms[0].rotation.x = -0.25
       this.idlers.push(i)
-      this.group.add(i.root)
     }
+    const everyone = [...this.walkers, ...this.idlers]
+    const byShape = new Map<Shape, Piece[]>()
+    for (const piece of everyone.flatMap((who) => who.pieces)) byShape.set(piece.shape, [...(byShape.get(piece.shape) ?? []), piece])
+    const colour = new THREE.Color()
+    for (const [shape, pieces] of byShape) {
+      const mesh = new THREE.InstancedMesh(BODY[shape], PEOPLE, pieces.length)
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+      mesh.castShadow = true
+      // People move about, so the mesh's bounds are never fixed.
+      mesh.frustumCulled = false
+      pieces.forEach((piece, index) => {
+        mesh.setColorAt(index, colour.set(piece.colour))
+        this.slots.push({ piece, mesh, index })
+      })
+      this.meshes.push(mesh)
+      this.group.add(mesh)
+    }
+    this.shadows = new THREE.InstancedMesh(UNIT.blob, shadow, Math.max(1, everyone.length))
+    this.shadows.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    this.shadows.frustumCulled = false
+    this.group.add(this.shadows)
+    this.update(0, 0, 1, 0)
   }
 
   /** `pace` speeds people up or slows them down; past a little `rain`, umbrellas go up. */
@@ -182,7 +224,7 @@ export class People {
         w.s = Math.min(w.length, Math.max(0, w.s))
       }
       const { p, heading } = along(w.route, w.s, w.loop)
-      w.root.position.set(p[0], p[1], 0)
+      w.root.position.set(p[0], p[1], this.ground(p[0], p[1]))
       w.root.rotation.z = heading + (w.dir === -1 ? Math.PI : 0)
       w.phase += dt * w.speed * pace * 3.2
       const swing = Math.sin(w.phase) * 0.55 * Math.min(1, pace * 2)
@@ -199,6 +241,17 @@ export class People {
       i.arms[1].rotation.x = umbrellas ? -0.9 : Math.max(0, Math.sin(time * 1.3 + i.phase)) * -0.6
       i.umbrella.visible = umbrellas
     }
+    // Copy where every part is now into its instance, and put a shadow under each person.
+    const everyone = [...this.walkers, ...this.idlers]
+    everyone.forEach((who, k) => {
+      who.root.updateMatrixWorld(true)
+      const { x, y, z } = who.root.position
+      this.m.makeScale(1.4, 1.4, 1).setPosition(x, y, z + 0.015)
+      this.shadows.setMatrixAt(k, this.m)
+    })
+    for (const { piece, mesh, index } of this.slots) mesh.setMatrixAt(index, piece.withUmbrella && !umbrellas ? this.hidden : piece.node.matrixWorld)
+    for (const mesh of this.meshes) mesh.instanceMatrix.needsUpdate = true
+    this.shadows.instanceMatrix.needsUpdate = true
   }
 }
 
@@ -293,67 +346,136 @@ export class Butterflies {
 
 // ------------------------------------------------------------ falling petals
 
-type Petal = { x: number; y: number; z: number; vz: number; spin: number; sway: number; tree: Shedder; rest: number }
+/** A petal: falling (tumbling and drifting), lying on the ground, or fading away there. */
+type Petal = {
+  pos: THREE.Vector3; vel: THREE.Vector3; q: THREE.Quaternion; axis: THREE.Vector3; rest: THREE.Quaternion
+  spin: number; phase: number; fall: number; size: number; tree: Shedder
+  state: 'falling' | 'lying'; t: number; life: number
+}
 
+/**
+ * Flowers or petals falling from the trees: jacaranda trumpets tumbling down
+ * whole, or the petals and leaves of the others.
+ */
 export class Petals {
   readonly mesh: THREE.InstancedMesh
-  readonly material = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.7, side: THREE.DoubleSide })
+  readonly material: THREE.MeshToonMaterial
   private readonly petals: Petal[] = []
   private readonly m = new THREE.Matrix4()
-  private readonly q = new THREE.Quaternion()
-  private readonly e = new THREE.Euler()
-  private readonly v = new THREE.Vector3()
-  private readonly s = new THREE.Vector3(0.24, 0.17, 1)
-
+  private readonly turn = new THREE.Quaternion()
+  private readonly s = new THREE.Vector3()
   private readonly rnd: Random
+  private readonly ground: (x: number, y: number) => number
+  private readonly trumpets: boolean
+  readonly shape: 'trumpet' | 'petal'
 
-  constructor(rnd: Random, trees: Shedder[], count: number) {
+  /** `ground` gives the height of the surface a petal lands on; `shape` is what falls. */
+  constructor(rnd: Random, trees: Shedder[], count: number, ground: (x: number, y: number) => number, shape: 'trumpet' | 'petal') {
     this.rnd = rnd
-    this.mesh = new THREE.InstancedMesh(new THREE.CircleGeometry(0.5, 6), this.material, Math.max(1, trees.length ? count : 0))
+    this.ground = ground
+    this.shape = shape
+    this.trumpets = shape === 'trumpet'
+    this.material = toon('#FFFFFF', { side: THREE.DoubleSide, vertexColors: this.trumpets })
+    this.mesh = new THREE.InstancedMesh(UNIT[shape], this.material, Math.max(1, trees.length ? count : 0))
     this.mesh.frustumCulled = false
     const colour = new THREE.Color()
+    const white = new THREE.Color('#FFFFFF')
     for (let k = 0; k < this.mesh.count; k++) {
       const tree = trees[k % trees.length]
-      const p: Petal = { x: 0, y: 0, z: 0, vz: 0, spin: 0, sway: 0, tree, rest: 0 }
-      this.respawn(p)
-      p.z = rnd() * tree.z
+      const p: Petal = {
+        pos: new THREE.Vector3(), vel: new THREE.Vector3(), q: new THREE.Quaternion(), axis: new THREE.Vector3(1, 0, 0), rest: new THREE.Quaternion(),
+        spin: 0, phase: 0, fall: 0, size: 0, tree, state: 'falling', t: 0, life: 0,
+      }
+      this.spawn(p)
+      // Start spread through the fall, so the first frame is not a sudden shower.
+      p.pos.z -= rnd() * (p.pos.z - ground(p.pos.x, p.pos.y))
       this.petals.push(p)
-      this.mesh.setColorAt(k, colour.set(tree.colour))
+      this.mesh.setColorAt(k, colour.set(tree.colour).lerp(white, rnd() * 0.35))
     }
   }
 
-  private respawn(p: Petal) {
-    const a = this.rnd() * Math.PI * 2
-    const d = Math.sqrt(this.rnd()) * p.tree.r
-    p.x = p.tree.x + Math.cos(a) * d
-    p.y = p.tree.y + Math.sin(a) * d
-    p.z = p.tree.z - this.rnd() * 1.5
-    p.vz = 0.55 + this.rnd() * 0.5
-    p.spin = this.rnd() * 6
-    p.sway = this.rnd() * 6
-    p.rest = 0
+  /**
+   * Shake `count` petals loose from `tree` at `at`: they burst out a little and
+   * then flutter down. Petals lying on the ground go first, then those
+   * farthest into their fall.
+   */
+  burst(at: THREE.Vector3, tree: Shedder, count: number) {
+    const r = this.rnd
+    const order = this.petals.map((p, i) => ({ p, i })).sort((a, b) => (a.p.state === b.p.state ? a.p.pos.z - b.p.pos.z : a.p.state === 'lying' ? -1 : 1))
+    const colour = new THREE.Color()
+    const white = new THREE.Color('#FFFFFF')
+    // The flower clusters nearest the tap let go most; a few come from farther round the crown.
+    const near = [...tree.spots].sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y, a.z - at.z) - Math.hypot(b.x - at.x, b.y - at.y, b.z - at.z))
+    const close = near.slice(0, Math.max(3, Math.round(near.length * 0.3)))
+    order.slice(0, count).forEach(({ p, i }, k) => {
+      p.tree = tree
+      this.spawn(p)
+      const from = k % 4 === 3 ? near[Math.floor(r() * near.length)] : close[Math.floor(r() * close.length)]
+      if (from) p.pos.set(from.x + gauss(r) * from.r * 0.7, from.y + gauss(r) * from.r * 0.7, from.z + gauss(r) * from.r * 0.5)
+      // A small puff outwards and up, then they flutter down.
+      p.vel.set(gauss(r) * 0.45, gauss(r) * 0.45, -0.05 + r() * 0.45)
+      this.mesh.setColorAt(i, colour.set(tree.colour).lerp(white, r() * 0.35))
+    })
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true
   }
 
-  /** `wind` pushes petals sideways; `rate` speeds their fall, as rain does. */
+  private spawn(p: Petal) {
+    const r = this.rnd
+    // From one of the tree's flower clusters, so blossom leaves the blossom.
+    const spot = p.tree.spots[Math.floor(r() * p.tree.spots.length)]
+    if (spot) p.pos.set(spot.x + gauss(r) * spot.r * 0.6, spot.y + gauss(r) * spot.r * 0.6, spot.z + gauss(r) * spot.r * 0.4)
+    else p.pos.set(p.tree.x, p.tree.y, p.tree.z)
+    p.vel.set(0, 0, 0)
+    p.axis.set(r() - 0.5, r() - 0.5, r() - 0.5).normalize()
+    p.spin = (1.2 + r() * 1.6) * (r() < 0.5 ? -1 : 1)
+    p.q.setFromAxisAngle(p.axis, r() * Math.PI * 2)
+    p.phase = r() * Math.PI * 2
+    p.fall = 0.3 + r() * 0.22
+    p.size = this.trumpets ? 0.32 + r() * 0.12 : 0.28 + r() * 0.14
+    p.state = 'falling'
+    p.t = 0
+  }
+
+  /**
+   * `wind` pushes petals sideways; `rate` speeds their fall, as rain does. A
+   * falling petal's speed eases towards a slow, wavering fall and a sideways
+   * flutter, so it drifts and rocks rather than sliding. It tumbles as it
+   * falls, settles flat where it lands, lies there a few seconds and then
+   * shrinks away, and another starts from the crown.
+   */
   update(dt: number, time: number, wind: number, rate: number) {
-    this.petals.forEach((p, k) => {
-      if (p.rest > 0) {
-        p.rest -= dt
-        if (p.rest <= 0) this.respawn(p)
-      } else {
-        p.z -= p.vz * rate * dt
-        p.x += (Math.sin(time * 1.3 + p.sway) * 0.6 + wind) * dt
-        p.y += Math.cos(time * 1.1 + p.sway) * 0.4 * dt
-        p.spin += dt * 2.5
-        if (p.z <= 0.04) {
-          p.z = 0.04
-          p.rest = 2 + this.rnd() * 3
+    const k = Math.min(1, dt * 1.6)
+    this.petals.forEach((p, i) => {
+      if (p.state === 'falling') {
+        const fx = wind + Math.sin(time * 1.3 + p.phase) * 0.55
+        const fy = Math.cos(time * 1.1 + p.phase * 1.3) * 0.4
+        const fz = -p.fall * rate * (0.8 + 0.35 * Math.sin(time * 2.2 + p.phase))
+        p.vel.x += (fx - p.vel.x) * k
+        p.vel.y += (fy - p.vel.y) * k
+        p.vel.z += (fz - p.vel.z) * k
+        p.pos.addScaledVector(p.vel, dt)
+        p.q.multiply(this.turn.setFromAxisAngle(p.axis, p.spin * dt))
+        const floor = this.ground(p.pos.x, p.pos.y) + 0.04
+        if (p.pos.z <= floor) {
+          p.pos.z = floor
+          p.state = 'lying'
+          p.t = 0
+          p.life = 2.5 + this.rnd() * 4
+          // A trumpet comes to rest on its side; a petal lies flat.
+          const side = this.trumpets ? Math.PI / 2 : 0
+          p.rest.setFromEuler(new THREE.Euler(side + (this.rnd() - 0.5) * 0.3, (this.rnd() - 0.5) * 0.2, this.rnd() * Math.PI * 2, 'ZXY'))
+          if (this.trumpets) p.pos.z += p.size * 0.25
         }
+      } else {
+        p.t += dt
+        // Settles flat in a fraction of a second.
+        p.q.slerp(p.rest, Math.min(1, dt * 6))
+        if (p.t > p.life + 0.8) this.spawn(p)
       }
-      const flat = p.rest > 0
-      this.q.setFromEuler(this.e.set(flat ? 0 : Math.sin(p.spin) * 1.2, flat ? 0 : Math.cos(p.spin * 0.7), p.spin))
-      this.m.compose(this.v.set(p.x, p.y, p.z), this.q, this.s)
-      this.mesh.setMatrixAt(k, this.m)
+      const shrink = p.state === 'lying' && p.t > p.life ? Math.max(0, 1 - (p.t - p.life) / 0.8) : 1
+      const size = p.size * shrink
+      this.m.compose(p.pos, p.q, this.s.set(size, size, size))
+      this.mesh.setMatrixAt(i, this.m)
     })
     this.mesh.instanceMatrix.needsUpdate = true
   }

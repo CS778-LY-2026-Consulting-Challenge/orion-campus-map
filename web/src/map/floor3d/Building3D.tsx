@@ -26,19 +26,18 @@ import { FloorSwitcher } from './FloorSwitcher'
 import { pickAt } from './pick'
 import { SceneControls } from './SceneControls'
 import { Diorama } from './diorama/Diorama'
-import { buildingBox, centreOf, islandBox } from './diorama/layout'
+import { buildingBox, centreOf, ISLAND_MARGIN, islandBox, OVERVIEW } from './diorama/layout'
 import type { TimeOfDay, Weather } from './diorama/atmosphere'
 import { StateBadge, StateKey } from './StateKey'
 import { makeFrame, type XY } from './frame'
 import { PALETTE } from './palette'
 import { SLAB, STOREY, buildScene, inPolygon, roomAt, type RoomPlan } from './scene'
 import { BASE, floorForKey, floorPoses, floorUnder, type FloorPose } from './stack'
-import { compactMarkers, minZoom } from './zoom'
+import { compactMarkers, minZoom, wheelZoomDelta } from './zoom'
 
 const BACKGROUND = PALETTE.background
-// The views, turned from the building's own direction: the island lines up
-// with the building, so every building is seen from the same corner.
-const OVERVIEW = { pitch: 58, bearing: -32 }
+// The view inside a floor, turned from the building's own direction like the
+// whole-building view (OVERVIEW, in diorama/layout.ts).
 const INSIDE = { pitch: 50, bearing: -24 }
 const COLLAPSE_DELAY = 120 // ms off the building before it closes up
 /** How quickly the floors settle: a critically damped spring at this rate (per second) takes about 0.45 s. */
@@ -153,6 +152,8 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       keyboard: false,
       doubleClickZoom: false,
       boxZoom: false,
+      // The wheel zooms towards what is under the pointer (see onWheel below).
+      scrollZoom: false,
     })
     m.on('load', () => {
       m.setCenterClampedToGround(false)
@@ -160,8 +161,6 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       const diorama = new Diorama({ scene, frame, count, name: building.building.name, code: building.building.code })
       m.addLayer(diorama.layer())
       dioramaRef.current = diorama
-      // Zoom around the centre: MapLibre's pointer anchor is on the ground, far below the building.
-      m.scrollZoom.enable({ around: 'center' })
       setMap(m)
     })
     return () => {
@@ -190,8 +189,12 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   // easeTo leaves the centre's height alone, and changing the height during an
   // easeTo stops it, so the camera is animated here with jumpTo (#120).
   const cameraRaf = useRef(0)
+  /** The wheel's zoom, eased over a few frames (see onWheel). */
+  const wheelRaf = useRef(0)
   const moveTo = (cam: Camera, duration: number) => {
     if (!map) return
+    cancelAnimationFrame(wheelRaf.current)
+    wheelRaf.current = 0
     const from = { c: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), elevation: map.getCenterElevation() }
     const to = maplibregl.LngLat.convert(cam.center)
     const turn = ((cam.bearing - from.bearing + 540) % 360) - 180 // the short way round
@@ -530,7 +533,56 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       map.getCanvas().style.cursor = ''
     }
     const onContextMenu = (e: MouseEvent) => e.preventDefault()
-    const onWheel = () => cancelAnimationFrame(cameraRaf.current)
+
+    // The wheel zooms towards what is under the pointer: a tree's crown, a floor of the
+    // building, or the island's ground, and keeps it under the pointer as the view closes in.
+    // (MapLibre's own wheel zoom holds a point on the ground, far below the raised building, so
+    // the view slid sideways; zooming on the centre instead pulled the view into the building
+    // whatever the pointer was on.)
+    type Anchor = { px: { x: number; y: number }; plan: XY; alt: number }
+    let wheelGoal = 0
+    let anchor: Anchor | null = null
+    const { minX, minY, maxX, maxY } = frame.bounds
+    const anchorAt = (px: { x: number; y: number }): Anchor | null => {
+      const { inside: isInside, focus: f } = live.current
+      const point = new maplibregl.Point(px.x, px.y)
+      const target = isInside && f !== null ? { floor: f, tree: false } : overviewTarget(point, f)
+      const tree = target.tree ? dioramaRef.current?.treePointAt(px.x, px.y) : null
+      if (tree) return { px, plan: tree.plan, alt: tree.alt }
+      const under = target.floor
+      const alt = under !== null ? level(under) : poses.current[0].o
+      const plan = planPointAt(map, frame, px, alt)
+      return plan ? { px, plan, alt } : null
+    }
+    // Move the view sideways so the anchor is back under the pointer, staying over the island.
+    const keepUnder = (a: Anchor) => {
+      const now = planPointAt(map, frame, a.px, a.alt)
+      const centre = planPointAt(map, frame, map.transform.centerPoint, map.getCenterElevation())
+      if (!now || !centre) return
+      const x = Math.max(minX - ISLAND_MARGIN, Math.min(maxX + ISLAND_MARGIN, centre[0] + a.plan[0] - now[0]))
+      const y = Math.max(minY - ISLAND_MARGIN, Math.min(maxY + ISLAND_MARGIN, centre[1] + a.plan[1] - now[1]))
+      map.jumpTo({ center: frame.toMap([x, y]) })
+    }
+    const stepWheel = () => {
+      wheelRaf.current = 0
+      const z = map.getZoom()
+      const next = Math.abs(wheelGoal - z) < 0.003 ? wheelGoal : z + (wheelGoal - z) * 0.3
+      map.jumpTo({ zoom: next })
+      if (anchor) keepUnder(anchor)
+      // Done, or stopped by a zoom limit.
+      if (next === wheelGoal || Math.abs(map.getZoom() - next) > 0.001) return
+      wheelRaf.current = requestAnimationFrame(stepWheel)
+    }
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      cancelAnimationFrame(cameraRaf.current)
+      const rect = surface.getBoundingClientRect()
+      const px = { x: e.clientX - rect.left, y: e.clientY - rect.top }
+      const from = wheelRaf.current ? wheelGoal : map.getZoom()
+      wheelGoal = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), from + wheelZoomDelta(e)))
+      anchor = anchorAt(px)
+      if (!wheelRaf.current) wheelRaf.current = requestAnimationFrame(stepWheel)
+    }
 
     let collapse = 0
     let recheck = 0
@@ -551,6 +603,20 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       return p && roomAt(scene.rooms, f, p)
     }
 
+    // What the pointer is on in the whole-building view: a floor, or a tree. A tree standing
+    // between the camera and the building takes the pointer, so hovering it does not open the
+    // floors behind it and tapping it shakes it rather than going into a floor.
+    const overviewTarget = (pt: maplibregl.Point, f: number | null): { floor: number | null; tree: boolean } => {
+      const floor = floorAt(pt, f)
+      const diorama = dioramaRef.current
+      const tree = diorama?.treePointAt(pt.x, pt.y)
+      if (!diorama || !tree) return { floor, tree: false }
+      if (floor === null) return { floor: null, tree: true }
+      const onFloor = planPointAt(map, frame, pt, level(floor))
+      const treeNearer = !onFloor || tree.distance < diorama.distanceFromEye(onFloor, level(floor))
+      return treeNearer ? { floor: null, tree: true } : { floor, tree: false }
+    }
+
     const onMove = (e: maplibregl.MapMouseEvent) => {
       if (drag?.moved || pointers.size > 1) return
       const { inside: isInside, focus: f } = live.current
@@ -558,8 +624,8 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         hover(roomUnder(e.point, f)?.id ?? null)
         return
       }
-      const under = floorAt(e.point, f)
-      map.getCanvas().style.cursor = under === null ? '' : 'pointer'
+      const { floor: under, tree } = overviewTarget(e.point, f)
+      map.getCanvas().style.cursor = under !== null || tree ? 'pointer' : ''
       if (under === null) {
         if (f !== null && !collapse) collapse = window.setTimeout(() => { collapse = 0; actions.current.preview(null) }, COLLAPSE_DELAY)
         return
@@ -572,7 +638,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         clearTimeout(recheck)
         recheck = window.setTimeout(() => {
           const now = live.current
-          const again = now.inside ? null : floorAt(e.point, now.focus)
+          const again = now.inside ? null : overviewTarget(e.point, now.focus).floor
           if (again !== null && again !== now.focus) actions.current.preview(again)
         }, 600)
       }
@@ -598,12 +664,14 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       const { inside: isInside, focus: f } = live.current
       if (!isInside || f === null) {
         cancelCollapse()
-        const under = floorAt(e.point, f)
+        const { floor: under, tree } = overviewTarget(e.point, f)
         // A mouse has already previewed by hovering, so a click goes in. On
         // touch the first tap previews and a second tap on it goes in.
         const touch = (e.originalEvent as PointerEvent).pointerType === 'touch'
-        if (under === null) actions.current.preview(null)
-        else if (under === f || !touch) actions.current.enter(under)
+        if (under === null) {
+          actions.current.preview(null)
+          if (tree) dioramaRef.current?.shakeTreeAt(e.point.x, e.point.y)
+        } else if (under === f || !touch) actions.current.enter(under)
         else actions.current.preview(under)
         return
       }
@@ -652,7 +720,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
 
     surface.addEventListener('pointerdown', onDown)
     surface.addEventListener('contextmenu', onContextMenu)
-    surface.addEventListener('wheel', onWheel, { passive: true, capture: true })
+    surface.addEventListener('wheel', onWheel, { passive: false, capture: true })
     window.addEventListener('pointermove', onDrag)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onUp)
@@ -663,6 +731,8 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     window.addEventListener('keydown', onKey)
     return () => {
       cancelAnimationFrame(cameraRaf.current)
+      cancelAnimationFrame(wheelRaf.current)
+      wheelRaf.current = 0
       cancelCollapse()
       clearTimeout(recheck)
       surface.removeEventListener('pointerdown', onDown)

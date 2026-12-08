@@ -12,10 +12,12 @@ import type { XY } from '../frame'
 import { inPolygon } from '../scene'
 import type { Atmosphere, Look } from './atmosphere'
 import type { Part } from './furniture'
-import { bands, colourOf, extrude, fade, instanced, leafTexture, mesh, open, random, roundedRect, signTexture, std, UNIT } from './kit'
+import { bands, colourOf, contactStrip, extrude, fade, instanced, leafTexture, mesh, open, random, roundedRect, SHADE_INK, shadeMaterial, signTexture, std, toon, UNIT } from './kit'
 import { Birds, Butterflies, People, Petals, peopleMaterials } from './life'
-import { fallenPetals, grass, rocks, shrub, tree, wildFlowers, type Shedder } from './nature'
-import { turnAll, type IslandBox } from './layout'
+import { fallen, fallenUnder, grass, rocks, shrub, wildFlowers } from './nature'
+import { Grove, type Shedder, type TreeSite } from './trees'
+import { gust, wind } from './wind'
+import { turnAll, VIEWED_FROM, type IslandBox } from './layout'
 import type { BuildingStyle } from './styles'
 
 type Options = { box: IslandBox; footprint: XY[][][]; style: BuildingStyle; name: string; code: string }
@@ -112,13 +114,22 @@ function glowTexture() {
 
 // ------------------------------------------------------------ wind
 
-/** How far the wind has blown, and how hard it blows now, shared by every swaying material. */
-const wind = { value: 0 }
-const gust = { value: 1 }
 
-/** Sway grass tips or whole leafy balls in the wind, after each part is placed. */
-function windy(mat: THREE.MeshStandardMaterial, amount: number, tipsOnly: boolean) {
-  mat.customProgramCacheKey = () => `wind-${amount}-${tipsOnly}`
+/** What sways: a grass blade's tip, or a whole low bush. (Trees sway by their own rule: see trees.ts.) */
+type Sway = 'tips' | 'whole'
+const WEIGHT: Record<Sway, string> = {
+  tips: 'clamp( position.z + 0.5, 0.0, 1.0 )',
+  whole: '1.0',
+}
+
+/**
+ * Sway parts in the wind, after each is placed. The motion is a slow wave
+ * that rolls across the island with gusts coming and going, so neighbouring
+ * leaves, blossoms and blades move together, as in a real breeze, instead of
+ * each jiggling on its own.
+ */
+function windy(mat: THREE.Material, amount: number, sway: Sway) {
+  mat.customProgramCacheKey = () => `wind-${amount}-${sway}`
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWind = wind
     shader.uniforms.uGust = gust
@@ -126,10 +137,13 @@ function windy(mat: THREE.MeshStandardMaterial, amount: number, tipsOnly: boolea
       vec4 mvPosition = vec4( transformed, 1.0 );
       #ifdef USE_INSTANCING
         mvPosition = instanceMatrix * mvPosition;
-        float seed = instanceMatrix[3].x * 0.37 + instanceMatrix[3].y * 0.21;
-        float lift = ${tipsOnly ? 'clamp( position.z + 0.5, 0.0, 1.0 )' : '1.0'} * uGust;
-        mvPosition.x += sin( uWind * 1.7 + seed ) * ${amount.toFixed(3)} * lift;
-        mvPosition.y += cos( uWind * 1.3 + seed ) * ${(amount * 0.6).toFixed(3)} * lift;
+        vec3 base = instanceMatrix[3].xyz;
+        float ph = dot( base.xy, vec2( 0.09, 0.07 ) );
+        float swell = 0.7 + 0.3 * sin( uWind * 0.31 + base.x * 0.013 );
+        float sx = sin( uWind * 1.3 + ph ) + 0.35 * sin( uWind * 2.9 + ph * 1.9 );
+        float sy = 0.8 * cos( uWind * 1.05 + ph * 1.3 ) + 0.3 * sin( uWind * 2.3 + ph * 0.7 );
+        float lift = ${WEIGHT[sway]} * uGust * swell * ${amount.toFixed(3)};
+        mvPosition.xyz += vec3( sx, sy * 0.8, -0.12 * abs( sx ) ) * lift;
       #endif
       mvPosition = modelViewMatrix * mvPosition;
       gl_Position = projectionMatrix * mvPosition;`)
@@ -156,12 +170,17 @@ export class Island {
    */
   readonly lamps = new THREE.Group()
   private readonly lights: THREE.PointLight[] = []
+  private readonly spots: THREE.SpotLight[] = []
   private readonly frostables: Frostable[] = []
   private readonly fading: THREE.Material[] = []
+  /** Soft shadows on the ground, each with its own strength, faded with the island. */
+  private readonly shades: { m: THREE.MeshBasicMaterial; strength: number }[] = []
   private readonly people: People
   private readonly birds: Birds
   private readonly butterflies: Butterflies
-  private readonly petals: Petals | null
+  /** Falling jacaranda trumpets, and falling petals and leaves. */
+  private readonly petals: Petals[] = []
+  private readonly grove: Grove
   private frost = -1
   private alpha = 1
   private glow = 0
@@ -185,7 +204,7 @@ export class Island {
     this.poolMat = new THREE.MeshBasicMaterial({ map: glowTex, color: '#FFB866', blending: THREE.AdditiveBlending, transparent: true, opacity: 0, depthWrite: false })
     this.grassMat = std('#FFFFFF', { map: grassTexture(), roughness: 0.95 })
     this.pavingMat = std('#FFFFFF', { map: pavingTexture(), roughness: 0.85 })
-    const wood = std('#7A5A43', { roughness: 0.8 })
+    const wood = toon('#7A5A43')
     const metal = std('#33383F', { roughness: 0.45, metalness: 0.45 })
 
     // The plinth: stone sides, a band of soil, and the grass on top.
@@ -203,6 +222,25 @@ export class Island {
     // Paving around the building.
     const paving = 9
     add(mesh(extrude(footprint.flatMap((poly) => bands([poly[0]], paving)), 0.12, 0), this.pavingMat))
+    // Soft shadows on the ground: a ground shadow of each kind, at its strength.
+    const shade = (kind: 'blob' | 'fade', strength: number) => {
+      const m = shadeMaterial(kind, strength)
+      this.shades.push({ m, strength })
+      return m
+    }
+    const shadows = (parts: Part[], strength: number) => {
+      const m = instanced(parts, 'blob', shade('blob', strength))
+      if (!m) return
+      m.castShadow = false
+      m.receiveShadow = false
+      add(m)
+    }
+    // Where the walls meet the paving, a soft dark line, so the building stands on the ground rather than floating over it.
+    const foot = shade('fade', 0.42)
+    for (const poly of footprint) {
+      const strip = contactStrip(poly[0], 2.4, 0.125)
+      if (strip) add(new THREE.Mesh(strip, foot))
+    }
     // Near the building's real outline, not its bounding box, so an L-shaped building keeps its lawn.
     const walls = footprint.flatMap((poly) => open(poly[0]).map((a, i, ring): [XY, XY] => [a, ring[(i + 1) % ring.length]]))
     const nearBuilding = (x: number, y: number, m: number) => {
@@ -226,18 +264,17 @@ export class Island {
     }
 
     // Trees: a ring just inside the fence, then a few in any wider open ground.
-    const treeParts: Part[] = []
-    const shedders: Shedder[] = []
+    const sites: TreeSite[] = []
     // Where the trunks stand, so benches and people keep clear of them.
-    const trunks: XY[] = []
-    const clearOfTrees = (x: number, y: number, m: number) => trunks.every(([tx, ty]) => Math.hypot(x - tx, y - ty) > m)
+    const clearOfTrees = (x: number, y: number, m: number) => sites.every((t) => Math.hypot(x - t.x, y - t.y) > m)
+    // Lower in front, taller behind: trees on the side the view looks from stay small, so they
+    // frame the building instead of hiding its floors, and the tallest stand at the back.
+    const towardView = (x: number, y: number) => Math.max(-1, Math.min(1, ((x - cx) * VIEWED_FROM[0] + (y - cy) * VIEWED_FROM[1]) / Math.max(hx, hy)))
     const plant = (x: number, y: number, kind = style.trees[Math.floor(rnd() * style.trees.length)]) => {
-      trunks.push([x, y])
-      const t = tree(rnd, x, y, kind, 0.9 + rnd() * 0.25)
-      treeParts.push(...t.parts)
-      if (t.shed) shedders.push(t.shed)
+      const t = (towardView(x, y) + 1) / 2
+      sites.push({ x, y, kind, scale: (0.95 + rnd() * 0.25) * (1.12 - 0.42 * t) })
     }
-    for (const p of roundedRect(cx, cy, hx - 4.8, hy - 4.8, 5).getSpacedPoints(Math.round(((hx + hy) * 2) / 6))) {
+    for (const p of roundedRect(cx, cy, hx - 4.8, hy - 4.8, 5).getSpacedPoints(Math.round(((hx + hy) * 2) / 7.5))) {
       const x = p.x + (rnd() - 0.5) * 1.6
       const y = p.y + (rnd() - 0.5) * 1.6
       if (!nearBuilding(x, y, 7.5) && rnd() > 0.1) plant(x, y)
@@ -247,9 +284,15 @@ export class Island {
       for (let gy = -hy + 12; gy <= hy - 12; gy += 11) {
         const x = cx + gx + (rnd() - 0.5) * 5
         const y = cy + gy + (rnd() - 0.5) * 5
-        if (!nearBuilding(x, y, 11) && rnd() < 0.5) plant(x, y, rnd() < 0.7 ? 'green' : undefined)
+        if (!nearBuilding(x, y, 11) && clearOfTrees(x, y, 6) && rnd() < 0.4) plant(x, y, rnd() < 0.7 ? 'green' : undefined)
       }
     }
+    // Branches grow clear of the building and stay over the island. A phone grows fewer flowers and leaves.
+    const quality = Math.min(window.innerWidth, window.innerHeight) < 700 ? 0.55 : 1
+    this.grove = new Grove(rnd, sites, (x, y) => nearBuilding(x, y, 1.2) || !onIsland(x, y, 0.6), quality)
+    add(this.grove.group)
+    this.frostables.push(...this.grove.frostables)
+    const shedders = this.grove.shedders
 
     // Hedges along the paving's edge.
     const hedgeParts: Part[] = []
@@ -270,7 +313,7 @@ export class Island {
     }
 
     // Ground cover: grass blades, wild flowers, rocks and petals under the blossom.
-    const blades = grass(rnd, Math.round(hx * hy * 1.4), open_(5))
+    const blades = grass(rnd, Math.round(hx * hy * 1.0), open_(5))
     const meadow = wildFlowers(rnd, Math.round(hx * hy * 0.06), style.flowers, open_(5.5))
     const stones = rocks(rnd, 30, open_(8))
     // Low shrubs in the open lawn, some in flower, so no stretch of grass is bare.
@@ -280,29 +323,61 @@ export class Island {
       const p = shrubSpot()
       if (p) bushes.push(...shrub(rnd, p[0], p[1], rnd() < 0.4 ? style.flowers : null))
     }
-    const fallen = shedders.flatMap((s) => fallenPetals(rnd, s))
+    // The paving stands a little above the lawn.
+    const groundAt = (x: number, y: number) => (nearBuilding(x, y, paving / 2) ? 0.12 : 0)
+    // Fallen blossom: thick under each crown, and swept into a drift along the paving's edge near the trees.
+    const fallenParts = shedders.flatMap((s) => fallenUnder(rnd, s, groundAt, Math.round((s.shape === 'trumpet' ? 170 : 110) * quality)))
+    const nearestShedder = (x: number, y: number) => {
+      let best: Shedder | null = null
+      let near = 0
+      for (const sh of shedders) {
+        const w = Math.exp(-((x - sh.x) ** 2 + (y - sh.y) ** 2) / (2 * (sh.r * 1.8) ** 2))
+        if (w > near) [best, near] = [sh, w]
+      }
+      return { shed: best, near }
+    }
+    for (const poly of footprint) {
+      const ring = open(bands([poly[0]], paving)[0]?.[0] ?? [])
+      ring.forEach((a, i) => {
+        const q = ring[(i + 1) % ring.length]
+        const len = Math.hypot(q[0] - a[0], q[1] - a[1])
+        for (let t = 0; t < len; t += 0.3) {
+          const x = a[0] + ((q[0] - a[0]) * t) / len + (rnd() - 0.5) * 0.5
+          const y = a[1] + ((q[1] - a[1]) * t) / len + (rnd() - 0.5) * 0.5
+          const { shed, near } = nearestShedder(x, y)
+          if (shed && rnd() < near * 0.9 * quality && onIsland(x, y, 1)) fallenParts.push(fallen(rnd, shed, x, y, groundAt(x, y)))
+        }
+      })
+    }
 
+    // Plants are cel-shaded, for the crisp light of an illustrated model.
     const leaves = leafTexture()
-    const leafy = (sway: number, tips: boolean, textured = false) => {
-      const m = std('#FFFFFF', { roughness: 0.9, map: textured ? leaves : null })
-      windy(m, sway, tips)
+    const leafy = (amount: number, sway: 'tips' | 'whole', textured = false) => {
+      const m = toon('#FFFFFF', { map: textured ? leaves : null })
+      windy(m, amount, sway)
       return m
     }
+    const flowerHeads = toon('#FFFFFF')
+    windy(flowerHeads, 0.15, 'whole')
     const frost = (parts: Part[], shape: Part['shape'], mat: THREE.Material, amount: number, shadows = true) => {
       const m = instanced(parts, shape, mat)
-      if (!m) return
+      if (!m) return null
       m.castShadow = shadows
       add(m)
       this.frostables.push({ mesh: m, base: parts.filter((p) => p.shape === shape).map((p) => new THREE.Color(p.colour)), amount })
+      return m
     }
-    add(instanced(treeParts, 'cyl', std('#FFFFFF', { roughness: 0.9 })))
-    frost(treeParts, 'leaf', leafy(0.12, false, true), 0.72)
-    frost(hedgeParts, 'leaf', leafy(0.04, false, true), 0.8)
-    frost(bushes, 'leaf', leafy(0.05, false, true), 0.8)
-    frost(blades, 'blade', leafy(0.22, true), 0.95, false)
-    frost(meadow, 'leaf', std('#FFFFFF', { roughness: 0.8 }), 0.55, false)
-    frost(meadow, 'blade', leafy(0.15, true), 0.9, false)
-    frost(fallen, 'disc', std('#FFFFFF', { roughness: 0.8, side: THREE.DoubleSide }), 1, false)
+    frost(hedgeParts, 'leaf', leafy(0.04, 'whole', true), 0.8)
+    frost(bushes, 'leaf', leafy(0.05, 'whole', true), 0.8)
+    // Blades keep soft shading: cel-shaded, their shaded sides would fleck the lawn with dark dots.
+    const blade = (amount: number) => {
+      const m = std('#FFFFFF', { roughness: 0.9 })
+      windy(m, amount, 'tips')
+      return m
+    }
+    frost(blades, 'blade', blade(0.22), 0.95, false)
+    frost(meadow, 'leaf', flowerHeads, 0.55, false)
+    frost(meadow, 'blade', blade(0.15), 0.9, false)
     add(instanced(stones, 'rock', std('#FFFFFF', { roughness: 0.95, flatShading: true })))
 
     // A low timber fence along the edge.
@@ -338,7 +413,9 @@ export class Island {
     }
     const posts: Part[] = []
     const heads: Part[] = []
+    const lampShadows: Part[] = []
     for (const [x, y] of lampSpots) {
+      lampShadows.push({ shape: 'blob', x, y, z: 0.13, sx: 1.6, sy: 1.6, sz: 1, rot: 0, colour: '#FFFFFF' })
       posts.push({ shape: 'cyl', x, y, z: 0.2, sx: 0.42, sy: 0.42, sz: 0.4, rot: 0, colour: '#FFFFFF' })
       posts.push({ shape: 'cyl', x, y, z: 2.3, sx: 0.18, sy: 0.18, sz: 4.2, rot: 0, colour: '#FFFFFF' })
       posts.push({ shape: 'box', x, y, z: 4.95, sx: 0.62, sy: 0.62, sz: 0.12, rot: 0, colour: '#FFFFFF' })
@@ -364,6 +441,7 @@ export class Island {
           const y = a[1] + ((q[1] - a[1]) * t) / len
           if (since < 7 || !onIsland(x, y, 2) || nearBuilding(x, y, 1.5)) continue
           since = 0
+          lampShadows.push({ shape: 'blob', x, y, z: 0.13, sx: 0.9, sy: 0.9, sz: 1, rot: 0, colour: '#FFFFFF' })
           posts.push({ shape: 'cyl', x, y, z: 0.4, sx: 0.26, sy: 0.26, sz: 0.8, rot: 0, colour: '#FFFFFF' })
           heads.push({ shape: 'box', x, y, z: 0.86, sx: 0.3, sy: 0.3, sz: 0.14, rot: 0, colour: '#FFFFFF' })
           posts.push({ shape: 'box', x, y, z: 0.97, sx: 0.36, sy: 0.36, sz: 0.06, rot: 0, colour: '#FFFFFF' })
@@ -380,16 +458,39 @@ export class Island {
     add(instanced(posts, 'cyl', metal))
     add(instanced(posts, 'box', metal))
     add(instanced(heads, 'box', this.lampMat))
-    // Real lights on the lamps nearest the front, so they light what is around them.
-    for (const [x, y] of [...lampSpots].sort((a, c) => a[1] - c[1]).slice(0, 6)) {
-      const light = new THREE.PointLight('#FFB866', 0, 22, 1.5)
-      light.position.set(x, y, 4.2)
+    shadows(lampShadows, 0.35)
+    // Real lights on the lamps nearest the front, lighting only what is near them: the paving
+    // below, the nearest trunks and blossom, never a whole crown. The two nearest shine down as
+    // spotlights that cast shadows, so at night the trees' branches throw shadows across the
+    // lawn; the others light a small sphere round the lamp.
+    const front = [...lampSpots].sort((a, c) => a[1] - c[1]).slice(0, 6)
+    front.forEach(([x, y], i) => {
+      if (i < 2) {
+        const spot = new THREE.SpotLight('#FFC27A', 0, 13, 64 * (Math.PI / 180), 0.75, 1.5)
+        spot.position.set(x, y, 4.4)
+        spot.target.position.set(x, y, 0)
+        spot.castShadow = true
+        spot.shadow.mapSize.set(512, 512)
+        spot.shadow.camera.near = 0.3
+        spot.shadow.bias = -0.0006
+        spot.shadow.normalBias = 0.03
+        // Redrawn only while the lamps are lit (see applyGlow), but drawn once now: a shadow
+        // map that has never been drawn leaves every shadowed material unable to draw.
+        spot.shadow.autoUpdate = false
+        spot.shadow.needsUpdate = true
+        this.spots.push(spot)
+        this.lamps.add(spot, spot.target)
+        return
+      }
+      const light = new THREE.PointLight('#FFB866', 0, 7.5, 1.8)
+      light.position.set(x, y, 4.8)
       this.lights.push(light)
       this.lamps.add(light)
-    }
+    })
 
     // Benches spaced round the lawn, facing the building, clear of the trees.
     const benches: Part[] = []
+    const benchShadows: Part[] = []
     const benchSpots: XY[] = []
     for (const p of roundedRect(cx, cy, hx - 9, hy - 9, 6).getSpacedPoints(Math.max(4, Math.round(((hx + hy) * 2) / 16)))) {
       const [x, y] = [p.x, p.y]
@@ -398,11 +499,20 @@ export class Island {
       // The seat faces the building; its back is to the lawn.
       const rot = Math.atan2((cx - x) / d, -(cy - y) / d)
       benchSpots.push([x, y])
+      benchShadows.push({ shape: 'blob', x, y, z: 0.03, sx: 3, sy: 1.3, sz: 1, rot, colour: '#FFFFFF' })
       benches.push({ shape: 'box', x, y, z: 0.5, sx: 2.2, sy: 0.65, sz: 0.09, rot, colour: '#FFFFFF' })
       benches.push({ shape: 'box', x: x - Math.sin(rot) * 0.3, y: y + Math.cos(rot) * 0.3, z: 0.88, sx: 2.2, sy: 0.08, sz: 0.55, rot, colour: '#FFFFFF' })
       for (const side of [-0.9, 0.9]) benches.push({ shape: 'box', x: x + Math.cos(rot) * side, y: y + Math.sin(rot) * side, z: 0.24, sx: 0.08, sy: 0.55, sz: 0.48, rot, colour: '#FFFFFF' })
     }
     add(instanced(benches, 'box', wood))
+    shadows(benchShadows, 0.4)
+    // A few fallen flowers on the seats near the flowering trees.
+    for (const [x, y] of benchSpots) {
+      const { shed, near } = nearestShedder(x, y)
+      if (shed && near > 0.2) for (let k = Math.floor(rnd() * 5); k > 0; k--) fallenParts.push(fallen(rnd, shed, x + (rnd() - 0.5) * 1.8, y + (rnd() - 0.5) * 0.4, 0.55))
+    }
+    frost(fallenParts, 'trumpet', toon('#FFFFFF', { vertexColors: true, side: THREE.DoubleSide }), 1, false)
+    frost(fallenParts, 'petal', toon('#FFFFFF', { side: THREE.DoubleSide }), 1, false)
 
     // The building's name on a sign by the island's edge, like a label on a model.
     const signSpots: XY[] = [[cx - hx + 7, cy - hy + 2.6], [cx + hx - 7, cy - hy + 2.6], [cx - hx + 14, cy - hy + 2.6], [cx + hx - 14, cy - hy + 2.6]]
@@ -475,7 +585,7 @@ export class Island {
     this.people = new People(rnd, [
       ...loops.map((route) => ({ route, loop: true, count: Math.max(2, Math.round(6 / loops.length)) })),
       ...strolls.map((route) => ({ route, loop: true, count: 1 + Math.floor(rnd() * 2), pace: 0.6 })),
-    ], standing)
+    ], standing, groundAt, shade('blob', 0.32))
     add(this.people.group)
     this.birds = new Birds(rnd, cx, cy, Math.min(hx, hy))
     add(this.birds.group)
@@ -484,16 +594,23 @@ export class Island {
     const homes = [0, 1, 2].map((k) => flowerSpots[Math.floor(((k + 0.5) / 3) * flowerSpots.length)]).filter((p): p is XY => p !== undefined)
     this.butterflies = new Butterflies(rnd, homes.length ? homes : [[cx, cy - hy + 6]], style.flowers)
     add(this.butterflies.group)
-    this.petals = shedders.length ? new Petals(rnd, shedders, 220) : null
-    if (this.petals) add(this.petals.mesh)
+    // Falling blossom: whole trumpets from the jacarandas, petals and leaves from the others.
+    for (const shape of ['trumpet', 'petal'] as const) {
+      const from = shedders.filter((sh) => sh.shape === shape)
+      if (!from.length) continue
+      // Enough that blossom is always drifting down, and a tap has plenty to shake loose.
+      const petals = new Petals(rnd, from, Math.round(Math.min(760, 140 + from.length * 40) * quality), groundAt, shape)
+      this.petals.push(petals)
+      add(petals.mesh)
+    }
 
     // A soft shadow under the island, like a model on a table.
-    const catcher = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.ShadowMaterial({ opacity: 0.16 }))
+    const catcher = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.ShadowMaterial({ opacity: 0.2, color: SHADE_INK }))
     catcher.position.set(cx, cy, -this.depth - 5)
     catcher.receiveShadow = true
     add(catcher)
 
-    const glowing = new Set<THREE.Material>([this.haloMat, this.poolMat])
+    const glowing = new Set<THREE.Material>([this.haloMat, this.poolMat, ...this.shades.map((s) => s.m)])
     this.group.traverse((o) => {
       const mats = (o as THREE.Mesh).material
       if (mats) for (const m of Array.isArray(mats) ? mats : [mats]) if (!glowing.has(m) && !(m instanceof THREE.ShadowMaterial) && !this.fading.includes(m)) this.fading.push(m)
@@ -501,10 +618,28 @@ export class Island {
     for (const m of [...peopleMaterials(), ...this.birds.materials]) if (!this.fading.includes(m)) this.fading.push(m)
   }
 
+  private readonly toLocal = new THREE.Matrix4()
+
+  /** The tree whose crown a ray (in the scene's frame) meets first, and where, in the island's own frame. */
+  treeAt(ray: THREE.Ray): { tree: number; point: THREE.Vector3 } | null {
+    if (!this.group.visible) return null
+    this.toLocal.copy(this.group.matrixWorld).invert()
+    return this.grove.pick(ray.clone().applyMatrix4(this.toLocal))
+  }
+
+  /** Shake a tree: its crown bends away from the tap and springs back, and if it flowers, a flurry of blossom comes loose and drifts down. */
+  shakeTree({ tree, point }: { tree: number; point: THREE.Vector3 }) {
+    this.grove.shake(tree, point)
+    const shed = this.grove.shedderOf(tree)
+    const petals = shed && this.petals.find((p) => p.shape === shed.shape)
+    if (shed && petals) petals.burst(point, shed, 110)
+  }
+
   /** Fade the whole island, for the view inside a floor. */
   setAlpha(alpha: number) {
     this.alpha = alpha
     for (const m of this.fading) fade(m, alpha)
+    for (const { m, strength } of this.shades) m.opacity = strength * alpha
     this.group.visible = alpha > 0.01
     this.applyGlow()
   }
@@ -512,7 +647,14 @@ export class Island {
   private applyGlow() {
     this.haloMat.opacity = this.glow * 0.85 * this.alpha
     this.poolMat.opacity = this.glow * 0.42 * this.alpha
-    for (const l of this.lights) l.intensity = this.glow * 60 * this.alpha
+    // Unlit, they are not drawn at all: dozens fewer draw calls by day.
+    this.haloMat.visible = this.haloMat.opacity > 0.005
+    this.poolMat.visible = this.poolMat.opacity > 0.005
+    for (const l of this.lights) l.intensity = this.glow * 16 * this.alpha
+    for (const s of this.spots) {
+      s.intensity = this.glow * 60 * this.alpha
+      s.shadow.autoUpdate = s.intensity > 0.5
+    }
   }
 
   /** Colours and lights that follow the time of day and the weather. */
@@ -541,7 +683,7 @@ export class Island {
     // Gulls roost at night; butterflies only fly in fair weather by day; no petals in snow.
     this.birds.group.visible = a.night < 0.6
     this.butterflies.group.visible = a.night < 0.4 && a.rain < 0.3 && a.snow < 0.3
-    if (this.petals) this.petals.mesh.visible = a.snow < 0.4
+    for (const p of this.petals) p.mesh.visible = a.snow < 0.4
   }
 
   update(dt: number, time: number, a: Atmosphere) {
@@ -550,10 +692,12 @@ export class Island {
     // its speed smoothly; it blows harder in the rain and drops in the snow.
     wind.value += dt * (1 + a.rain * 0.6)
     gust.value = 1 + a.rain * 0.5 - a.snow * 0.4
+    // A shaken tree settles over about a second.
+    this.grove.update(dt)
     // People hurry in the rain and stroll at night.
     this.people.update(dt, time, 1 + a.rain * 0.6 - a.night * 0.25, a.rain)
     if (this.birds.group.visible) this.birds.update(dt, time)
     if (this.butterflies.group.visible) this.butterflies.update(time)
-    if (this.petals?.mesh.visible) this.petals.update(dt, time, 0.3 + a.rain * 0.8, 1 + a.rain * 2.5)
+    for (const p of this.petals) if (p.mesh.visible) p.update(dt, time, 0.3 + a.rain * 0.8, 1 + a.rain * 2.5)
   }
 }

@@ -510,6 +510,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .b3d-map, .b3d-floor { transition: none; }
+  .indoor-stage:not([data-entry-stage='preparing']) .b3d-scene { animation: none; }
 }
 
 /* Picking a location for a new facility (#168): a crosshair over the map,
@@ -539,7 +540,9 @@
 }
 
 
-/* Time of day and weather for the diorama: two pill groups, plum when chosen. */
+/* Time of day and weather for the diorama: two pill groups, plum when chosen.
+   Frosted glass, so the sky's colour shows through them, and they rise in
+   gently once the building has appeared. */
 .b3d-scene {
   position: absolute;
   z-index: 2;
@@ -551,13 +554,22 @@
   font-family: var(--font-body);
 }
 
+.indoor-stage:not([data-entry-stage='preparing']) .b3d-scene { animation: b3d-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.25s both; }
+
+@keyframes b3d-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
 .b3d-segment {
   display: flex;
   gap: 2px;
   padding: 4px;
   border: 1px solid var(--divider);
   border-radius: var(--radius-pill);
-  background: var(--surface-sheet);
+  background: color-mix(in srgb, var(--surface-sheet) 76%, transparent);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
   box-shadow: var(--shadow-float);
 }
 
@@ -574,7 +586,7 @@
   color: var(--ink-muted);
   font: 800 13px/1 var(--font-body);
   cursor: pointer;
-  transition: background-color 0.25s, color 0.25s;
+  transition: background-color 0.4s ease, color 0.4s ease;
 }
 
 .b3d-segment button:hover { background: var(--surface-kiwi); color: var(--brand-plum); }

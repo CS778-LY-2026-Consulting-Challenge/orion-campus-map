@@ -4,27 +4,36 @@
 // same way on every visit.
 import type { XY } from '../frame'
 import type { Part } from './furniture'
-import { SHEDS, TREE_TONES, type TreeKind } from './styles'
+import { TREE_TONES, type TreeKind } from './styles'
+import type { Shedder } from './trees'
 
 type Random = () => number
 const pick = <T>(rnd: Random, list: readonly T[]) => list[Math.floor(rnd() * list.length)]
 
-/** Where a tree drops its petals or leaves from, for the falling-petal effect. */
-export type Shedder = { x: number; y: number; z: number; r: number; colour: string }
+export type Tree = { parts: Part[] }
 
-export type Tree = { parts: Part[]; shed: Shedder | null }
+/** Mix two #RRGGBB colours, `t` of the way from `a` to `b`. */
+export function mixHex(a: string, b: string, t: number) {
+  const ch = (h: string, i: number) => parseInt(h.slice(i, i + 2), 16)
+  return `#${[1, 3, 5].map((i) => Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * t).toString(16).padStart(2, '0')).join('')}`
+}
+
+/** A normally distributed number, mostly between -2 and 2. */
+const gauss = (rnd: Random) => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd())
 
 /**
  * A tree: a tapered trunk with two or three branches, and a canopy of many
- * small leafy balls, darker underneath and lighter on top, so it reads as a
- * rounded crown with depth rather than one blob.
+ * small leafy balls, light on top, mid-toned round the middle and dark
+ * underneath, so it reads as a rounded crown with depth rather than one blob.
+ * Flowering trees carry small blossoms on the outside of the crown. A soft
+ * shadow lies on the grass beneath.
  */
 export function tree(rnd: Random, x: number, y: number, kind: TreeKind, scale = 1): Tree {
   const parts: Part[] = []
   const h = (8.5 + rnd() * 3.5) * scale
-  const bark = '#6B4A36'
+  const bark = '#5E4232'
   parts.push({ shape: 'cyl', x, y, z: h * 0.18, sx: 0.95 * scale, sy: 0.95 * scale, sz: h * 0.36, rot: 0, colour: bark })
-  parts.push({ shape: 'cyl', x, y, z: h * 0.45, sx: 0.65 * scale, sy: 0.65 * scale, sz: h * 0.3, rot: 0, colour: '#74513B' })
+  parts.push({ shape: 'cyl', x, y, z: h * 0.45, sx: 0.65 * scale, sy: 0.65 * scale, sz: h * 0.3, rot: 0, colour: '#6B4C39' })
   const branches = 2 + Math.floor(rnd() * 2)
   for (let b = 0; b < branches; b++) {
     const a = rnd() * Math.PI * 2
@@ -37,12 +46,16 @@ export function tree(rnd: Random, x: number, y: number, kind: TreeKind, scale = 
     })
   }
   const tones = TREE_TONES[kind]
+  const light = tones.leaves.slice(0, 2)
+  const mid = tones.leaves.slice(0, -1)
+  const dark = tones.leaves[tones.leaves.length - 1]
   // Some green trees grow tall and narrow, like a poplar, for a varied skyline.
   const tall = kind === 'green' && rnd() < 0.4
   const crown = h * (tall ? 0.85 : 0.72)
   const spread = (tall ? 2.5 : 3.6) * scale
   const stretch = tall ? 1.7 : 0.72
   const puffs = 28 + Math.floor(rnd() * 10)
+  const balls: { x: number; y: number; z: number; r: number; up: number }[] = []
   for (let k = 0; k < puffs; k++) {
     // Points in a squashed ball, more of them near the surface.
     const u = rnd() * Math.PI * 2
@@ -52,9 +65,10 @@ export function tree(rnd: Random, x: number, y: number, kind: TreeKind, scale = 
     const py = Math.sin(v) * Math.sin(u) * d
     const pz = Math.cos(v) * d
     const r = (1.1 + rnd() * 0.9) * scale
-    // Darker below, lighter above: the lowest third uses the darker half of the tones.
-    const shade = pz < -0.2 ? tones.leaves[tones.leaves.length - 1] : pick(rnd, tones.leaves.slice(0, -1))
-    parts.push({ shape: 'leaf', x: x + px * spread, y: y + py * spread, z: crown + pz * spread * stretch, sx: r * 2, sy: r * 2, sz: r * 1.7, rot: rnd() * 6, colour: shade })
+    const shade = pz < -0.2 ? dark : pick(rnd, pz > 0.3 ? light : mid)
+    const ball = { x: x + px * spread, y: y + py * spread, z: crown + pz * spread * stretch, r, up: pz }
+    balls.push(ball)
+    parts.push({ shape: 'leaf', x: ball.x, y: ball.y, z: ball.z, sx: r * 2, sy: r * 2, sz: r * 1.7, rot: rnd() * 6, colour: shade })
   }
   if (tones.blossom) {
     for (let k = 0; k < 18; k++) {
@@ -67,17 +81,56 @@ export function tree(rnd: Random, x: number, y: number, kind: TreeKind, scale = 
       })
     }
   }
-  const colour = SHEDS[kind]
-  return { parts, shed: colour ? { x, y, z: crown, r: spread, colour } : null }
+  if (tones.blooms) {
+    // Blossoms on the outer, upper face of the balls, facing out: paler where they face the sky.
+    const outer = balls.filter((b) => b.up > -0.25)
+    for (let k = 0; k < 170 && outer.length; k++) {
+      const b = pick(rnd, outer)
+      const ox = (b.x - x) / spread
+      const oy = (b.y - y) / spread
+      let dx = gauss(rnd) * 0.6 + ox * 0.9
+      let dy = gauss(rnd) * 0.6 + oy * 0.9
+      let dz = gauss(rnd) * 0.6 + 0.55
+      const len = Math.hypot(dx, dy, dz) || 1
+      dx /= len
+      dy /= len
+      dz /= len
+      const size = (0.34 + rnd() * 0.22) * scale
+      const colour = dz > 0.55 ? tones.blooms[0] : pick(rnd, tones.blooms)
+      parts.push({
+        shape: 'bloom', x: b.x + dx * b.r * 0.98, y: b.y + dy * b.r * 0.98, z: b.z + dz * b.r * 0.85, sx: size, sy: size, sz: size,
+        rot: Math.atan2(dy, dx) + Math.PI / 2, tilt: Math.acos(Math.max(-1, Math.min(1, dz))), colour,
+      })
+    }
+  }
+  // A soft shadow on the grass under the crown.
+  parts.push({ shape: 'blob', x, y, z: 0.03, sx: spread * 1.9, sy: spread * 1.9, sz: 1, rot: 0, colour: '#FFFFFF' })
+  return { parts }
 }
 
-/** Petals already lying on the grass under a tree that sheds them. */
-export function fallenPetals(rnd: Random, shed: Shedder, count = 38): Part[] {
+/** A fallen flower or petal at x, y: fresh, pale or faded, a trumpet lying on its side. */
+export function fallen(rnd: Random, shed: Shedder, x: number, y: number, z: number): Part {
+  const trumpet = shed.shape === 'trumpet'
+  const s = trumpet ? 0.3 + rnd() * 0.12 : 0.26 + rnd() * 0.16
+  const t = rnd()
+  const colour = t < 0.35 ? mixHex(shed.colour, '#FFFFFF', 0.3 + rnd() * 0.35) : t < 0.5 ? mixHex(shed.colour, '#B9A79B', 0.45) : shed.colour
+  return {
+    shape: shed.shape, x, y, z: z + (trumpet ? s * 0.25 : 0.03), sx: s, sy: s, sz: trumpet ? s * 0.8 : s,
+    rot: rnd() * 6, tilt: trumpet ? Math.PI / 2 + (rnd() - 0.5) * 0.35 : (rnd() - 0.5) * 0.3, colour,
+  }
+}
+
+/**
+ * Flowers already lying under a tree that sheds them: thick near the trunk and
+ * thinning out, as real fallen blossom lies. `ground` gives the height of the
+ * surface at a point.
+ */
+export function fallenUnder(rnd: Random, shed: Shedder, ground: (x: number, y: number) => number, count: number): Part[] {
   return Array.from({ length: count }, () => {
-    const a = rnd() * Math.PI * 2
-    const d = Math.sqrt(rnd()) * shed.r * 1.3
-    const s = 0.22 + rnd() * 0.16
-    return { shape: 'disc', x: shed.x + Math.cos(a) * d, y: shed.y + Math.sin(a) * d, z: 0.03, sx: s, sy: s * 0.7, sz: 1, rot: rnd() * 6, colour: shed.colour }
+    const spreadOut = rnd() < 0.3 ? 0.45 : 0.8
+    const x = shed.x + gauss(rnd) * shed.r * spreadOut
+    const y = shed.y + gauss(rnd) * shed.r * spreadOut
+    return fallen(rnd, shed, x, y, ground(x, y))
   })
 }
 

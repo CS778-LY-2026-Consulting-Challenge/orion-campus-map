@@ -10,10 +10,11 @@ import { inPolygon, type RoomPlan } from '../scene'
 /**
  * One primitive, centred at x, y, z (metres above the floor), turned `rot`
  * radians about the vertical and, optionally, leaned `tilt` radians: a box, a
- * cylinder, a leafy ball, a grass blade, a flat petal disc or a rough rock.
+ * cylinder, a leafy ball, a grass blade, a cupped petal, a five-petalled
+ * blossom, a trumpet flower, a rough rock or a soft shadow lying on the ground.
  */
 export type Part = {
-  shape: 'box' | 'cyl' | 'leaf' | 'blade' | 'disc' | 'rock'
+  shape: 'box' | 'cyl' | 'leaf' | 'blade' | 'petal' | 'bloom' | 'trumpet' | 'rock' | 'blob'
   x: number; y: number; z: number; sx: number; sy: number; sz: number; rot: number; colour: string
   tilt?: number
 }

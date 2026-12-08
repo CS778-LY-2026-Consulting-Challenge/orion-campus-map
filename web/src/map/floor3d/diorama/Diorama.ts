@@ -11,19 +11,18 @@
 // (x east, y north); z is metres up, matching the heights the view animates.
 import maplibregl from 'maplibre-gl'
 import * as THREE from 'three'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import type { Frame, XY } from '../frame'
 import { PALETTE, ROOM_PALETTE } from '../palette'
 import { SLAB, STOREY, inPolygon, type RoomPlan, type Scene } from '../scene'
 import type { FloorPose } from '../stack'
-import { atmosphereGoal, lookOf, settled, stepAtmosphere, type Atmosphere, type Look, type TimeOfDay, type Weather } from './atmosphere'
+import { atmosphereGoal, lookOf, settled, stepAtmosphere, still, type Atmosphere, type Look, type TimeOfDay, type Weather } from './atmosphere'
 import { buildFacade } from './facade'
 import { furnishRoom, type Part } from './furniture'
-import { bands, colourOf, depthTwins, extrude, fade, flakeTexture, instanced, mergeAll, mesh, random, shapeOf, showTwins, std, tmp, UNIT, type Twin } from './kit'
+import { bands, colourOf, depthTwins, extrude, fade, flakeTexture, instanced, mergeAll, mesh, random, reflectionTexture, shapeOf, showTwins, std, tmp, toon, UNIT, type Twin } from './kit'
 import { Island } from './island'
 import { buildingBox, centreOf, islandBox, turn, turnAll, type IslandBox } from './layout'
-import { tree } from './nature'
-import { styleFor, type BuildingStyle } from './styles'
+import { Grove, type TreeSite } from './trees'
+import { styleFor, TREE_TONES, type BuildingStyle } from './styles'
 
 /** How far the island reaches past the building on every side, in metres. */
 const TILE_TOP = SLAB + 0.08
@@ -34,15 +33,66 @@ const SKY_TOP = 75
 
 export type FloorView = { focus: number | null; inside: boolean; flat: boolean }
 
+const DUSK_GLASS = new THREE.Color('#B3B0D2')
+const NIGHT_GLASS = new THREE.Color('#7B7FA8')
+
 /** Glass draws after the other see-through parts of a floor. */
 const GLASS_LAST = 2
+
+/**
+ * The sky behind the island: a gradient down the screen and a soft glow
+ * behind the island, like a lamp over a model on a table. Drawn first, over
+ * the whole screen, whatever the camera does. A faint grain keeps the
+ * gradient from banding and gives it the feel of printed paper.
+ */
+function backdrop() {
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      uTop: { value: new THREE.Color() },
+      uMid: { value: new THREE.Color() },
+      uBottom: { value: new THREE.Color() },
+      uGlow: { value: new THREE.Color() },
+      uGlowAmount: { value: 0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = vec4( position.xy * 2.0, 0.999, 1.0 );
+      }`,
+    fragmentShader: `
+      uniform vec3 uTop;
+      uniform vec3 uMid;
+      uniform vec3 uBottom;
+      uniform vec3 uGlow;
+      uniform float uGlowAmount;
+      varying vec2 vUv;
+      float grain( vec2 p ) { return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }
+      void main() {
+        float y = vUv.y;
+        vec3 c = y > 0.5 ? mix( uMid, uTop, smoothstep( 0.5, 1.0, y ) ) : mix( uBottom, uMid, smoothstep( 0.0, 0.5, y ) );
+        vec2 d = ( vUv - vec2( 0.5, 0.44 ) ) / vec2( 0.62, 0.56 );
+        c = mix( c, uGlow, ( 1.0 - smoothstep( 0.0, 1.0, length( d ) ) ) * uGlowAmount );
+        c += ( grain( gl_FragCoord.xy ) - 0.5 ) * 0.012;
+        gl_FragColor = vec4( c, 1.0 );
+        #include <colorspace_fragment>
+      }`,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false,
+  })
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material)
+  quad.frustumCulled = false
+  quad.renderOrder = -1
+  return quad
+}
 
 type FloorParts = {
   group: THREE.Group
   /** Slab, tiles, walls and furniture. */
   solid: THREE.MeshStandardMaterial[]
   /** Mullions and cladding: the outside of the building. */
-  frame: THREE.MeshStandardMaterial[]
+  frame: THREE.Material[]
   glass: THREE.MeshStandardMaterial
   edge: THREE.MeshStandardMaterial
   tiles: THREE.BufferGeometry
@@ -65,10 +115,11 @@ export class Diorama {
   private readonly floors: FloorParts[] = []
   private readonly ranges = new Map<string, { f: number; start: number; count: number }>()
   private readonly roof = new THREE.Group()
-  private readonly roofMats: THREE.MeshStandardMaterial[] = []
+  private readonly roofMats: THREE.Material[] = []
   private readonly island: Island
   private readonly style: BuildingStyle
   private readonly sky = new THREE.Group()
+  private readonly backdrop = backdrop()
   private readonly sun = new THREE.DirectionalLight('#ffffff', 3)
   private readonly hemi = new THREE.HemisphereLight('#ffffff', '#b8c4a8', 1)
   /** Light for the inside of a floor, so a floor in view is bright and readable, day or night. */
@@ -81,13 +132,16 @@ export class Diorama {
   private readonly edgeWhole = new THREE.Color('#E6DFD2')
   private readonly rain: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>
   private readonly snow: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>
-  private readonly clouds: THREE.Group[] = []
+  private readonly clouds: THREE.Mesh[] = []
   /** The island in the building's own direction. */
   private readonly isle: IslandBox
   /** A box round the turned island, square to north, for the sun, the clouds and the weather. */
   private readonly box: { cx: number; cy: number; hx: number; hy: number }
   private atmosphere: Atmosphere = atmosphereGoal('day', 'clear')
+  private speed: Atmosphere = still()
   private goal: Atmosphere = atmosphereGoal('day', 'clear')
+  /** How far into dusk each floor's lights come on: some floors light up early, others only at night. */
+  private readonly lightsOn: number[]
   private look: Look = lookOf(this.atmosphere)
   private poses: FloorPose[]
   private hover: string | null = null
@@ -117,10 +171,15 @@ export class Diorama {
     this.island = new Island({ box: isle, footprint: plan.outlines[0], style: this.style, name: options.name, code: options.code })
 
     this.scene.background = new THREE.Color()
-    this.scene.add(this.hemi, this.fill, this.sun, this.sun.target, this.island.group, this.island.lamps, this.roof, this.sky)
+    this.scene.add(this.backdrop, this.hemi, this.fill, this.sun, this.sun.target, this.island.group, this.island.lamps, this.roof, this.sky)
     this.sun.castShadow = true
-    const small = Math.min(window.innerWidth, window.innerHeight) < 700
-    this.sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048)
+    // Crisp shadows on a large screen; a phone keeps a smaller map.
+    const short = Math.min(window.innerWidth, window.innerHeight)
+    const size = short < 700 ? 1024 : short < 900 ? 2048 : 4096
+    this.sun.shadow.mapSize.set(size, size)
+    this.sun.shadow.radius = 2.5
+    const lights = random(`${options.name}-lights`)
+    this.lightsOn = Array.from({ length: count }, () => 0.1 + lights() * 0.9)
     const reach = Math.max(this.box.hx, this.box.hy) + 12
     Object.assign(this.sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 600 })
     this.sun.shadow.bias = -0.0004
@@ -183,7 +242,7 @@ export class Diorama {
     }
 
     // The outside, in the building's style.
-    const { glass, frame } = buildFacade(group, outline, this.style, f === this.options.count - 1)
+    const { glass, frame } = buildFacade(group, outline, this.style, f === this.options.count - 1, f === 0)
     // Glass draws after everything else that can be see-through, as it does over the solid
     // building; otherwise a fading floor's walls draw over it and the facade changes colour
     // the moment the floor turns solid.
@@ -219,8 +278,9 @@ export class Diorama {
     const rnd = random(`${name}-roof`)
     const unit = std('#AAB0B7', { roughness: 0.55, metalness: 0.25 })
     const panel = std('#2C3F5E', { roughness: 0.3, metalness: 0.5 })
-    const leaf = std('#FFFFFF', { roughness: 0.9 })
-    const bark = std('#FFFFFF', { roughness: 0.9 })
+    // Plants are cel-shaded, as on the island.
+    const leaf = toon('#FFFFFF')
+    const bark = toon('#FFFFFF')
     const deck = std('#B98A5C', { roughness: 0.8 })
     const brick = std('#8E5B48', { roughness: 0.9 })
     this.roofMat.color.set(style.roofColour)
@@ -230,6 +290,7 @@ export class Diorama {
     const units: Part[] = []
     const panels: Part[] = []
     const greens: Part[] = []
+    const roofTrees: TreeSite[] = []
     const decks: Part[] = []
     const chimneys: Part[] = []
     if (style.roof === 'slate') {
@@ -247,14 +308,16 @@ export class Diorama {
         }
       }
     } else {
-      this.roof.add(mesh(extrude(outline.flatMap((poly) => bands([poly[0]], 0.5)), 1.1, 0.3, 0.05), std(style.wall, { roughness: 0.72 })))
+      this.roof.add(mesh(extrude(outline.flatMap((poly) => bands([poly[0]], 0.5)), 1.1, 0.3, 0.05), toon(style.wall)))
+      // A coping on the parapet, a little wider and lighter, so the roofline reads as a crisp edge.
+      this.roof.add(mesh(extrude(outline.flatMap((poly) => bands([poly[0]], 0.78)), 0.14, 1.4, 0.03), toon(`#${new THREE.Color(style.wall).offsetHSL(0, -0.05, 0.07).getHexString()}`)))
       for (let x = b.minX + 6; x < b.maxX - 5; x += 7) {
         for (let y = b.minY + 6; y < b.maxY - 5; y += 6) {
           if (!fits(x, y, 3, 2.5)) continue
           const r = rnd()
           if (style.roof === 'garden') {
             // A roof garden: small trees, planting and timber decks.
-            if (r < 0.35) greens.push(...tree(rnd, x, y, style.trees[Math.floor(rnd() * style.trees.length)], 0.42).parts.map((p) => ({ ...p, z: p.z + 0.4 })))
+            if (r < 0.35) roofTrees.push({ x, y, kind: style.trees[Math.floor(rnd() * style.trees.length)], scale: 0.42 })
             else if (r < 0.75) for (let k = 0; k < 6; k++) greens.push({ shape: 'leaf', x: x + (rnd() - 0.5) * 4, y: y + (rnd() - 0.5) * 3.5, z: 0.9, sx: 1.6, sy: 1.6, sz: 1.1, rot: 0, colour: rnd() < 0.2 ? style.flowers[0] : '#6FA35C' })
             else decks.push({ shape: 'box', x, y, z: 0.5, sx: 5.4, sy: 4.4, sz: 0.2, rot: 0, colour: '#FFFFFF' })
           } else if (r < 0.22) units.push({ shape: 'box', x, y, z: 1.25, sx: 3.6, sy: 2.6, sz: 1.7, rot: 0, colour: '#FFFFFF' })
@@ -265,9 +328,16 @@ export class Diorama {
     }
     const meshes = [instanced(units, 'box', unit), instanced(panels, 'box', panel, 0, -0.35), instanced(greens, 'leaf', leaf), instanced(greens, 'cyl', bark), instanced(decks, 'box', deck), instanced(chimneys, 'box', brick)]
     for (const m of meshes) if (m) fittings.add(m)
+    // Small trees in a roof garden, grown like the island's, kept over the roof. Numbered after
+    // the island's trees, so they never shake with them.
+    if (roofTrees.length) {
+      const garden = new Grove(rnd, roofTrees, (x, y) => !outline.some((poly) => inPolygon(turn([x, y], angle), poly)), 0.6, 80)
+      garden.group.position.z = 0.4
+      fittings.add(garden.group)
+    }
     this.roofMats.push(this.roofMat, unit, panel, leaf, bark, deck, brick)
     this.roof.traverse((o) => {
-      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined
       if (m && !this.roofMats.includes(m)) this.roofMats.push(m)
     })
     const mats = new Set<THREE.Material>(this.roofMats)
@@ -278,15 +348,14 @@ export class Diorama {
     const rnd = random(`${this.options.name}-sky`)
     const { cx, cy, hx, hy } = this.box
     for (let k = 0; k < 6; k++) {
-      const cloud = new THREE.Group()
+      // A cloud's puffs are merged into one mesh, so each cloud is one draw call.
       const puffs = 4 + Math.floor(rnd() * 3)
+      const geos: THREE.BufferGeometry[] = []
       for (let i = 0; i < puffs; i++) {
-        const m = new THREE.Mesh(UNIT.leaf, this.cloudMat)
         const r = 4 + rnd() * 4
-        m.scale.set(r * 2, r * 1.6, r * 1.3)
-        m.position.set((i - puffs / 2) * 5 + rnd() * 2, (rnd() - 0.5) * 4, rnd() * 3)
-        cloud.add(m)
+        geos.push(UNIT.leaf.clone().scale(r * 2, r * 1.6, r * 1.3).translate((i - puffs / 2) * 5 + rnd() * 2, (rnd() - 0.5) * 4, rnd() * 3))
       }
+      const cloud = new THREE.Mesh(mergeAll(geos), this.cloudMat)
       cloud.position.set(cx + (rnd() - 0.5) * (hx * 3.2), cy + (rnd() - 0.2) * (hy * 3), SKY_TOP + rnd() * 25)
       cloud.userData.speed = 0.6 + rnd() * 0.8
       this.clouds.push(cloud)
@@ -413,6 +482,43 @@ export class Diorama {
     this.repaint()
   }
 
+  private readonly ray = new THREE.Raycaster()
+  private readonly near = new THREE.Vector3()
+
+  /** Aim the ray through a point on the screen, in CSS pixels from the map's top left. */
+  private aim(x: number, y: number) {
+    const canvas = this.map?.getCanvas()
+    if (!canvas) return false
+    const ndc = [(x / canvas.clientWidth) * 2 - 1, 1 - (y / canvas.clientHeight) * 2]
+    this.near.set(ndc[0], ndc[1], 0.5).applyMatrix4(this.camera.projectionMatrixInverse).applyMatrix4(this.camera.matrixWorld)
+    this.ray.ray.set(this.eye, this.near.sub(this.eye).normalize())
+    return true
+  }
+
+  /**
+   * The point on a tree's crown under a point on the screen: where in the
+   * building's plan, how high (metres, as the camera's heights are), and how
+   * far from the camera, to tell a tree in front of the building from one behind it.
+   */
+  treePointAt(x: number, y: number): { plan: XY; alt: number; distance: number } | null {
+    const hit = this.aim(x, y) ? this.island.treeAt(this.ray.ray) : null
+    if (!hit) return null
+    const p = this.island.group.localToWorld(hit.point.clone())
+    return { plan: [p.x, p.y], alt: p.z, distance: p.distanceTo(this.eye) }
+  }
+
+  /** How far a point (in the building's plan, `alt` metres up) is from the camera. */
+  distanceFromEye([x, y]: XY, alt: number) {
+    return Math.hypot(x - this.eye.x, y - this.eye.y, alt - this.eye.z)
+  }
+
+  /** A tap on a tree shakes it, and a flowering tree lets a flurry of blossom go. Returns whether a tree was hit. */
+  shakeTreeAt(x: number, y: number) {
+    const hit = this.aim(x, y) ? this.island.treeAt(this.ray.ray) : null
+    if (hit) this.island.shakeTree(hit)
+    return hit !== null
+  }
+
   setAtmosphere(time: TimeOfDay, weather: Weather) {
     this.goal = atmosphereGoal(time, weather)
     this.repaint()
@@ -450,7 +556,14 @@ export class Diorama {
 
   private applyLook() {
     const look = this.look
-    colourOf(look.sky, this.scene.background as THREE.Color)
+    colourOf(look.skyBottom, this.scene.background as THREE.Color)
+    const sky = this.backdrop.material.uniforms
+    colourOf(look.skyTop, sky.uTop.value)
+    colourOf(look.skyMid, sky.uMid.value)
+    colourOf(look.skyBottom, sky.uBottom.value)
+    colourOf(look.glowColour, sky.uGlow.value)
+    sky.uGlowAmount.value = look.glowAmount
+    if (this.renderer) this.renderer.toneMappingExposure = look.exposure
     colourOf(look.sunColour, this.sun.color)
     this.sun.intensity = look.sun
     colourOf(look.hemiSky, this.hemi.color)
@@ -463,14 +576,21 @@ export class Diorama {
     this.roofMat.emissive.set('#9FB2D9')
     this.roofMat.emissiveIntensity = look.frost * (0.12 + 0.3 * this.atmosphere.night)
     this.roofMat.roughness = 0.9 - 0.5 * look.wet
-    // Lit windows, and rooms that glow warm at night.
-    for (const parts of this.floors) {
-      parts.glass.emissiveIntensity = look.glow * 1.25
+    // Glass is blue-grey by day, lilac at dusk and dim at night, when it reflects less and the
+    // rooms behind it show. Lit windows, and rooms that glow warm: floor by floor as dusk falls,
+    // so the lights come on one by one.
+    const { dusk, night } = this.atmosphere
+    const tint = new THREE.Color(this.style.glass).lerp(DUSK_GLASS, 0.35 * dusk).lerp(NIGHT_GLASS, 0.5 * night)
+    this.floors.forEach((parts, f) => {
+      parts.glass.color.copy(tint)
+      parts.glass.envMapIntensity = 1.4 - 0.3 * dusk - 0.9 * night
+      const lit = Math.min(1, Math.max(0, (look.windows * 1.3 - this.lightsOn[f]) / 0.25))
+      parts.glass.emissiveIntensity = lit * 1.25
       for (const m of parts.solid) {
         m.emissive.set('#FFE2B5')
-        m.emissiveIntensity = look.glow * 0.14
+        m.emissiveIntensity = lit * 0.14
       }
-    }
+    })
     this.updateFill()
     colourOf(look.cloudColour, this.cloudMat.color)
     // At night clouds are thin shadows against the sky, not heavy blobs.
@@ -499,15 +619,17 @@ export class Diorama {
       this.updateFill()
     }
     if (!settled(this.atmosphere, this.goal)) {
-      this.atmosphere = stepAtmosphere(this.atmosphere, this.goal, dt)
+      ;[this.atmosphere, this.speed] = stepAtmosphere(this.atmosphere, this.speed, this.goal, dt)
       this.look = lookOf(this.atmosphere)
       this.applyLook()
     }
     // The sun follows the island, so its shadows stay sharp wherever the floors are.
     const { cx, cy } = this.box
     const z = this.poses[0]?.o ?? 0
+    const [sx, sy, sz] = this.look.sunFrom
+    const far = 130 / (Math.hypot(sx, sy, sz) || 1)
     this.sun.target.position.set(cx, cy, z)
-    this.sun.position.set(cx - 75, cy + 60, z + 95)
+    this.sun.position.set(cx + sx * far, cy + sy * far, z + sz * far)
     this.sun.target.updateMatrixWorld()
     this.island.update(dt, this.time, this.atmosphere)
     for (const c of this.clouds) {
@@ -555,12 +677,17 @@ export class Diorama {
         const renderer = new THREE.WebGLRenderer({ canvas: map.getCanvas(), context: gl, antialias: true })
         renderer.autoClear = false
         renderer.shadowMap.enabled = true
-        renderer.shadowMap.type = THREE.PCFSoftShadowMap
+        renderer.shadowMap.type = THREE.PCFShadowMap
         renderer.toneMapping = THREE.NeutralToneMapping
-        renderer.toneMappingExposure = 0.95
+        renderer.toneMappingExposure = this.look.exposure
         renderer.outputColorSpace = THREE.SRGBColorSpace
+        // Glass and metal reflect a painted world: sky, cloud, and a horizon of the island's own trees.
         const pmrem = new THREE.PMREMGenerator(renderer)
-        this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+        const painted = reflectionTexture(this.style.trees.map((kind) => TREE_TONES[kind].leaves[1]))
+        this.scene.environment = pmrem.fromEquirectangular(painted).texture
+        // The panorama is drawn y up; the island stands z up.
+        this.scene.environmentRotation.set(Math.PI / 2, 0, 0)
+        painted.dispose()
         pmrem.dispose()
         this.renderer = renderer
         // Where the building's frame sits on the map, so its metres line up with the labels and picking.
