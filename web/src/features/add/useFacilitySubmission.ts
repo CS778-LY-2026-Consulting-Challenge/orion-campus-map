@@ -38,7 +38,7 @@ export function useFacilitySubmission({ building, onSaved, onLockChange }: Optio
       onSaved(await addFacility(submission.input, submission.requestId))
     } catch (cause) {
       if (!(cause instanceof ApiError)) {
-        setPending(null)
+        setError('Could not confirm the save. Retry uses the same submission to avoid a duplicate.')
         onLockChange(false)
         throw cause
       }
