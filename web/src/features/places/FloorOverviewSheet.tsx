@@ -1,36 +1,38 @@
-import type { ReactNode } from 'react'
-import type { Facility, Floor, Room } from '../../shared/types'
-import { summarizeFacilities, summarizeRooms } from './facilitySummary'
-import { floorOverview } from './floorOverview'
-import { FacilityCollection } from './FacilityCollection'
+import type { ReactNode, RefObject } from 'react'
+import type { Facility, Floor, MapSelection, Room } from '../../shared/types'
+import { ExploreCategories } from './ExploreCategories'
 import type { FacilityLoadStatus } from './sharedFacilities'
 import { OverviewSheet } from './OverviewSheet'
 
 type Props = {
   floor: Floor
-  floorInfo: ReactNode
   rooms: Room[]
   facilities: Facility[]
-  highlightedIds: string[]
   status: FacilityLoadStatus
   onRetry: () => void
-  onSelect: (id: string) => void
+  onOpen: (selection: NonNullable<MapSelection>, floorId: string, categoryKey: string) => void
+  onAdd?: () => void
+  guardianHidden?: boolean
+  onToggleGuardian?: () => void
+  resultScrollRef?: RefObject<number>
+  categoryKey?: string | null
+  onCategoryChange?: (key: string | null) => void
   onHighlight: (ids: string[]) => void
   onClose: () => void
   children: ReactNode
 }
 
-export function FloorOverviewSheet({ floor, floorInfo, rooms, facilities, highlightedIds, status, onRetry, onSelect, onHighlight, onClose, children }: Props) {
+export function FloorOverviewSheet({ floor, rooms, facilities, status, onRetry, onOpen, onAdd, categoryKey, onCategoryChange, resultScrollRef, guardianHidden, onToggleGuardian, onHighlight, onClose, children }: Props) {
   const floorRooms = rooms.filter((room) => room.floorId === floor.id)
   const floorFacilities = facilities.filter((facility) => facility.floorId === floor.id)
-  const showCollection = status !== 'ready' || summarizeFacilities(floorFacilities).total > 0 || summarizeRooms(floorRooms).length > 0
 
   return <OverviewSheet label="Facilities on this floor" eyebrow="On this floor" title={`Floor ${floor.name}`}
-    closeLabel="Close facilities" className="floor-overview-sheet" onClose={onClose} mapActions={children}>
-    <p className="floor-overview-description">{floorOverview(floorRooms)}</p>
-    {status === 'ready' && <div className="floor-overview-progress">{floorInfo}</div>}
-    {showCollection && <FacilityCollection facilities={floorFacilities}
-      mapRooms={floorRooms} rooms={floorRooms} highlightedIds={highlightedIds}
-      status={status} onRetry={onRetry} onSelect={onSelect} onHighlight={onHighlight} />}
+    closeLabel="Close facilities" className="floor-overview-sheet explore-overview" onClose={onClose} mapActions={children}>
+    <ExploreCategories facilities={floorFacilities} rooms={floorRooms} floors={[floor]} scope="floor"
+      guardianHidden={guardianHidden} onToggleGuardian={onToggleGuardian} onAddFacility={onAdd}
+      resultScrollRef={resultScrollRef} initialCategoryKey={categoryKey} onCategoryChange={onCategoryChange}
+      status={status} onRetry={onRetry} onOpen={onOpen} onHighlight={onHighlight} />
+    <div className="explore-footer explore-floor-actions explore-dock-actions">{onAdd && <button type="button" className="explore-primary-add" aria-label="Add facility" onClick={onAdd}><span aria-hidden="true">＋</span><span className="explore-add-full">Add facility</span><span className="explore-add-short">Add</span></button>}
+    </div>
   </OverviewSheet>
 }

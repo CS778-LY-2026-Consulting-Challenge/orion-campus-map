@@ -31,7 +31,7 @@ export function PlaceCardContent({ details, building, typeLabel, expanded }: {
           <span>Floor {floor.name} · {roomCode}</span>
         </span>
       </p>
-      {wayfinding && <p className="place-room-type"><Icon name={wayfinding.icon} size={22} /><strong>{typeLabel}</strong><span>From the University map</span></p>}
+      {wayfinding && <p className="place-room-type"><Icon name={wayfinding.icon} size={22} /><strong>{typeLabel}</strong></p>}
       {report && <div className={`facility-latest-report facility-latest-report--${reportIcon}`}>
         <Icon name={reportIcon} size={23} />
         <div><span className="facility-report-label">Latest report</span>

@@ -58,3 +58,16 @@ describe('hiding the guardian', () => {
     expect(guardianHidden(null)).toBe(false)
   })
 })
+
+it('separates unconfirmed and expired destinations without counting one room twice', async () => {
+  const { guardianInformation } = await import('./progress')
+  const unknown = facility('unknown', { roomId: 'shared', quantity: 8, state: { condition: 'unknown', presence: 'unknown', faultyCount: null, updatedAt: null } })
+  const old = facility('old', { roomId: 'shared', state: { ...facility('base').state, updatedAt: new Date(now - REVIEW_AFTER_MS - 1).toISOString() } })
+  const otherOld = { ...old, id: 'other-old', roomId: 'different' }
+  const result = guardianInformation([unknown, old, otherOld], now)
+  expect(result.unknown).toBe(1)
+  expect(result.overdue).toBe(1)
+  expect(result.locations).toBe(2)
+  expect(result.needsCheck).toHaveLength(3)
+  expect(result.message).toBe('1 to confirm · 1 to update')
+})

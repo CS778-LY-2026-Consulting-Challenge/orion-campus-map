@@ -10,11 +10,12 @@ type Props = {
   className?: string
   onClose: () => void
   children: ReactNode
+  headingAccessory?: ReactNode
   footer?: ReactNode
   mapActions?: ReactNode
 }
 
-export function OverviewSheet({ label, eyebrow, title, closeLabel, className = '', onClose, children, footer, mapActions }: Props) {
+export function OverviewSheet({ label, eyebrow, title, closeLabel, className = '', onClose, children, footer, mapActions, headingAccessory }: Props) {
   const [collapsed, setCollapsed] = useState(false)
   const contentId = useId()
   const toggle = () => setCollapsed((value) => !value)
@@ -31,6 +32,7 @@ export function OverviewSheet({ label, eyebrow, title, closeLabel, className = '
     <header className="place-sheet-heading">
       <div><span className="place-sheet-eyebrow">{eyebrow}</span><h2 tabIndex={-1}>{title}</h2></div>
       <div className="overview-sheet-controls">
+        {headingAccessory}
         <button type="button" className="place-sheet-close" aria-label={collapsed ? 'Expand information' : 'Collapse information'}
           aria-expanded={!collapsed} aria-controls={contentId} onClick={toggle}>
           <Icon name={collapsed ? 'down' : 'up'} size={18} />

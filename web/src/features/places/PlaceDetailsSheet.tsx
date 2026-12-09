@@ -25,12 +25,13 @@ type Props = {
   onSelectFacility?: (id: string) => void
   highlightedFacilityIds?: string[]
   onHighlightFacilities?: (ids: string[]) => void
+  backLabel?: string
   onBack?: () => void
   children?: ReactNode
 }
 
 export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, onAddHere, onEdit, onRemove, facilityCollection,
-  onSelectFacility, onHighlightFacilities, highlightedFacilityIds = [], onBack, children }: Props) {
+  onSelectFacility, onHighlightFacilities, highlightedFacilityIds = [], onBack, backLabel = 'Back to facilities', children }: Props) {
   const [expanded, setExpanded] = useState(false)
   const [screen, setScreen] = useState<'details' | 'report' | 'remove'>('details')
   const [saved, setSaved] = useState(false)
@@ -77,7 +78,7 @@ export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, o
           close()
         }
       }}>
-      {onBack && <button className="place-return" type="button" onClick={onBack}><Icon name="back" size={16} />Back to facilities</button>}
+      {onBack && <button className="place-return" type="button" onClick={onBack}><Icon name="back" size={16} />{backLabel}</button>}
       <header className="place-sheet-heading">
         <div><span className="place-sheet-eyebrow">{typeLabel}</span><h2 ref={headingRef} tabIndex={-1}>
           {item.name}{details.kind === 'facility' && details.item.quantity > 1 && <span className="place-quantity"> ×{details.item.quantity}</span>}

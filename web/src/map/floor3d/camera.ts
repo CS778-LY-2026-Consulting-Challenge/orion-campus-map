@@ -6,50 +6,59 @@
 // use, which is the one the floors are drawn with (#120).
 import maplibregl from 'maplibre-gl'
 import type { Frame, XY } from './frame'
-import type { RoomPlan } from './scene'
 import type { Projector } from './stack'
 
-/** Frame the selected room beside or above the floating details card. */
-export function roomFraming(map: maplibregl.Map, frame: Frame, room: RoomPlan, detailZoom: number) {
+type ScreenBox = Pick<DOMRect, 'top' | 'bottom' | 'left' | 'right' | 'width' | 'height'>
+
+/** Leave the largest usable map region beside or above the actual visible controls. */
+export function selectionPadding(viewport: ScreenBox, header?: ScreenBox, controls?: ScreenBox, card?: ScreenBox) {
+  const visible = (box?: ScreenBox) => box !== undefined && box.width > 0 && box.height > 0
+  const controlsAbove = visible(controls) && controls!.width > controls!.height
+  const gap = 16
+  const padding = {
+    left: gap,
+    right: visible(controls) && !controlsAbove ? viewport.right - controls!.left + gap : gap,
+    top: Math.max(visible(header) ? header!.bottom : viewport.top, controlsAbove ? controls!.bottom : viewport.top) - viewport.top + gap,
+    bottom: gap,
+  }
+  if (visible(card)) {
+    const width = viewport.width - padding.left - padding.right
+    const height = viewport.height - padding.top - padding.bottom
+    const besideWidth = viewport.right - padding.right - card!.right - gap
+    const aboveHeight = card!.top - viewport.top - padding.top - gap
+    if (besideWidth * height >= width * aboveHeight) padding.left = card!.right - viewport.left + gap
+    else padding.bottom = viewport.bottom - card!.top + gap
+  }
+  return padding
+}
+
+export type SelectionTarget = { point: XY; polygons?: XY[][][] }
+
+/** Frame room geometry, or the context around a device's precise saved position. */
+export function placeFraming(map: maplibregl.Map, frame: Frame, target: SelectionTarget, detailZoom: number) {
   const container = map.getContainer()
   const viewport = container.getBoundingClientRect()
   const indoor = container.closest('.indoor-view')
   const card = indoor?.querySelector('.place-sheet')?.getBoundingClientRect()
-  const header = indoor?.querySelector('.b3d-bar')?.getBoundingClientRect()
-  const controls = indoor?.querySelector('.b3d-side')?.getBoundingClientRect()
-  const controlsAbove = controls !== undefined && controls.width > controls.height
-  const gap = 12
-  const padding = {
-    left: gap,
-    right: controls && !controlsAbove ? viewport.right - controls.left + gap : gap,
-    top: Math.max(header?.bottom ?? viewport.top, controlsAbove ? controls.bottom : viewport.top) - viewport.top + gap,
-    bottom: gap,
-  }
-  if (card) {
-    const width = viewport.width - padding.left - padding.right
-    const height = viewport.height - padding.top - padding.bottom
-    const besideWidth = viewport.right - padding.right - card.right - gap
-    const aboveHeight = card.top - viewport.top - padding.top - gap
-    if (besideWidth * height >= width * aboveHeight) padding.left = card.right - viewport.left + gap
-    else padding.bottom = viewport.bottom - card.top + gap
-  }
-
+  const actions = indoor?.querySelector('.place-sheet > .b3d-map-actions')?.getBoundingClientRect()
+  const obstruction = card && actions && actions.width > 0 && actions.height > 0
+    ? { left: card.left, bottom: card.bottom, top: Math.min(card.top, actions.top), right: Math.max(card.right, actions.right), width: Math.max(card.right, actions.right) - card.left, height: card.bottom - Math.min(card.top, actions.top) } : card
+  const padding = selectionPadding(viewport, indoor?.querySelector('.b3d-bar')?.getBoundingClientRect(), indoor?.querySelector('.b3d-side')?.getBoundingClientRect(), obstruction)
   const bounds = new maplibregl.LngLatBounds()
-  for (const point of room.polygons.flat(2)) bounds.extend(frame.toMap(point))
-  // MapLibre adds its current camera padding to the padding used to fit bounds.
+  const [x, y] = target.point
+  const points: XY[] = target.polygons?.flat(2) ?? [[x - 6, y - 6], [x + 6, y + 6]]
+  for (const point of points) bounds.extend(frame.toMap(point))
   const current = map.getPadding()
   const fit = map.cameraForBounds(bounds, {
     bearing: map.getBearing(),
     padding: {
-      top: Math.max(0, padding.top - (current.top ?? 0)),
-      right: Math.max(0, padding.right - (current.right ?? 0)),
-      bottom: Math.max(0, padding.bottom - (current.bottom ?? 0)),
-      left: Math.max(0, padding.left - (current.left ?? 0)),
+      top: Math.max(0, padding.top - (current.top ?? 0)), right: Math.max(0, padding.right - (current.right ?? 0)),
+      bottom: Math.max(0, padding.bottom - (current.bottom ?? 0)), left: Math.max(0, padding.left - (current.left ?? 0)),
     },
   })
   return {
-    center: bounds.getCenter(),
-    zoom: Math.min(Math.max(map.getZoom(), detailZoom), fit?.zoom ?? detailZoom),
+    center: target.polygons ? bounds.getCenter() : frame.toMap(target.point),
+    zoom: Math.min(Math.max(map.getZoom(), detailZoom), fit?.zoom ?? detailZoom, map.getMaxZoom()),
     padding,
   }
 }

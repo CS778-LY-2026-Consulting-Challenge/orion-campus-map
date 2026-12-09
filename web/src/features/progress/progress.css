@@ -1,27 +1,22 @@
-.floor-progress {
-  padding: 16px;
-  border: 1px solid #e5def1;
-  border-radius: 18px;
-  background: linear-gradient(135deg, #f4efff, #fbf9ff);
-  color: var(--ink);
-  font-family: var(--font-body);
+.guardian-strip { display: flex; align-items: center; gap: 2px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--divider); color: var(--ink); font-family: var(--font-body); }
+.guardian-strip-main { display: flex; align-items: center; flex: 1; gap: 8px; min-width: 0; min-height: 52px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: inherit; text-align: left; font: inherit; }
+button.guardian-strip-main { cursor: pointer; }
+.guardian-strip-portrait { display: grid; place-items: center; width: 44px; height: 44px; flex: none; }
+.guardian-strip-portrait img { width: 44px; height: 44px; object-fit: contain; }
+.guardian-strip-portrait.is-sleeping img { transform: scale(1.25); }
+.guardian-strip-message { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.guardian-strip-message strong { color: var(--brand-plum); font-size: 12px; line-height: 1.35; font-weight: 700; }
+.guardian-strip-message small { color: var(--ink-muted); font-size: 10px; line-height: 1.3; }
+.guardian-strip-action { display: flex; align-items: center; gap: 3px; color: var(--primary); font-size: 11px; font-weight: 800; flex: none; }
+.guardian-strip-action svg { transform: rotate(180deg); }
+.guardian-strip-toggle { display: grid; place-items: center; flex: none; width: 28px; min-height: 44px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ink-muted); cursor: pointer; }
+.guardian-strip button:focus-visible { outline: var(--focus-ring-width) solid var(--brand-plum); outline-offset: 2px; }
+.guardian-strip.is-current .guardian-strip-message strong { color: var(--primary); }
+.explore-categories:has(.explore-results-panel) .guardian-strip-message small { display: none; }
+.explore-categories:has(.explore-results-panel) .guardian-strip-main { min-height: 44px; }
+@media (max-width: 760px) {
+  .guardian-strip { margin-top: 4px; padding-top: 4px; }
+  .guardian-strip-main { min-height: 44px; }
+  .guardian-strip-message small { display: none; }
+  .guardian-strip-portrait, .guardian-strip-portrait img { width: 36px; height: 36px; }
 }
-.floor-progress-intro { display: flex; align-items: center; gap: 12px; position: relative; }
-.floor-progress-portrait { display: grid; place-items: center; width: 88px; height: 88px; flex: none; overflow: hidden; }
-.floor-progress-guardian { display: block; width: 80px; height: 80px; object-fit: contain; }
-.floor-progress-text { min-width: 0; flex: 1; padding-right: 14px; }
-.floor-progress-eyebrow { color: var(--primary); font-size: 9px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
-.floor-progress-text h3 { margin: 5px 0 6px; color: var(--brand-plum); font: 600 18px/1.15 var(--font-display); }
-.floor-progress-text p { margin: 0; color: var(--ink-muted); font-size: 12px; line-height: 1.45; }
-.floor-progress-toggle { position: absolute; right: -10px; top: -10px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink-muted); cursor: pointer; }
-.floor-progress-toggle:hover { background: var(--surface-sheet); }
-.floor-progress-action { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; margin-top: 12px; padding: 8px 12px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface-sheet); color: var(--primary); font-size: 12px; font-weight: 800; cursor: pointer; }
-.floor-progress-action + .floor-progress-action { margin-top: 8px; }
-.floor-progress-action .room-facility-chevron { margin-left: auto; }
-.floor-progress.is-compact .floor-progress-text { padding-right: 24px; }
-.floor-progress button:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: 2px; }
-@media (max-width: 390px) { .floor-progress { padding: 12px; } .floor-progress-intro { gap: 8px; } .floor-progress-text h3 { font-size: 17px; } }
-
-.floor-progress-portrait.is-sleeping { overflow: visible; }
-.floor-progress-portrait.is-sleeping .floor-progress-guardian { width: 112px; height: 112px; max-width: none; transform: translate(-14px, -1px) scale(1.2); }
-.floor-progress-portrait.is-awake .floor-progress-guardian { transform: translate(4px, -4px) scale(1.3); }

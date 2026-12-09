@@ -34,6 +34,7 @@
   pointer-events: none;
 }
 .app-explore-header > * { pointer-events: auto; }
+#campus-filter-tags { min-width: 0; }
 
 .app-search { position: relative; min-width: 0; }
 .app-search-field {
@@ -244,3 +245,12 @@
 .app-building-prompt { position: absolute; z-index: 31; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 12px; align-items: center; width: min(420px, calc(100vw - 32px)); box-sizing: border-box; padding: 14px 16px; border-radius: 16px; background: var(--surface-sheet); color: var(--ink); box-shadow: var(--shadow-float); font-size: 13px; }
 .app-building-prompt > svg { flex: none; color: var(--primary); }
 .app-building-prompt button { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 0; background: transparent; color: var(--ink-muted); }
+
+@media (max-width: 759px) {
+  .app-shell.has-place-information #campus-filter-tags { display: none; }
+  .app-building-panel .explore-results-panel {
+    display: flex; flex-direction: column;
+    max-height: calc(100dvh - var(--explore-header-bottom, 80px) - var(--nav-height) - var(--explore-dock-height, 300px) - 36px);
+  }
+  .app-building-panel .explore-results { min-height: 0; flex: 0 1 auto; }
+}
