@@ -35,6 +35,7 @@ type Props = {
   selected: MapSelection
   highlighted: Set<string>
   matchedRooms: Set<string>
+  filterActive: boolean
   shownPick: { f: number; xy: XY } | null
   poses: RefObject<FloorPose[]>
   flat: boolean
@@ -46,7 +47,7 @@ type Props = {
   select: (selection: MapSelection) => void
 }
 
-export function BuildingMarkers({ map, frame, scene, floors, facilities, focus, inside, selected, highlighted, matchedRooms, shownPick, poses, flat, floorZoom, planZoom, suppressPointerClick, interactionLocked, pickingLocation, select }: Props) {
+export function BuildingMarkers({ map, frame, scene, floors, facilities, focus, inside, selected, highlighted, matchedRooms, filterActive, shownPick, poses, flat, floorZoom, planZoom, suppressPointerClick, interactionLocked, pickingLocation, select }: Props) {
   const floorIndex = useMemo(() => new Map(floors.map((floor, index) => [floor.id, index])), [floors])
   const selectedRoomId = selected?.kind === 'room' ? selected.id : null
   const markers = useMemo((): Marker[] => {
@@ -109,8 +110,9 @@ export function BuildingMarkers({ map, frame, scene, floors, facilities, focus, 
         const point = project(mk.xy, poses.current[mk.f].o + mk.lift)
         return { id: mk.key, x: point.x, y: point.y, halfWidth: size.w, halfHeight: size.h,
           group: mk.room ? (mk.room.presentation.tone === 'circulation' ? mk.room.presentation.icon : 'toilet') : mk.facility ? 'facility' : 'place',
+          matchesFilter: !!(mk.matched || mk.highlighted || mk.pick),
           required: !!(mk.pick || mk.pinned || mk.matched || mk.highlighted || document.activeElement === el) }
-      }), viewport.clientWidth, viewport.clientHeight, relativeZoom, highlighted.size > 0 || matchedRooms.size > 0)
+      }), viewport.clientWidth, viewport.clientHeight, relativeZoom, filterActive || highlighted.size > 0 || matchedRooms.size > 0)
         .map((point) => [point.id, point]))
       for (const { mk, el } of els) {
         const p = positions.get(mk.key)
@@ -123,7 +125,7 @@ export function BuildingMarkers({ map, frame, scene, floors, facilities, focus, 
     return () => {
       map.off('render', place)
     }
-  }, [map, frame, markers, flat, poses, floorZoom, planZoom, highlighted, matchedRooms])
+  }, [map, frame, markers, flat, poses, floorZoom, planZoom, highlighted, matchedRooms, filterActive])
 
 return createPortal(
         <div inert={interactionLocked} ref={markerLayer} className={`b3d-markers${selectedRoomId === null ? '' : ' has-selected-room'}${pickingLocation ? ' is-picking' : ''}`}>

@@ -233,7 +233,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   useFloorAnimation({ diorama, count, focus, inside, flat, reduced, poses, roof })
 
   const { matchedRooms, highlighted, highlightedFloors } = useBuildingHighlights({
-    diorama, frame, scene, floors, facilities, selected, highlightedFacilityIds, highlightedRoomIds,
+    diorama, frame, scene, floors, facilities, selected, highlightedFacilityIds, highlightedRoomIds, filterActive: filterCount > 0,
   })
 
   // ------------------------------------------------------------ time and weather
@@ -461,7 +461,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       <div inert={interactionLocked} ref={container} className={pickingLocation ? 'b3d-map is-picking' : 'b3d-map'} style={{ opacity: ready ? 1 : 0 }} />
       {/* MapLibre counts touches that start inside its canvas container. */}
       {map && <BuildingMarkers map={map} frame={frame} scene={scene} floors={floors} facilities={facilities}
-        focus={focus} inside={inside} selected={selected} highlighted={highlighted} matchedRooms={matchedRooms}
+        focus={focus} inside={inside} selected={selected} highlighted={highlighted} matchedRooms={matchedRooms} filterActive={filterCount > 0}
         shownPick={shownPick} poses={poses} flat={flat} floorZoom={floorZoom} planZoom={planZoom}
         suppressPointerClick={suppressPointerClick} interactionLocked={interactionLocked}
         pickingLocation={pickingLocation} select={select} />}

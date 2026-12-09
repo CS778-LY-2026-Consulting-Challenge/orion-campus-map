@@ -9,10 +9,10 @@ type Props = {
   onAsk: () => void
 }
 
-const COMMON = ['study', 'toilet', 'water', 'microwave', 'printer'] as const
+const COMMON = ['room:study', 'room:toilet', 'facility:water', 'facility:microwave', 'facility:printer'] as const
 const options = [
-  ...COMMON.flatMap((key) => ALL_FILTER_OPTIONS.filter((option) => option.key === key)),
-  ...ALL_FILTER_OPTIONS.filter((option) => !COMMON.some((key) => key === option.key)),
+  ...COMMON.flatMap((key) => ALL_FILTER_OPTIONS.filter((option) => option.id === key)),
+  ...ALL_FILTER_OPTIONS.filter((option) => !COMMON.some((key) => key === option.id)),
 ]
 
 /** One scrollable row: everyday choices first, with every other type still available. */
@@ -40,10 +40,10 @@ export function FacilityTypeChips({ filter, onChange, onAsk }: Props) {
       <button type="button" className="app-ask-chip" onClick={onAsk}>
         <Icon name="star" size={16} />Ask Map
       </button>
-      {options.map((option) => <button key={option.key} type="button"
-        className={option.chosen(filter) ? 'is-active' : ''} data-type={option.key}
+      {options.map((option) => <button key={option.id} type="button"
+        className={option.chosen(filter) ? 'is-active' : ''} data-type={option.icon} data-option-id={option.id}
         aria-pressed={option.chosen(filter)} onClick={() => onChange(option.toggle(filter))}>
-        <Icon name={option.key} size={16} />{option.label}
+        <Icon name={option.icon} size={16} />{option.label}
       </button>)}
     </div>
     <div className="app-chip-scroll-controls">

@@ -3,7 +3,7 @@ import { markerDensity, visibleMarkers, type DensityMarker } from './markerDensi
 
 const markers: DensityMarker[] = Array.from({ length: 40 }, (_, i) => ({
   id: String(i), x: 40 + i % 10 * 90, y: 40 + Math.floor(i / 10) * 160,
-  halfWidth: 13, halfHeight: 13, required: false, group: 'place',
+  halfWidth: 13, halfHeight: 13, required: false, matchesFilter: false, group: 'place',
 }))
 
 it('scales the budget with viewport size and zoom relative to the floor fit', () => {
@@ -23,7 +23,7 @@ it('keeps background markers at their actual positions and hides collisions', ()
 })
 
 it('shows only explicit results when filtering, even at the lowest zoom', () => {
-  const requested = markers.map((marker, i) => ({ ...marker, required: i < 12 }))
+  const requested = markers.map((marker, i) => ({ ...marker, required: i < 12, matchesFilter: i < 12 }))
   expect(visibleMarkers(requested, 1000, 700, -1, true).map(({ id }) => id)).toEqual(requested.slice(0, 12).map(({ id }) => id))
 })
 
@@ -35,4 +35,16 @@ it('shares default space between categories rather than filling it with stairs',
   const grouped = markers.map((marker, i) => ({ ...marker, group: i < 30 ? 'stairs' : 'toilet' }))
   const result = visibleMarkers(grouped, 1000, 700, 0, false)
   expect(result.slice(0, 2).map(({ id }) => id)).toEqual(['0', '30'])
+})
+
+
+it('hides background markers for an active filter with zero matches and restores them when cleared', () => {
+  expect(visibleMarkers(markers, 1000, 700, 0, true)).toEqual([])
+  expect(visibleMarkers(markers, 1000, 700, 0, false)).toHaveLength(7)
+})
+
+it('does not retain a previously selected marker when it does not match the active filter', () => {
+  const selected = { ...markers[0], required: true }
+  expect(visibleMarkers([selected], 1000, 700, 0, true)).toEqual([])
+  expect(visibleMarkers([selected], 1000, 700, 0, false)).toEqual([selected])
 })

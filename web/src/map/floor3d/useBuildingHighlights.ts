@@ -15,11 +15,12 @@ type Options = {
   floors: Floor[]
   facilities: Facility[]
   selected: MapSelection
+  filterActive: boolean
   highlightedFacilityIds?: string[]
   highlightedRoomIds?: string[]
 }
 
-export function useBuildingHighlights({ diorama, frame, scene, floors, facilities, selected, highlightedFacilityIds, highlightedRoomIds }: Options) {
+export function useBuildingHighlights({ diorama, frame, scene, floors, facilities, selected, highlightedFacilityIds, highlightedRoomIds, filterActive }: Options) {
   // ------------------------------------------------------------ selection
   const shownRoom = useRef<{ diorama: Diorama | null; id: string | null }>({ diorama: null, id: null })
   useEffect(() => {
@@ -33,7 +34,7 @@ export function useBuildingHighlights({ diorama, frame, scene, floors, facilitie
   // Rooms that match the facility filter (#160), and where highlighted facilities stand.
   const facilityAreas = useMemo(() => facilityHighlights(scene, frame, floors.map((floor) => floor.id), facilities, highlightedFacilityIds ?? []), [scene, frame, floors, facilities, highlightedFacilityIds])
   const matchedRooms = useMemo(() => new Set([...highlightedRoomIds ?? [], ...facilityAreas.roomIds]), [highlightedRoomIds, facilityAreas])
-  const filtering = matchedRooms.size > 0 || facilityAreas.patches.features.length > 0
+  const filtering = filterActive || matchedRooms.size > 0 || facilityAreas.patches.features.length > 0
   useEffect(() => {
     diorama?.setMatched(matchedRooms, filtering)
   }, [diorama, matchedRooms, filtering])

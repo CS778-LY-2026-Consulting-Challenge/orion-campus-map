@@ -1,6 +1,6 @@
 import { layoutMarkers, type MarkerBox } from './markerLayout'
 
-export type DensityMarker = MarkerBox & { required: boolean; group: string }
+export type DensityMarker = MarkerBox & { required: boolean; matchesFilter: boolean; group: string }
 
 /** Budgets scale with viewport area; zoom is relative to fitting the floor. */
 export function markerDensity(width: number, height: number, relativeZoom: number) {
@@ -13,7 +13,7 @@ export function markerDensity(width: number, height: number, relativeZoom: numbe
 export function visibleMarkers(markers: DensityMarker[], width: number, height: number, relativeZoom: number, filtering: boolean): MarkerBox[] {
   const { budget, gap } = markerDensity(width, height, relativeZoom)
   const onscreen = (m: MarkerBox) => m.x + m.halfWidth >= 0 && m.y + m.halfHeight >= 0 && m.x - m.halfWidth <= width && m.y - m.halfHeight <= height
-  const candidates = markers.filter(onscreen)
+  const candidates = markers.filter(onscreen).filter((marker) => !filtering || marker.matchesFilter)
   const placed = layoutMarkers(candidates.filter((m) => m.required)).filter(onscreen)
   if (filtering) return placed
   // Round-robin categories so a floor with many stairs cannot consume the budget.
