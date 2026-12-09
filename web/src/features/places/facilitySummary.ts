@@ -3,7 +3,6 @@ import { isOpenStudySpace, isRestricted } from '../../shared/placeEligibility'
 import { facilityTypeLabels, roomKindLabels } from '../../shared/placeLabels'
 import { facilityTypeSchema, type Facility, type Room } from '../../shared/types'
 import { facilityTypeIcons, markerState, markerStateLabels } from '../../map/floor3d/facilityState'
-import { isDemo } from './demoFacilities'
 
 /**
  * One row of a building or floor summary: one type of Added facility, or one
@@ -24,10 +23,8 @@ export type SummaryCategory = {
 }
 
 export function summarizeFacilities(facilities: Facility[]) {
-  const real = facilities.filter((facility) => !isDemo(facility))
-  const demo = facilities.filter(isDemo)
   const categories = facilityTypeSchema.options.map((type): SummaryCategory => {
-    const members = real.filter((facility) => facility.type === type)
+    const members = facilities.filter((facility) => facility.type === type)
     const summary = (['working', 'not-working', 'unknown', 'absent'] as const)
       .map((state) => ({ state, count: members.filter((facility) => markerState(facility.state) === state).length }))
       .filter(({ count }) => count > 0)
@@ -37,7 +34,7 @@ export function summarizeFacilities(facilities: Facility[]) {
       ids: members.map((facility) => facility.id), members, count: members.length, summary,
     }
   }).filter(({ count }) => count > 0)
-  return { real, demo, categories, total: real.length }
+  return { categories, total: facilities.length }
 }
 
 /** The rooms students look for, as the filter offers them: open study spaces and toilets the public can use. */

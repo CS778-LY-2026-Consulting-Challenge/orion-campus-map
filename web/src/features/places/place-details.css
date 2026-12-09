@@ -247,9 +247,7 @@
 .room-facility-status.is-working { color: var(--primary); }
 .room-facility-status.is-not-working, .room-facility-status.is-absent { color: var(--state-not-working-ink); }
 .room-facility-chevron { transform: rotate(180deg); flex: none; }
-.room-facility-empty, .room-demo-facilities { color: var(--ink-muted); font-size: 13px; }
-.room-demo-facilities { margin-top: 12px; }
-.room-demo-facilities summary { padding: 10px 0; cursor: pointer; }
+.room-facility-empty { color: var(--ink-muted); font-size: 13px; }
 .place-return { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--primary); font-size: 12px !important; margin-bottom: 8px; }
 .room-facility-updated { font-size: 11px; color: var(--ink-muted); }
  .facility-category-rows button[aria-pressed="true"] { background: var(--state-working-card); border-radius: 12px; }

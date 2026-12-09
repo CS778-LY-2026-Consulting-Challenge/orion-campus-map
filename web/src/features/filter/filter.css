@@ -108,4 +108,3 @@
 .filter-tag.is-absent { border: 1.5px dashed var(--presence-absent-ink); background: var(--presence-absent-chip); color: var(--presence-absent-ink); }
 .filter-tag.is-room { border: 1.5px solid var(--divider); background: var(--surface-raised); color: var(--ink); }
 .filter-tag-state { margin-left: 1px; }
-.filter-tag-demo { font-weight: 600; opacity: 0.8; }

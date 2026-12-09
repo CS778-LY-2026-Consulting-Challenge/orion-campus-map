@@ -11,11 +11,11 @@ it('requires more than 24 hours, including reports one millisecond beyond the bo
   expect(facilityReviewReason(record('boundary', REVIEW_AFTER_MS), now)).toBeNull()
   expect(facilityReviewReason(record('old', REVIEW_AFTER_MS + 1), now)).toBe('overdue')
 })
-it('separates unknown records and excludes demos from overdue targets', () => {
+it('separates unknown records from overdue targets', () => {
   const recent = record('recent', 1)
   const old = record('old', REVIEW_AFTER_MS * 2)
   const unknown = { ...recent, id: 'unknown', state: { presence: 'unknown' as const, condition: 'unknown' as const, updatedAt: null } }
-  const groups = facilityReviewGroups([recent, old, unknown, record('demo-old', REVIEW_AFTER_MS * 2)], now)
+  const groups = facilityReviewGroups([recent, old, unknown], now)
   expect(groups.overdue.map(({ id }) => id)).toEqual(['old'])
   expect(groups.unknown.map(({ id }) => id)).toEqual(['unknown'])
 })

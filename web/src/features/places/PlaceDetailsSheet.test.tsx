@@ -153,14 +153,12 @@ it('lists all recorded room facilities and their states without requiring a map 
   const details = resolvePlaceDetails({ kind: 'room', id: building.rooms[0].id }, building, [])!
   const other: Facility = { ...facility, id: 'printer', type: 'other', name: 'Printer', state: { condition: 'not-working', presence: 'present', updatedAt: null } }
   const elsewhere: Facility = { ...facility, id: 'elsewhere', name: 'Outside this room', roomId: null }
-  const demo: Facility = { ...facility, id: 'demo-example', name: 'Example only (demo)' }
-  const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} facilityCollection={{ facilities: [facility, other, elsewhere, demo], status: 'ready', retry: () => {} }} onSelectFacility={() => {}} onClose={() => {}} />)
+  const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} facilityCollection={{ facilities: [facility, other, elsewhere], status: 'ready', retry: () => {} }} onSelectFacility={() => {}} onClose={() => {}} />)
   expect(html).toContain('Recorded facilities <span>2</span>')
   expect(html).toContain('Bottle refill')
   expect(html).toContain('Printer')
   expect(html).toContain('Not working')
   expect(html).not.toContain('Outside this room')
-  expect(html).toContain('Demo examples')
   expect(html).not.toContain('class="place-states"')
 })
 

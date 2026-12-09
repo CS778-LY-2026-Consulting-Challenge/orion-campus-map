@@ -69,17 +69,12 @@ function CategoryRows({ categories, rooms, highlightedIds, onHighlight }: {
 }
 
 export function FacilityList({ facilities, onSelect, onHighlight, highlightedIds = [], rooms = [] }: Props) {
-  const { real, demo, categories, total } = summarizeFacilities(facilities)
+  const { categories, total } = summarizeFacilities(facilities)
   return <section className="room-facilities" aria-label="Facilities at this place">
     <h3>Recorded facilities <span>{total}</span></h3>
     {total === 0 ? <p className="room-facility-empty">No facilities recorded yet.</p>
       : onHighlight ? <CategoryRows categories={categories} rooms={rooms} highlightedIds={highlightedIds} onHighlight={onHighlight} />
-        : <FacilityRows facilities={real} onSelect={onSelect} />}
-    {demo.length > 0 && <details className="room-demo-facilities">
-      <summary>More information</summary>
-      <p>Demo examples · {demo.length} · not included in recorded totals</p>
-      <FacilityRows facilities={demo} onSelect={onSelect} />
-    </details>}
+        : <FacilityRows facilities={facilities} onSelect={onSelect} />}
   </section>
 }
 

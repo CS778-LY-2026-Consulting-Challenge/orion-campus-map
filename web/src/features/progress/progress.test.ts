@@ -9,8 +9,8 @@ const facility = (id: string, extra: Partial<Facility> = {}): Facility => ({
   state: { presence: 'present', condition: 'working', updatedAt: new Date(now).toISOString() }, ...extra,
 })
 
-it('counts individual real records including Other, without a category-completion target', () => {
-  const result = floorInformation([facility('one'), facility('two'), facility('printer', { type: 'other' }), facility('demo-example'), facility('other-floor', { floorId: 'f2' })], 'f1', now)
+it('counts individual records including Other, without a category-completion target', () => {
+  const result = floorInformation([facility('one'), facility('two'), facility('printer', { type: 'other' }), facility('other-floor', { floorId: 'f2' })], 'f1', now)
   expect(result.recorded).toHaveLength(3)
   expect(result.recentlyChecked).toHaveLength(3)
   expect(result.needsCheck).toHaveLength(0)

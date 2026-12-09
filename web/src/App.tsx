@@ -6,7 +6,6 @@ import { loadBuilding, loadCampusMap, type CampusMapData } from './map/adapter'
 import { CampusMap, type CampusMapHandle } from './map/campus/CampusMap'
 import { START_VIEW, type CampusView } from './map/campus/view'
 import { Building3D } from './map/floor3d/Building3D'
-import { demoFacilitiesFor, isDemo } from './features/places/demoFacilities'
 import { resolvePlaceDetails } from './features/places/placeDetails'
 import { useSharedFacilities } from './features/places/sharedFacilities'
 import { BuildingOverviewSheet } from './features/places/BuildingOverviewSheet'
@@ -56,11 +55,9 @@ function App() {
   // refresh (#146, #147) shows while the card is open.
   const [place, setPlace] = useState<{ selection: NonNullable<MapSelection>; showDetails: boolean } | null>(null)
   const shared = useSharedFacilities(building?.building.id ?? null)
-  // The facilities of the open building: the saved ones, then the demo ones
-  // until #133 replaces them. Floor progress (#179) and the filter read this
-  // list, so they follow each added facility and each state change.
-  const demoFacilities = useMemo(() => building ? demoFacilitiesFor(building) : [], [building])
-  const facilities = useMemo(() => [...shared.facilities, ...demoFacilities], [shared.facilities, demoFacilities])
+  // The saved facilities of the open building. Floor progress (#179) and the
+  // filter read this list, so they follow each added facility and each state change.
+  const facilities = shared.facilities
   const details = place && building && resolvePlaceDetails(place.selection, building, facilities)
   const showingDetails = details !== null && place?.showDetails === true
   const [addedNotice, setAddedNotice] = useState(false)
@@ -316,7 +313,7 @@ function App() {
                   const item = details.item
                   startAdding({ floorId: item.floorId, roomId: details.kind === 'room' ? item.id : details.room?.id ?? null, point: item.point }, 'types')
                 } : undefined}
-                onUpdateState={details.kind === 'facility' && !isDemo(details.item)
+                onUpdateState={details.kind === 'facility'
                   ? (change, requestId) => shared.updateState(details.item.id, change, requestId)
                   : undefined}>
                 {mapActions}

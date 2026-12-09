@@ -3,7 +3,6 @@ import { Icon } from '../../shared/brand'
 import { facilityTypeLabels } from '../../shared/placeLabels'
 import { facilityTypeSchema, type BuildingData, type Facility, type FacilityType, type PickedLocation } from '../../shared/types'
 import { useFacilitySubmission } from './useFacilitySubmission'
-import { isDemo } from '../places/demoFacilities'
 import { describeLocation } from './location'
 import '../places/place-details.css'
 import './add.css'
@@ -32,7 +31,7 @@ export function AddLocationSheet({ building, location, entry, facilities, onClos
   const facilityName = type === 'other' ? name.trim() : type ? facilityTypeLabels[type] : ''
   const choosingLocation = screen === 'review' && !shownLocation
   const duplicate = shownLocation && type !== null && facilities.some((item) =>
-    item.type === type && !isDemo(item)
+    item.type === type
     && (type !== 'other' || item.name.trim().toLowerCase() === facilityName.toLowerCase())
     && item.floorId === shownLocation.floorId
     && Math.hypot((item.point[0] - shownLocation.point[0]) * Math.cos(shownLocation.point[1] * Math.PI / 180), item.point[1] - shownLocation.point[1]) * 111_320 < 4,
