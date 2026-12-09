@@ -17,7 +17,7 @@ public class Facility
     public string? Details { get; set; }
     public double Lng { get; set; }
     public double Lat { get; set; }
-    /// <summary>How many alike facilities the group holds, 1 to 999. Fixed once added.</summary>
+    /// <summary>How many alike facilities the group holds, 1 to 999. Correctable with an edit.</summary>
     public int Quantity { get; set; } = 1;
     /// <summary>
     /// For a group, not-working means some were found not working, not all.
@@ -29,6 +29,8 @@ public class Facility
     /// some do not, null when nobody counted.
     /// </summary>
     public int? FaultyCount { get; set; }
+    /// <summary>Confirmed working units in a partial report; null for older reports.</summary>
+    public int? WorkingCount { get; set; }
     /// <summary>When the shown state was reported; null until someone reports it. A move leaves it as it is.</summary>
     public DateTime? UpdatedAt { get; set; }
     /// <summary>A removed facility, or an undone addition. Removed facilities are not listed.</summary>
@@ -43,7 +45,7 @@ public class Facility
     public int Version { get; set; } = 1;
 
     public FacilitySnapshot Snapshot() =>
-        new(Condition, Presence, UpdatedAt, Removed, FloorId, RoomId, Lng, Lat, Quantity, FaultyCount, RemovedAt);
+        new(Condition, Presence, UpdatedAt, Removed, FloorId, RoomId, Lng, Lat, Quantity, FaultyCount, RemovedAt, WorkingCount);
 
     /// <param name="at">When the snapshot is restored: the removal time of an undone addition.</param>
     public void Restore(FacilitySnapshot snapshot, DateTime at)
@@ -51,6 +53,7 @@ public class Facility
         Condition = snapshot.Condition;
         Presence = snapshot.Presence;
         UpdatedAt = snapshot.UpdatedAt;
+        WorkingCount = snapshot.WorkingCount;
         Removed = snapshot.Removed;
         RemovedAt = snapshot.Removed ? snapshot.RemovedAt ?? at : null;
         // Snapshots from before a facility could be moved hold no position;
@@ -89,7 +92,7 @@ public class Facility
 /// </summary>
 public record FacilitySnapshot(string Condition, string Presence, DateTime? UpdatedAt, bool Removed,
     string? FloorId = null, string? RoomId = null, double? Lng = null, double? Lat = null,
-    int? Quantity = null, int? FaultyCount = null, DateTime? RemovedAt = null);
+    int? Quantity = null, int? FaultyCount = null, DateTime? RemovedAt = null, int? WorkingCount = null);
 
 /// <summary>
 /// One change to a facility. Rows are only ever added. An undo restores the
@@ -101,7 +104,7 @@ public class FacilityEvent
     public long Id { get; set; }
     public Guid FacilityId { get; set; }
     public Facility Facility { get; set; } = null!;
-    /// <summary>added, state, moved, removed or undo.</summary>
+    /// <summary>added, state, moved, edited, removed or undo.</summary>
     public required string Kind { get; set; }
     /// <summary>student or team. Nothing else about who made it is stored.</summary>
     public required string Actor { get; set; }

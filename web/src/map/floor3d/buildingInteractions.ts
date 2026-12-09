@@ -20,6 +20,7 @@ export type BuildingActions = {
   selectRoom: (room: RoomPlan) => void
   pick: (floor: number, point: XY) => void
   onClose: () => void
+  onCameraGesture: () => void
 }
 
 type Options = {
@@ -55,6 +56,7 @@ export function bindBuildingInteractions({ map, diorama, frame, scene, count, po
       if (pointers.size === 0) suppressPointerClick.current = false
       pointers.add(e.pointerId)
       if (pointers.size > 1) {
+        actions.current.onCameraGesture()
         drag = null
         suppressPointerClick.current = true
         map.getCanvas().style.cursor = ''
@@ -69,6 +71,7 @@ export function bindBuildingInteractions({ map, diorama, frame, scene, count, po
       const dy = e.clientY - drag.y
       if (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return
       if (!drag.moved) {
+        actions.current.onCameraGesture()
         suppressPointerClick.current = true
         hover(null)
         cancelCollapse()
@@ -137,6 +140,7 @@ export function bindBuildingInteractions({ map, diorama, frame, scene, count, po
     }
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
+      actions.current.onCameraGesture()
       cancelAnimationFrame(cameraRaf.current)
       const rect = surface.getBoundingClientRect()
       const px = { x: e.clientX - rect.left, y: e.clientY - rect.top }

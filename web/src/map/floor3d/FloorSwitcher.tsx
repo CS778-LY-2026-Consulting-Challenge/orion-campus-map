@@ -9,6 +9,8 @@ import { Icon } from '../../shared/brand'
 type Props = {
   /** Floor names, bottom floor first. */
   names: string[]
+  /** Re-reveal the active floor when the mobile picker opens. */
+  expanded?: boolean
   focus: number | null
   inside: boolean
   /** Floors with a highlighted facility. */
@@ -21,11 +23,23 @@ type Props = {
   counts?: number[]
 }
 
-export function FloorSwitcher({ names, focus, inside, marked, onPreview, onEnter, onStep, counts }: Props) {
+export function FloorSwitcher({ names, focus, inside, marked, onPreview, onEnter, onStep, counts, expanded = true }: Props) {
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [focus])
+    const element = list.current
+    if (!element) return
+    const revealCurrent = () => {
+      const current = element.querySelector<HTMLElement>('[aria-pressed="true"]')
+      if (!current || element.clientHeight === 0) return
+      const viewport = element.getBoundingClientRect(), target = current.getBoundingClientRect()
+      if (target.top < viewport.top || target.bottom > viewport.bottom) element.scrollTop += target.top - viewport.top - (viewport.height - target.height) / 2
+      if (target.left < viewport.left || target.right > viewport.right) element.scrollLeft += target.left - viewport.left - (viewport.width - target.width) / 2
+    }
+    const observer = new ResizeObserver(revealCurrent)
+    observer.observe(element)
+    revealCurrent()
+    return () => observer.disconnect()
+  }, [focus, expanded])
 
   const top = names.length - 1
   return (

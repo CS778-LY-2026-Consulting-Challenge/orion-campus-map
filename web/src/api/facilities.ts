@@ -2,12 +2,14 @@
 // are checked with the shared schemas here; code that calls these functions
 // trusts the types.
 import { z } from 'zod'
+import { canonicalFacilityType } from '../shared/facilityType'
 import {
   facilitySchema,
   facilityTypeSchema,
   facilityUpdateSchema,
   removalReceiptSchema,
   type Facility,
+  type FacilityEdit,
   type FacilityUpdate,
   type NewFacility,
   type PickedLocation,
@@ -119,11 +121,7 @@ const knownTypeSchema = z.object({ type: facilityTypeSchema })
 // Older APIs stored these default names as Other before dedicated types existed.
 // Normalize once at the API boundary so lists, filters and map markers agree.
 const responseFacilitySchema = facilitySchema.transform((facility): Facility => {
-  if (facility.type !== 'other') return facility
-  const name = facility.name.trim().toLowerCase()
-  const type = name === 'printer' ? 'printer'
-    : name === 'vending machine' ? 'vending' : 'other'
-  return { ...facility, type }
+  return { ...facility, type: canonicalFacilityType(facility.type, facility.name) }
 })
 
 const facilityPath = (facilityId: string) => `/api/facilities/${encodeURIComponent(facilityId)}`
@@ -137,7 +135,7 @@ const facilityPath = (facilityId: string) => `/api/facilities/${encodeURICompone
  */
 export async function listFacilities(buildingId: string, signal?: AbortSignal): Promise<Facility[]> {
   const types = facilityTypeSchema.options.join(',')
-  const body = await request(`/api/buildings/${encodeURIComponent(buildingId)}/facilities?types=${types}&includeGroups=true`, { signal })
+  const body = await request(`/api/buildings/${encodeURIComponent(buildingId)}/facilities?types=${types}&includeGroups=true&includePartial=true`, { signal })
   return z.array(responseFacilitySchema).parse(z.array(z.unknown()).parse(body).filter((item) => knownTypeSchema.safeParse(item).success))
 }
 
@@ -156,6 +154,11 @@ export async function updateFacilityState(facilityId: string, version: number, c
 export async function moveFacility(facilityId: string, version: number, location: PickedLocation, requestId: string): Promise<Facility> {
   const body = await request(`${facilityPath(facilityId)}/location`, sendJson('PATCH', location, requestId, version))
   return responseFacilitySchema.parse(body)
+}
+
+/** Corrects the total and location together, preserving the event history. */
+export async function editFacility(facilityId: string, version: number, edit: FacilityEdit, requestId: string): Promise<Facility> {
+  return responseFacilitySchema.parse(await request(facilityPath(facilityId), sendJson('PATCH', edit, requestId, version)))
 }
 
 /** Takes a whole group off the map for everyone, such as one added by mistake. The team can undo it (#148). */

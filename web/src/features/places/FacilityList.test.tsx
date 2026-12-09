@@ -33,3 +33,10 @@ it('shows the same category selection when the list is recreated on another view
   expect(render([])).toContain('aria-pressed="false"')
   expect(render([])).not.toContain('Microwave highlighted on the map.')
 })
+
+it('counts only checked working units in partial groups, leaving unchecked units unknown', () => {
+  const partial: Facility = { ...facility, quantity: 8, state: { condition: 'partial', presence: 'present', workingCount: 6, faultyCount: 0, updatedAt: null } }
+  const render = (item: Facility) => renderToStaticMarkup(<FacilityList facilities={[item]} onSelect={() => {}} onHighlight={() => {}} />)
+  expect(render(partial)).toContain('6 working · 2 unknown')
+  expect(render({ ...partial, state: { ...partial.state, faultyCount: 2 } })).toContain('6 working · 2 not working')
+})

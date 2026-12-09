@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { newFacilitySchema, stateChangeSchema } from './types'
+import { facilitySchema, newFacilitySchema, stateChangeSchema } from './types'
 
 it('takes only the three reports: all working, some not working with how many, or not there', () => {
   expect(stateChangeSchema.safeParse({ condition: 'working', presence: 'present', faultyCount: 0 }).success).toBe(true)
@@ -24,4 +24,14 @@ it('needs a whole quantity from 1 to 999, and no more not working than that', ()
   expect(newFacilitySchema.safeParse({ ...facility, initialState: { condition: 'not-working', faultyCount: 9 } }).success).toBe(false)
   expect(newFacilitySchema.safeParse({ ...facility, initialState: { condition: 'not-working', faultyCount: 8 } }).success).toBe(true)
   expect(newFacilitySchema.safeParse({ ...facility, initialState: { condition: 'working', faultyCount: 0 } }).success).toBe(true)
+})
+
+
+it('requires consistent checked counts for a partial facility response', () => {
+  const response = { ...facility, id: 'group', version: 2, state: { condition: 'partial', presence: 'present', workingCount: 6, faultyCount: 2, updatedAt: null } }
+  expect(facilitySchema.safeParse(response).success).toBe(true)
+  expect(facilitySchema.safeParse({ ...response, state: { ...response.state, workingCount: null } }).success).toBe(false)
+  expect(facilitySchema.safeParse({ ...response, state: { ...response.state, faultyCount: 3 } }).success).toBe(false)
+  expect(newFacilitySchema.safeParse({ ...facility, initialState: { condition: 'partial', workingCount: 6, faultyCount: 2 } }).success).toBe(true)
+  expect(newFacilitySchema.safeParse({ ...facility, initialState: { condition: 'partial', workingCount: 8, faultyCount: 0 } }).success).toBe(false)
 })

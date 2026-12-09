@@ -12,18 +12,19 @@ namespace Orion.Api.Facilities;
 // web/src/shared/types.ts. The contract is in docs/guides/shared-saving-api.md.
 
 /// <summary>What was found when a facility was added: not checked, all working, or some not working.</summary>
-public record InitialStateRequest(string? Condition, int? FaultyCount);
+public record InitialStateRequest(string? Condition, int? FaultyCount, int? WorkingCount = null);
 /// <summary>A page from before groups sends no quantity or initial state: it adds one facility, not checked.</summary>
 public record NewFacilityRequest(string? Type, string? FloorId, string? RoomId, double[]? Point, string? Name, string? Details,
     int? Quantity = null, InitialStateRequest? InitialState = null);
-public record StateChangeRequest(string? Condition, string? Presence, int? FaultyCount);
+public record StateChangeRequest(string? Condition, string? Presence, int? FaultyCount, int? WorkingCount = null);
+public record FacilityEditRequest(int? Quantity, string? FloorId, string? RoomId, double[]? Point);
 public record LocationChangeRequest(string? FloorId, string? RoomId, double[]? Point);
 
-public record StateResponse(string Condition, string Presence, int? FaultyCount, DateTime? UpdatedAt);
+public record StateResponse(string Condition, string Presence, int? FaultyCount, DateTime? UpdatedAt, int? WorkingCount);
 public record FacilityResponse(Guid Id, string Type, string FloorId, string? RoomId, double[] Point, string Name, string? Details,
     int Quantity, int Version, StateResponse State);
 public record RemovalResponse(Guid Id, bool Removed, DateTime RemovedAt, int Version);
-public record StateValues(string Condition, string Presence, int? FaultyCount);
+public record StateValues(string Condition, string Presence, int? FaultyCount, int? WorkingCount);
 public record FacilityUpdateResponse(string Id, Guid FacilityId, string FacilityName, string Kind, StateValues? Previous, StateValues? Next, string By, DateTime At);
 
 /// <summary>The floors of each building that the app shows. Hidden floors (#77) are not listed, so nothing can be added on them.</summary>
@@ -59,6 +60,7 @@ public static class FacilityEndpoints
         app.MapPost("/api/facilities", AddFacility).RequireRateLimiting(WritePolicy);
         app.MapPatch("/api/facilities/{id:guid}/state", UpdateState).RequireRateLimiting(WritePolicy);
         app.MapPatch("/api/facilities/{id:guid}/location", MoveFacility).RequireRateLimiting(WritePolicy);
+        app.MapPatch("/api/facilities/{id:guid}", EditFacility).RequireRateLimiting(WritePolicy);
         app.MapDelete("/api/facilities/{id:guid}", RemoveFacility).RequireRateLimiting(WritePolicy);
         app.MapGet("/api/updates", RecentUpdates).RequireRateLimiting(TeamPolicy);
         app.MapPost("/api/updates/{id:long}/undo", Undo).RequireRateLimiting(TeamPolicy);
@@ -70,13 +72,13 @@ public static class FacilityEndpoints
     /// before groups is sent single facilities only, so it never shows eight
     /// microwaves as one.
     /// </param>
-    static async Task<IResult> ListFacilities(string buildingId, string? types, bool? includeGroups, OrionDb db, CancellationToken cancel)
+    static async Task<IResult> ListFacilities(string buildingId, string? types, bool? includeGroups, bool? includePartial, OrionDb db, CancellationToken cancel)
     {
         // Only current types: a team undo can make an older toilet or study row current again.
         var shown = Types.Intersect(types?.Split(',') ?? TypesForOlderPages).ToArray();
         var groups = includeGroups == true;
         var facilities = await db.Facilities
-            .Where(f => f.BuildingId == buildingId && !f.Removed && shown.Contains(f.Type) && (groups || f.Quantity == 1))
+            .Where(f => f.BuildingId == buildingId && !f.Removed && shown.Contains(f.Type) && (groups || f.Quantity == 1) && (includePartial == true || f.Condition != "partial"))
             .OrderBy(f => f.FloorId).ThenBy(f => f.Name)
             .ToListAsync(cancel);
         return Results.Ok(facilities.Select(ToResponse));
@@ -118,8 +120,8 @@ public static class FacilityEndpoints
         if (problem is not null) return Error(StatusCodes.Status400BadRequest, "invalid", problem);
 
         var save = requestId is { } key
-            ? new SaveRequest(key, Fingerprint("add", request.Type, request.FloorId, request.RoomId, request.Point![0], request.Point[1], name, details,
-                quantity, initial.Condition, initial.FaultyCount))
+            ? new SaveRequest(key, Fingerprint(["add", request.Type, request.FloorId, request.RoomId, request.Point![0], request.Point[1], name, details,
+                quantity, initial.Condition, initial.FaultyCount, .. (initial.WorkingCount is { } working ? new object?[] { working } : [])]))
             : null;
         if (save is not null && await Repeat(db, save, cancel) is { } answer) return answer;
 
@@ -141,6 +143,7 @@ public static class FacilityEndpoints
             Condition = initial.Condition!,
             Presence = "present",
             FaultyCount = initial.FaultyCount,
+            WorkingCount = initial.Condition == "working" ? quantity : initial.WorkingCount,
             UpdatedAt = initial.Condition == "unknown" ? null : now,
             Version = 1,
         };
@@ -180,10 +183,9 @@ public static class FacilityEndpoints
     {
         if (!TryReadRequestId(http, out var requestId)) return InvalidRequestId();
         if (ReadExpectedVersion(http, out var expected) is { } refused) return refused;
-        if (StateProblem(change, MaxQuantity) is { } problem) return Error(StatusCodes.Status400BadRequest, "invalid", problem);
 
         var save = requestId is { } key
-            ? new SaveRequest(key, Fingerprint("state", id, expected, change.Condition, change.Presence, change.FaultyCount))
+            ? new SaveRequest(key, Fingerprint(["state", id, expected, change.Condition, change.Presence, change.FaultyCount, .. (change.WorkingCount is { } working ? new object?[] { working } : [])]))
             : null;
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancel);
@@ -200,6 +202,7 @@ public static class FacilityEndpoints
         facility.Condition = change.Condition!;
         facility.Presence = change.Presence!;
         facility.FaultyCount = change.FaultyCount;
+        facility.WorkingCount = change.Condition == "working" ? facility.Quantity : change.WorkingCount;
         facility.UpdatedAt = Now(clock);
         return await SaveChange(db, transaction, facility, "state", before, facility.UpdatedAt.Value, save, cancel, () => Results.Ok(ToResponse(facility)));
     }
@@ -237,6 +240,47 @@ public static class FacilityEndpoints
         facility.Lng = request.Point![0];
         facility.Lat = request.Point[1];
         return await SaveChange(db, transaction, facility, "moved", before, Now(clock), save, cancel, () => Results.Ok(ToResponse(facility)));
+    }
+
+    /// <summary>Corrects the total and location atomically. A changed total invalidates the current report, not its history.</summary>
+    static async Task<IResult> EditFacility(Guid id, FacilityEditRequest request, HttpRequest http, ShownFloorsOptions shownFloors, OrionDb db, TimeProvider clock, CancellationToken cancel)
+    {
+        if (!TryReadRequestId(http, out var requestId)) return InvalidRequestId();
+        if (ReadExpectedVersion(http, out var expected) is { } refused) return refused;
+        if (request.Quantity is not { } quantity || quantity is < 1 or > MaxQuantity)
+            return Error(StatusCodes.Status400BadRequest, "invalid", $"The quantity must be a whole number from 1 to {MaxQuantity}.");
+        var save = requestId is { } key
+            ? new SaveRequest(key, Fingerprint("edit", id, expected, quantity, request.FloorId, request.RoomId, request.Point))
+            : null;
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancel);
+        var facility = await LockFacility(db, id, cancel);
+        if (facility is null) return NotFound();
+        if (save is not null && await Repeat(db, save, cancel) is { } answer) return answer;
+        if (facility.Removed) return NotFound();
+        if (facility.Version != expected) return VersionConflict();
+        var floorShown = shownFloors.TryGetValue(facility.BuildingId, out var floors) && floors.Contains(request.FloorId);
+        if (PositionProblem(floorShown, request.FloorId, request.RoomId, request.Point) is { } problem)
+            return Error(StatusCodes.Status400BadRequest, "invalid", problem);
+        if (facility.Quantity == quantity && facility.FloorId == request.FloorId && facility.RoomId == request.RoomId
+            && facility.Lng == request.Point![0] && facility.Lat == request.Point[1])
+            return Results.Ok(ToResponse(facility));
+
+        var before = facility.Snapshot();
+        if (facility.Quantity != quantity)
+        {
+            facility.Quantity = quantity;
+            facility.Condition = "unknown";
+            facility.Presence = "unknown";
+            facility.FaultyCount = null;
+            facility.WorkingCount = null;
+            facility.UpdatedAt = null;
+        }
+        facility.FloorId = request.FloorId!;
+        facility.RoomId = request.RoomId;
+        facility.Lng = request.Point![0];
+        facility.Lat = request.Point[1];
+        return await SaveChange(db, transaction, facility, "edited", before, Now(clock), save, cancel, () => Results.Ok(ToResponse(facility)));
     }
 
     /// <summary>
@@ -307,22 +351,21 @@ public static class FacilityEndpoints
         null;
 
     /// <summary>Why a new facility's initial state is not one of not checked, all working, or 1 to its quantity not working.</summary>
-    static string? InitialStateProblem(InitialStateRequest initial, int quantity) => (initial.Condition, initial.FaultyCount) switch
+    static string? InitialStateProblem(InitialStateRequest initial, int quantity) => (initial.Condition, initial.FaultyCount, initial.WorkingCount) switch
     {
-        ("unknown", null) or ("working", 0) => null,
-        ("not-working", { } faulty) when faulty >= 1 && faulty <= quantity => null,
-        ("not-working", { } faulty) when faulty > quantity => "More cannot be not working than the quantity.",
-        _ => "Say it is not checked (unknown, no count), all working (working, 0) or some not working (not-working, 1 to the quantity).",
+        ("unknown", null, null) or ("working", 0, null) => null,
+        ("partial", { } faulty, { } working) when working >= 1 && working < quantity && faulty >= 0 && faulty <= quantity - working => null,
+        ("not-working", { } faulty, null) when faulty >= 1 && faulty <= quantity => null,
+        ("not-working", { } faulty, null) when faulty > quantity => "More cannot be not working than the quantity.",
+        _ => "Choose not checked, all working, partly available with checked counts, or not working. Counts must fit the total.",
     };
 
-    /// <summary>Why a report is not one of all working, some not working, or none there.</summary>
-    static string? StateProblem(StateChangeRequest change, int quantity) => (change.Condition, change.Presence, change.FaultyCount) switch
-    {
-        ("working", "present", 0) or ("unknown", "absent", null) => null,
-        ("not-working", "present", { } faulty) when faulty >= 1 && faulty <= quantity => null,
-        ("not-working", "present", { } faulty) when faulty > quantity => "More cannot be not working than the quantity.",
-        _ => "Report all working (working, present, 0), some not working (not-working, present, 1 to the quantity) or not there (unknown, absent, no count).",
-    };
+    /// <summary>A partial report records checked working units; unchecked units never become working by subtraction.</summary>
+    static string? StateProblem(StateChangeRequest change, int quantity) =>
+        change.Presence == "present" ? InitialStateProblem(new InitialStateRequest(change.Condition, change.FaultyCount, change.WorkingCount), quantity)
+            ?? (change.Condition == "unknown" ? "Choose what you checked, or cancel without changing the report." : null)
+        : change is { Condition: "unknown", Presence: "absent", FaultyCount: null, WorkingCount: null } ? null
+        : "Report working, partly available, not working, or not there, with counts that fit the total.";
 
     static async Task<IResult> RecentUpdates(string? building, HttpRequest http, TeamOptions team, OrionDb db, CancellationToken cancel)
     {
@@ -399,12 +442,12 @@ public static class FacilityEndpoints
 
     static FacilityResponse ToResponse(Facility f) => new(
         f.Id, f.Type, f.FloorId, f.RoomId, [f.Lng, f.Lat], f.Name, f.Details, f.Quantity, f.Version,
-        new StateResponse(f.Condition, f.Presence, f.FaultyCount, f.UpdatedAt));
+        new StateResponse(f.Condition, f.Presence, f.FaultyCount, f.UpdatedAt, f.WorkingCount));
 
     static RemovalResponse Receipt(Facility f) => new(f.Id, true, f.RemovedAt!.Value, f.Version);
 
     static StateValues? Values(FacilitySnapshot snapshot) =>
-        snapshot.Removed ? null : new StateValues(snapshot.Condition, snapshot.Presence, snapshot.FaultyCount);
+        snapshot.Removed ? null : new StateValues(snapshot.Condition, snapshot.Presence, snapshot.FaultyCount, snapshot.WorkingCount);
 
     public static IResult Error(int status, string error, string message) =>
         Results.Json(new { error, message }, statusCode: status);

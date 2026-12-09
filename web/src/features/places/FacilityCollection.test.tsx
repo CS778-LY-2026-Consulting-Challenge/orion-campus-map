@@ -24,27 +24,27 @@ it('keeps heading semantics and exposes standard buttons for card controls', () 
   expect(html).not.toContain('role="button"')
 })
 
-it('keeps the merged floor-progress slot inside the overview and hides it until facilities load', async () => {
+it('shows the guardian status only after facilities have loaded', async () => {
   const { FloorOverviewSheet } = await import('./FloorOverviewSheet')
   const render = (status: 'ready' | 'loading') => renderToStaticMarkup(<FloorOverviewSheet
     floor={{ id: 'test-0', buildingId: 'test', name: '0', order: 0, shape: [] }}
-    floorInfo={<span>Floor progress content</span>} rooms={[]} facilities={[]} highlightedIds={[]} status={status}
-    onRetry={() => {}} onSelect={() => {}} onHighlight={() => {}} onClose={() => {}}>
+    rooms={[]} facilities={[]} status={status}
+    onRetry={() => {}} onOpen={() => {}} onHighlight={() => {}} onClose={() => {}}>
     {null}
   </FloorOverviewSheet>)
-  expect(render('ready')).toContain('Floor progress content')
-  expect(render('loading')).not.toContain('Floor progress content')
+  expect(render('ready')).toContain('Community information check-in')
+  expect(render('loading')).not.toContain('Community information check-in')
 })
 
-it('does not repeat a zero count or an empty list underneath the purple exploration card', async () => {
+it('invites exploration without a redundant zero total', async () => {
   const { FloorOverviewSheet } = await import('./FloorOverviewSheet')
   const html = renderToStaticMarkup(<FloorOverviewSheet
     floor={{ id: 'test-0', buildingId: 'test', name: '0', order: 0, shape: [] }}
-    floorInfo={<button type="button">Add a facility</button>} rooms={[]} facilities={[]} highlightedIds={[]} status="ready"
-    onRetry={() => {}} onSelect={() => {}} onHighlight={() => {}} onClose={() => {}}>{null}</FloorOverviewSheet>)
-  expect(html.match(/Add a facility/g)).toHaveLength(1)
+    onAdd={() => {}} rooms={[]} facilities={[]} status="ready"
+    onRetry={() => {}} onOpen={() => {}} onHighlight={() => {}} onClose={() => {}}>{null}</FloorOverviewSheet>)
+  expect(html).toContain('Add facility')
   expect(html).not.toContain('Recorded facilities')
-  expect(html).not.toContain('No facilities recorded yet')
+  expect(html).toContain('No facility records yet')
   expect(html).not.toContain('floor-summary-actions')
 })
 

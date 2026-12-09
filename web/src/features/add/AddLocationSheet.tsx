@@ -42,6 +42,8 @@ export function AddLocationSheet({ building, location, entry, facilities, onClos
   const [quantity, setQuantity] = useState('1')
   const [usage, setUsage] = useState<Usage>('unknown')
   const [faulty, setFaulty] = useState('1')
+  const [working, setWorking] = useState('1')
+  const [restFaulty, setRestFaulty] = useState(false)
   // The record the student said is a different group. Asked again for any other record, such as after the pin moves.
   const [separateFrom, setSeparateFrom] = useState<string | null>(null)
   const { pending, saving, error, setError, submit } = useFacilitySubmission({ building, onSaved, onLockChange })
@@ -65,6 +67,7 @@ export function AddLocationSheet({ building, location, entry, facilities, onClos
   const initialState = (): InitialState =>
     usage === 'unknown' ? { condition: 'unknown', faultyCount: null }
       : usage === 'working' ? { condition: 'working', faultyCount: 0 }
+        : usage === 'partial' ? { condition: 'partial', workingCount: Number(working), faultyCount: restFaulty ? count - Number(working) : 0 }
         : { condition: 'not-working', faultyCount: group ? Number(faulty) : 1 }
 
   const save = () => {
@@ -123,19 +126,30 @@ export function AddLocationSheet({ building, location, entry, facilities, onClos
             <legend>How many are here?</legend>
             <label className="add-count">
               <input type="number" inputMode="numeric" min={1} max={MAX_QUANTITY} step={1} required aria-label="Total number"
-                value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+                value={quantity} onChange={(event) => {
+                  const value = event.target.value
+                  setQuantity(value)
+                  if (usage === 'partial' && Number(value) <= 1) setUsage('unknown')
+                  setError(null)
+                }} />
               <span>in total, counted as one group</span>
             </label>
           </fieldset>
           <fieldset className="add-field" disabled={locked}>
             <legend>Did you check if {group ? 'they work' : 'it works'}?</legend>
             <div className="add-usage" role="group" aria-label="Usage found">
-              {([['unknown', 'Not checked'], ['working', group ? 'All working' : 'Working'], ['not-working', group ? 'Some not working' : 'Not working']] as const)
+              {([['unknown', 'Not checked'], ['working', group ? 'All working' : 'Working'], ...(group ? [['partial', 'Partly available']] as const : []), ['not-working', group ? 'Some not working' : 'Not working']] as const)
                 .map(([value, label]) => (
                   <button type="button" key={value} aria-pressed={usage === value} onClick={() => setUsage(value)}>{label}</button>
                 ))}
             </div>
             {usage === 'unknown' && <p className="add-help">Saved as here, with usage not checked. Anyone can update it later.</p>}
+            {usage === 'partial' && group && <>
+              <label className="add-count"><input type="number" inputMode="numeric" min={1} max={count - 1} step={1} required aria-label="Number working"
+                value={working} onChange={(event) => setWorking(event.target.value)} /><span>confirmed working</span></label>
+              <label className="state-update-rest"><input type="checkbox" checked={restFaulty} onChange={(event) => setRestFaulty(event.target.checked)} />The rest were checked and are not working</label>
+              {!restFaulty && <p className="add-help">The rest stay unconfirmed.</p>}
+            </>}
             {usage === 'not-working' && group && <>
               <label className="add-count">
                 <input type="number" inputMode="numeric" min={1} max={Number.isInteger(count) ? count : MAX_QUANTITY} step={1} required

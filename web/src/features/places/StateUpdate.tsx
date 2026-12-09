@@ -1,10 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Facility } from '../../shared/types'
 import { Icon } from '../../shared/brand'
+import { useSheetViewport } from './useSheetViewport'
 import { reportFor, reportSummary, saveReport, type SaveReport, type UpdateStatus, type UsageChoice } from './updateChoices'
-
-/** Brings a card that just opened into view: on a phone the details sheet is short. */
-const reveal = (element: HTMLElement | null) => element?.scrollIntoView({ block: 'nearest' })
 
 /**
  * Updating usage from a facility card (#146, design handoff v1.0): one button
@@ -12,15 +10,21 @@ const reveal = (element: HTMLElement | null) => element?.scrollIntoView({ block:
  * many; "none here" is a secondary answer. Closing the card sends nothing.
  * No sign-in is needed.
  */
-export function StateUpdate({ facility, onSave }: { facility: Facility; onSave: SaveReport }) {
-  const [open, setOpen] = useState(false)
+export function StateUpdate({ facility, onSave, onCancel, onSaved, children }: {
+  facility: Facility; onSave: SaveReport; onCancel: () => void; onSaved: () => void; children?: ReactNode
+}) {
+  const sheet = useSheetViewport()
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => { heading.current?.focus() }, [])
   const [choice, setChoice] = useState<UsageChoice | null>(null)
   const [faulty, setFaulty] = useState('1')
+  const [available, setAvailable] = useState('1')
+  const [restFaulty, setRestFaulty] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [status, setStatus] = useState<UpdateStatus>({ phase: 'idle' })
   // The version the student saw when they opened the card. If someone else
   // saves first, the server refuses this save and the card shows theirs.
-  const [seenVersion, setSeenVersion] = useState<number | null>(null)
+  const [seenVersion, setSeenVersion] = useState<number | null>(facility.version)
 
   const { quantity, name } = facility
   const group = quantity > 1
@@ -31,21 +35,12 @@ export function StateUpdate({ facility, onSave }: { facility: Facility; onSave: 
 
   const report = (next: UpdateStatus) => {
     setStatus(next)
-    if (next.phase === 'saved') setOpen(false)
+    if (next.phase === 'saved') onSaved()
     // Refused, so nothing was saved: the next save starts from what the card shows now.
     if (next.phase === 'failed' && !next.retry) setSeenVersion(null)
   }
 
-  const start = () => {
-    setOpen(true)
-    setChoice(null)
-    setFaulty('1')
-    setProblem(null)
-    setStatus({ phase: 'idle' })
-    setSeenVersion(facility.version)
-  }
-
-  const choose = (next: UsageChoice) => {
+  const choose = (next: UsageChoice | null) => {
     setChoice(next)
     setProblem(null)
   }
@@ -61,56 +56,79 @@ export function StateUpdate({ facility, onSave }: { facility: Facility; onSave: 
       setProblem(`Enter how many are not working, from 1 to ${quantity}.`)
       return
     }
+    const working = Number(available)
+    if (choice === 'partial' && !(Number.isInteger(working) && working >= 1 && working < quantity)) {
+      setProblem(`Enter how many work, from 1 to ${quantity - 1}.`)
+      return
+    }
     setProblem(null)
-    void saveReport(reportFor(choice, count), seenVersion ?? facility.version, onSave, report)
+    const change = choice === 'partial'
+      ? { condition: 'partial' as const, presence: 'present' as const, workingCount: working, faultyCount: restFaulty ? quantity - working : 0 }
+      : reportFor(choice, choice === 'all-faulty' ? quantity : count)
+    void saveReport(change, seenVersion ?? facility.version, onSave, report)
   }
 
-  if (!open) return (
-    <section className="state-update" aria-label="Update usage">
-      <button type="button" className="state-update-open" onClick={start}><Icon name="working" size={18} />Update usage</button>
-      {/* Always in the page, so screen readers announce each change. */}
-      <p role="status" className="state-update-status">{status.phase === 'saved' && 'Saved for everyone. Thanks!'}</p>
-    </section>
-  )
-
   const locked = saving || uncertain !== null
+  const choiceLabels: Record<UsageChoice, string> = { working: group ? 'All working' : 'Working', partial: 'Partly available', 'all-faulty': group ? 'None working' : 'Not working', 'not-working': 'Only found some faulty', absent: group ? 'None of them are here' : 'It is not here' }
   return (
-    <form ref={reveal} className="state-update state-update--open" aria-labelledby="state-update-heading" noValidate
-      onSubmit={(event) => { event.preventDefault(); submit() }}>
-      <h3 id="state-update-heading">Update usage</h3>
-      <p className="state-update-context">{group ? `${name} · ${quantity} in total` : name}</p>
-      {last && <p className="state-update-last">Last report: {last}</p>}
-      <div className="state-update-choices" role="group" aria-label="What did you find?">
-        <button type="button" disabled={locked} aria-pressed={choice === 'working'} onClick={() => choose('working')}>
-          {group ? 'All working' : 'Working'}
-        </button>
-        <button type="button" disabled={locked} aria-pressed={choice === 'not-working'} onClick={() => choose('not-working')}>
-          {group ? 'Some not working' : 'Not working'}
-        </button>
-      </div>
-      {choice === 'working' && group && <p className="state-update-note">All {quantity} checked and working.</p>}
-      {choice === 'not-working' && group && <>
-        <label className="state-update-count">
-          <span>How many are not working?</span>
-          <span><input type="number" inputMode="numeric" min={1} max={quantity} step={1} required disabled={locked}
-            value={faulty} onChange={(event) => setFaulty(event.target.value)} /> of {quantity}</span>
-        </label>
-        <p className="state-update-note">The rest stay unconfirmed.</p>
-      </>}
-      <button type="button" className="state-update-absent" disabled={locked} aria-pressed={choice === 'absent'} onClick={() => choose('absent')}>
-        {group ? 'None of them are here' : 'It is not here'}
-      </button>
-      {problem && <p role="alert" className="add-error">{problem}</p>}
-      <p role="status" className="state-update-status">{saving && 'Saving… The first save in a while can take up to a minute.'}</p>
-      {status.phase === 'failed' && (
-        <div role="alert" className="state-update-failed">
-          <p><strong>Not saved yet.</strong> {status.retry ? 'Your answer is kept. ' : ''}{status.reason}</p>
+    <section ref={sheet} className="place-sheet facility-task-sheet facility-report-sheet" aria-label="Report usage"
+      onKeyDown={(event) => {
+        event.stopPropagation()
+        if (event.key === 'Escape') { event.preventDefault(); if (!saving) onCancel() }
+      }}>
+      <header className="facility-task-heading">
+        <button type="button" className="facility-task-back" disabled={saving} onClick={onCancel} aria-label="Back to details"><Icon name="back" size={21} /></button>
+        <div><h2 ref={heading} tabIndex={-1}>Share what you found</h2><p>{group ? `${name} · ${quantity} in total` : name}</p></div>
+      </header>
+      <form className="facility-task-form" noValidate onSubmit={(event) => { event.preventDefault(); submit() }}>
+        <div className="place-sheet-scroll">
+          {choice === null && <p className="facility-question">What did you find?</p>}
+          {last && status.phase === 'failed' && !status.retry && <p className="state-update-last">Last report: {last}</p>}
+          {choice !== null ? <button type="button" className="state-update-selected" disabled={locked} onClick={() => choose(null)}>
+            <span>{choiceLabels[choice]}</span><small>Change</small>
+          </button> : <><div className="state-update-choices" role="group" aria-label="What did you find?">
+            <button type="button" disabled={locked} aria-pressed={choice === 'working'} onClick={() => choose('working')}>
+              <Icon name="working" size={22} />{group ? 'All working' : 'Working'}<span className="usage-choice-check" aria-hidden="true">{choice === 'working' ? '✓' : ''}</span>
+            </button>
+            {group && <button type="button" disabled={locked} aria-pressed={choice === 'partial'} onClick={() => choose('partial')}>
+              <Icon name="partial" size={22} />Partly available<span className="usage-choice-check" aria-hidden="true">{choice === 'partial' ? '✓' : ''}</span>
+            </button>}
+            <button type="button" disabled={locked} aria-pressed={choice === 'all-faulty'} onClick={() => choose('all-faulty')}>
+              <Icon name="notWorking" size={22} />{group ? 'None working' : 'Not working'}<span className="usage-choice-check" aria-hidden="true">{choice === 'all-faulty' ? '✓' : ''}</span>
+            </button>
+          </div>
+          <div className="state-update-other">
+            {group && <button type="button" className="state-update-absent" disabled={locked} onClick={() => choose('not-working')}>Only found some faulty?</button>}
+            <button type="button" className="state-update-absent" disabled={locked} onClick={() => choose('absent')}>{group ? 'None of them are here' : 'It is not here'}</button>
+          </div></>}
+          {choice === 'working' && group && <p className="state-update-note">All {quantity} checked and working.</p>}
+          {choice === 'partial' && <>
+            <label className="state-update-count"><span>How many work?</span><span><input type="number" inputMode="numeric" min={1} max={quantity - 1} step={1} required disabled={locked}
+              value={available} onChange={(event) => setAvailable(event.target.value)} /> of {quantity}</span></label>
+            <label className="state-update-rest"><input type="checkbox" disabled={locked} checked={restFaulty} onChange={(event) => setRestFaulty(event.target.checked)} />The rest were checked and are not working</label>
+            {!restFaulty && <p className="state-update-note">The rest stay unconfirmed.</p>}
+          </>}
+          {choice === 'not-working' && group && <>
+            <label className="state-update-count">
+              <span>How many are not working?</span>
+              <span><input type="number" inputMode="numeric" min={1} max={quantity} step={1} required disabled={locked}
+                value={faulty} onChange={(event) => setFaulty(event.target.value)} /> of {quantity}</span>
+            </label>
+            <p className="state-update-note">The rest stay unconfirmed.</p>
+          </>}
+          {problem && <p role="alert" className="facility-task-error">{problem}</p>}
+          <p role="status" className="state-update-status">{saving && 'Saving… The first save in a while can take up to a minute.'}</p>
+          {status.phase === 'failed' && (
+            <div role="alert" className="state-update-failed">
+              <p><strong>Not saved yet.</strong> {status.retry ? 'Your answer is kept. ' : ''}{status.reason}</p>
+            </div>
+          )}
         </div>
-      )}
-      <div className="state-update-actions">
-        <button type="button" className="state-update-cancel" disabled={saving} onClick={() => { setOpen(false); setStatus({ phase: 'idle' }) }}>Cancel</button>
-        <button type="submit" className="state-update-submit" disabled={saving}>{saving ? 'Saving…' : uncertain ? 'Retry' : 'Submit update'}</button>
-      </div>
-    </form>
+        <footer className="facility-task-actions">
+          <button type="submit" className="state-update-submit" disabled={saving || choice === null}>{saving ? 'Submitting…' : uncertain ? 'Retry submission' : 'Share update'}</button>
+        </footer>
+      </form>
+      {children}
+    </section>
   )
 }

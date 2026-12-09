@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { CampusBuilding } from '../map/adapter'
 import { Icon, kiwiMascot, type IconName } from '../shared/brand'
-import type { BuildingData } from '../shared/types'
+import type { BuildingData, MapSelection } from '../shared/types'
 import type { FilterChoice } from '../features/filter/filter'
 import { FacilityTypeChips } from '../features/explore/FacilityTypeChips'
 import { BuildingPanel } from '../features/explore/BuildingPanel'
@@ -36,6 +36,8 @@ const previewItems: Partial<Record<PlaceholderSection, { label: string; icon: Ic
 }
 
 type Props = {
+  guardianHidden: boolean
+  onToggleGuardian: () => void
   children: ReactNode
   buildings: CampusBuilding[]
   loading: boolean
@@ -54,11 +56,12 @@ type Props = {
   pilot: BuildingData | null
   pilotFailed: boolean
   onOpenRoom: (roomId: string) => void
+  onSearchBuilding: (code: string) => void
   onBrowseFacilities: () => void
-  onHighlightBuildingFacilities: (code: string, ids: string[], floorId: string | null) => void
+  onOpenBuildingPlace: (code: string, selection: NonNullable<MapSelection>, floorId: string, categoryKey: string) => void
 }
 
-export function AppShell({ children, buildings, loading, filter, onChangeFilter, selectedBuilding, has3D, canAdd, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onAddFacility, pilot, pilotFailed, onOpenRoom, onBrowseFacilities, onHighlightBuildingFacilities }: Props) {
+export function AppShell({ children, buildings, loading, filter, onChangeFilter, selectedBuilding, has3D, canAdd, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onAddFacility, pilot, pilotFailed, onOpenRoom, onSearchBuilding, onBrowseFacilities, onOpenBuildingPlace, guardianHidden, onToggleGuardian }: Props) {
   const [section, setSection] = useState<AppSection | 'ask' | 'help'>('explore')
   const [choosingBuilding, setChoosingBuilding] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -94,23 +97,25 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
   }
 
   return (
-    <main ref={shellRef} className="app-shell">
+    <main ref={shellRef} className={`app-shell${selectedBuilding ? ' has-place-information' : ''}`}>
       <DesktopSidebar active={section} onSelect={openSection} />
       <header ref={headerRef} className="app-explore-header" inert={placeholder !== null}>
         <SearchBar ref={searchRef} buildings={buildings} loading={loading} onOpenMe={() => openSection('me')}
-          pilot={pilot} pilotFailed={pilotFailed} onOpenRoom={onOpenRoom} />
+          pilot={pilot} pilotFailed={pilotFailed} onOpenRoom={onOpenRoom} onOpenBuilding={onSearchBuilding} />
+        <div id="campus-filter-tags">
         <FacilityTypeChips filter={filter} onChange={onChangeFilter}
           onAsk={() => openSection('ask')} />
+        </div>
       </header>
       <div className="app-map-layer" inert={placeholder !== null}>{children}</div>
       <div className="app-selection-status" role="status" aria-atomic="true">
         {selectedBuilding ? `Selected ${selectedBuilding.name}, building ${selectedBuilding.code}` : ''}
       </div>
       {!placeholder && selectedBuilding && (
-        <BuildingPanel key={selectedBuilding.code} building={selectedBuilding} has3D={has3D}
+        <BuildingPanel guardianHidden={guardianHidden} onToggleGuardian={onToggleGuardian} key={selectedBuilding.code} building={selectedBuilding} has3D={has3D}
           buildingData={pilot?.building.code === selectedBuilding.code ? pilot : null}
-          onClose={() => { searchRef.current?.focus(); onCloseBuilding() }}
-          onHighlightFacilities={(ids, floorId) => onHighlightBuildingFacilities(selectedBuilding.code, ids, floorId)}
+          onClose={() => { searchRef.current?.focus({ preventScroll: true }); onCloseBuilding() }}
+          onOpenPlace={(selection, floorId, categoryKey) => onOpenBuildingPlace(selectedBuilding.code, selection, floorId, categoryKey)}
           onAddFacility={canAdd ? () => { setChoosingBuilding(false); onAddFacility(selectedBuilding.code) } : undefined}
           onOpen3D={() => { setChoosingBuilding(false); onOpen3D(selectedBuilding.code) }} />
       )}

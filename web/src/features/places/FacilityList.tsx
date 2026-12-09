@@ -19,7 +19,7 @@ function FacilityRows({ facilities, onSelect }: Pick<Props, 'facilities' | 'onSe
   const now = useNow()
   return <ul className="room-facility-list">
     {facilities.map((facility) => {
-      const state = markerState(facility.state)
+      const state = markerState(facility.state, facility.quantity)
       return <li key={facility.id}>
         <button type="button" onClick={() => onSelect(facility.id)}>
           <span className="room-facility-icon"><Icon name={facilityTypeIcons[facility.type]} size={21} /></span>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BuildingData, Facility, Room } from '../../shared/types'
 import { isRestricted, MAP_ROOM_KINDS } from '../../shared/placeEligibility'
-import { chosenCount, countByFloor, filterPlaces, matchedFacilityIds, matchedRoomIds, placeName, toggled, type FilterChoice } from './filter'
+import { NO_FILTER, chosenCount, countByFloor, filterPlaces, matchedFacilityIds, matchedRoomIds, placeName, toggled, type FilterChoice } from './filter'
 
 const room = (id: string, floorId: string, extra: Partial<Room> = {}): Room => ({
   id: `${floorId}/${id}`, floorId, code: id, name: 'Room', kind: 'teaching', toiletType: null, shape: null, point: [174.7, -36.8], details: null, ...extra,
@@ -132,4 +132,12 @@ it('filters every map room category and passes its IDs to map highlighting', () 
 it('does not classify prayer or disability resource rooms as open study spaces', () => {
   const rooms = ['Prayer room', 'Disability resource room'].map((name) => room(name, 'f1', { kind: 'study', toiletType: null, name }))
   expect(filterPlaces({ ...building, rooms }, [], { ...none, roomKinds: ['study'] })).toEqual([])
+})
+
+it('includes confirmed partly available groups in working results without treating them as fully working', () => {
+  const partial: Facility = { id: 'partial', type: 'microwave', floorId: building.floors[0].id, roomId: null, point: [0, 0], name: 'Microwave', details: null, quantity: 8, version: 1,
+    state: { condition: 'partial', presence: 'present', workingCount: 6, faultyCount: 2, updatedAt: null } }
+  const results = filterPlaces(building, [partial], { ...NO_FILTER, facilityTypes: ['microwave'], onlyWorking: true })
+  expect(results).toHaveLength(1)
+  expect(results[0].facilities[0].state).toBe('partial')
 })

@@ -90,3 +90,13 @@ it.each([
   const at = '2026-12-08T00:00:00Z'
   expect(updatedLabel(at, Date.parse(at) + hours * 60 * 60 * 1000)).toBe(expected)
 })
+
+it('distinguishes confirmed partial availability, unchecked units and a completely faulty group', () => {
+  const at = '2026-12-09T01:00:00Z'
+  expect(reportSummary(group({ condition: 'partial', presence: 'present', workingCount: 6, faultyCount: 2, updatedAt: at })))
+    .toEqual({ headline: 'Partly available · 6 of 8 working', rest: '2 not working' })
+  expect(reportSummary(group({ condition: 'partial', presence: 'present', workingCount: 6, faultyCount: 0, updatedAt: at })))
+    .toEqual({ headline: 'Partly available · 6 of 8 working', rest: '2 not checked' })
+  expect(reportSummary(group({ condition: 'not-working', presence: 'present', faultyCount: 8, updatedAt: at })))
+    .toEqual({ headline: 'None of the 8 working', rest: null })
+})

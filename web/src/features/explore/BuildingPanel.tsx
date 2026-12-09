@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react'
 import type { CampusBuilding } from '../../map/adapter'
 import { useSharedFacilities } from '../places/sharedFacilities'
-import type { BuildingData } from '../../shared/types'
-import { FacilityCollection } from '../places/FacilityCollection'
+import type { BuildingData, MapSelection } from '../../shared/types'
+import { ExploreCategories } from '../places/ExploreCategories'
 import '../places/place-details.css'
+import { BuildingInformation } from './BuildingInformation'
 import { BuildingAbout } from './BuildingAbout'
 import { Icon } from '../../shared/brand'
 import './building-panel.css'
@@ -16,17 +17,29 @@ type Props = {
   onOpen3D: () => void
   /** Left out where the API takes no new facilities. */
   onAddFacility?: () => void
-  onHighlightFacilities: (ids: string[], floorId: string | null) => void
+  onResultsChange?: (showing: boolean) => void
+  guardianHidden?: boolean
+  onToggleGuardian?: () => void
+  onOpenPlace: (selection: NonNullable<MapSelection>, floorId: string, categoryKey: string) => void
 }
 
-export function BuildingPanel({ building, buildingData, has3D, onClose, onOpen3D, onAddFacility, onHighlightFacilities }: Props) {
+export function BuildingPanel({ building, buildingData, has3D, onClose, onOpen3D, onAddFacility, onOpenPlace, guardianHidden, onToggleGuardian, onResultsChange }: Props) {
   const shared = useSharedFacilities(building.code)
   const rooms = buildingData?.rooms ?? []
+  const dockRef = useRef<HTMLElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   useEffect(() => { headingRef.current?.focus() }, [building.code])
 
+  useEffect(() => {
+    const dock = dockRef.current
+    if (!dock) return
+    const observer = new ResizeObserver(() => dock.style.setProperty('--explore-dock-height', `${dock.offsetHeight}px`))
+    observer.observe(dock)
+    return () => observer.disconnect()
+  }, [])
+
   return (
-    <section className="app-building-panel" aria-label={`${building.name} details`}
+    <section ref={dockRef} className="app-building-panel exploration-dock" aria-label={`${building.name} details`}
       onKeyDown={(event) => { if (event.key === 'Escape') onClose() }}>
       <span className="app-building-handle" aria-hidden="true" />
       <div className="app-building-heading">
@@ -34,28 +47,22 @@ export function BuildingPanel({ building, buildingData, has3D, onClose, onOpen3D
           <span className="app-building-eyebrow">Building · {building.code}</span>
           <h2 ref={headingRef} tabIndex={-1}>{building.name}</h2>
         </div>
+        <div className="building-heading-actions"><BuildingInformation code={building.code} />
         <button type="button" className="app-building-close" aria-label="Close building details" onClick={onClose}>
           <Icon name="close" size={22} />
-        </button>
+        </button></div>
       </div>
-      <BuildingAbout code={building.code} />
-      <div className="building-facility-summary">
-        <span className="building-summary-scope">Across this building</span>
-        <FacilityCollection mapRooms={rooms} rooms={rooms} facilities={shared.facilities}
-          status={shared.status} onRetry={shared.retry} highlightedIds={[]} onSelect={() => {}}
-          onHighlight={has3D ? (ids) => {
-            const floorId = shared.facilities.find((facility) => ids.includes(facility.id))?.floorId
-              ?? rooms.find((room) => ids.includes(room.id))?.floorId ?? null
-            onHighlightFacilities(ids, floorId)
-          } : undefined} />
-      </div>
-      {has3D && (<div className="building-context-actions">
+      <ExploreCategories facilities={shared.facilities} rooms={rooms} floors={buildingData?.floors ?? []} scope="building"
+        onResultsChange={onResultsChange} guardianHidden={guardianHidden} onToggleGuardian={onToggleGuardian} onAddFacility={onAddFacility}
+        status={shared.status} onRetry={shared.retry} onOpen={has3D ? onOpenPlace : undefined} />
+      {has3D && (<div className="building-context-actions explore-dock-actions">
         <button type="button" className="app-building-open" onClick={onOpen3D}>
           <Icon name="floors" size={20} />
-          View in 3D
+          Explore inside
         </button>
-        {onAddFacility && <button type="button" className="building-add-entry" onClick={onAddFacility}><Icon name="add" size={18} /><span>Add facility</span></button>}
+        {onAddFacility && <button type="button" className="building-add-entry explore-primary-add" aria-label="Add facility" onClick={onAddFacility}><Icon name="add" size={18} /><span className="explore-add-full">Add facility</span><span className="explore-add-short">Add</span></button>}
       </div>)}
+      <details className="explore-about"><summary>About this building</summary><BuildingAbout code={building.code} /></details>
     </section>
   )
 }

@@ -2,7 +2,7 @@ import type { IconName } from '../../shared/brand'
 import { isListedMapRoom, MAP_ROOM_KINDS } from '../../shared/placeEligibility'
 import { facilityTypeLabels, roomKindLabels } from '../../shared/placeLabels'
 import { facilityTypeSchema, type Facility, type Room } from '../../shared/types'
-import { facilityTypeIcons, markerState, markerStateLabels, type MarkerState } from '../../map/floor3d/facilityState'
+import { facilityTypeIcons, markerStateLabels, type MarkerState } from '../../map/floor3d/facilityState'
 
 /**
  * One row of a building or floor summary: one type of Added facility, or one
@@ -29,10 +29,10 @@ export type SummaryCategory = {
  * as unknown. A record from before groups has no count and is one facility.
  */
 function unitsIn({ quantity, state }: Facility, wanted: MarkerState): number {
-  const shown = markerState(state)
-  if (shown !== 'not-working') return shown === wanted ? quantity : 0
-  const faulty = state.faultyCount ?? quantity
-  return wanted === 'not-working' ? faulty : wanted === 'unknown' ? quantity - faulty : 0
+  if (state.presence === 'absent') return wanted === 'absent' ? quantity : 0
+  const working = state.condition === 'working' ? quantity : state.condition === 'partial' ? state.workingCount ?? 0 : 0
+  const faulty = state.condition === 'not-working' ? state.faultyCount ?? quantity : state.condition === 'partial' ? state.faultyCount ?? 0 : 0
+  return wanted === 'working' ? working : wanted === 'not-working' ? faulty : wanted === 'unknown' ? quantity - working - faulty : 0
 }
 
 const units = (facilities: Facility[]) => facilities.reduce((sum, facility) => sum + facility.quantity, 0)

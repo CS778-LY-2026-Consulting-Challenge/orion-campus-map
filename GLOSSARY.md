@@ -47,11 +47,14 @@ A facility listed on the University's official map. Its name, type and position 
 A facility that the team or a Volunteer adds to the map, such as a microwave, printer or vending machine. A type outside the fixed list is added as Other with a short label. Other is handled like any fixed type.
 
 **Facility group**:
-One record of several alike Added facilities in one place, such as eight microwaves in a kitchen. It has a quantity, and is moved, reported and removed as one. Its report is the latest observation, not a stock count: it does not track which one is which.
+One record of several alike Added facilities in one place, such as eight microwaves in a kitchen. It has a quantity, and is moved, reported and removed as one. Editing its recorded total keeps its history but makes the current usage unconfirmed until a new report. Its report is the latest observation, not a stock count: it does not track which one is which.
 _Avoid_: Inventory, stock
 
 **Faulty count**:
 How many in a facility group the latest report found not working. The rest are not known to work. Unknown when nobody counted; never added up across reports.
+
+**Partial availability**:
+A group with some units confirmed working. It records the working and faulty counts separately; any remaining units are unchecked. Finding faults alone never implies that the rest work.
 
 **Removal**:
 Taking a whole record off the map because it should not be there, such as one added by mistake. It is not a report: a facility missing today is reported Absent, and one broken is reported Not working.

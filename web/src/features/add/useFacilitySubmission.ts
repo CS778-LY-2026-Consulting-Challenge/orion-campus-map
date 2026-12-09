@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react'
 import { ZodError } from 'zod'
 import { addFacility, ApiError, canRetry, newRequestId } from '../../api/facilities'
-import { MAX_QUANTITY, type BuildingData, type Facility, type NewFacility } from '../../shared/types'
-import { FacilityLocationError, validateFacility } from './form'
+import type { BuildingData, Facility, NewFacility } from '../../shared/types'
+import { facilityProblem, FacilityLocationError, validateFacility } from './form'
 
 type Options = {
   building: BuildingData
@@ -24,7 +24,7 @@ export function useFacilitySubmission({ building, onSaved, onLockChange }: Optio
       try {
         submission = { input: validateFacility(building, input), requestId: newRequestId() }
       } catch (cause) {
-        if (cause instanceof ZodError) { setError(problemWith(cause)); return }
+        if (cause instanceof ZodError) { setError(facilityProblem(cause, input.initialState)); return }
         if (cause instanceof FacilityLocationError) { setError(cause.message); return }
         throw cause
       }
@@ -57,12 +57,4 @@ export function useFacilitySubmission({ building, onSaved, onLockChange }: Optio
   }
 
   return { pending, saving, error, setError, submit }
-}
-
-/** What to correct in the add card, from the first field the shared schema refused. */
-function problemWith(error: ZodError): string {
-  const field = error.issues[0]?.path.join('.')
-  if (field === 'quantity') return `Enter how many there are: a whole number from 1 to ${MAX_QUANTITY}.`
-  if (field?.startsWith('initialState')) return 'Enter how many are not working: from 1 to the total.'
-  return 'Give this facility a name of 1–60 characters.'
 }

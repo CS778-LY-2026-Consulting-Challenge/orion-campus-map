@@ -176,10 +176,52 @@ it('shows a moved or removed facility at once and keeps it so when an older refr
   const moved: Facility = { ...unknown, version: 2, floorId: 'T1-2', point: [174.78, -36.86] }
 
   feed.acceptChange(moved)
-  feed.acceptRemoval(other.id)
+  feed.acceptRemoval({ id: other.id, removed: true, removedAt: '2026-12-09T01:00:00Z', version: 2 })
 
   expect(onChange).toHaveBeenLastCalledWith([moved])
   stale.resolve([unknown, other])
   await refreshing
   expect(onChange).toHaveBeenLastCalledWith([moved])
+})
+
+it('keeps a restored facility when an older removal receipt is replayed', async () => {
+  const restored = { ...working, version: 3 }
+  const onChange = vi.fn()
+  const load = vi.fn().mockResolvedValueOnce([restored]).mockResolvedValueOnce([unknown])
+  const feed = createFacilityFeed(load, onChange)
+  await feed.refresh()
+
+  feed.acceptRemoval({ id: restored.id, removed: true, removedAt: '2026-12-09T01:00:00Z', version: 2 })
+
+  expect(onChange).toHaveBeenLastCalledWith([restored])
+  await feed.refresh()
+  expect(onChange).toHaveBeenLastCalledWith([restored])
+})
+
+it('keeps a newer location when the original addition response is replayed', async () => {
+  const moved = { ...unknown, version: 2, floorId: 'T1-2' }
+  const onChange = vi.fn()
+  const feed = createFacilityFeed(async () => [moved], onChange)
+  await feed.refresh()
+
+  feed.acceptAddition(unknown)
+
+  expect(onChange).toHaveBeenLastCalledWith([moved])
+})
+
+it('keeps a removal across old addition responses and lists, but accepts a newer undo', async () => {
+  const restored = { ...unknown, version: 3 }
+  const onChange = vi.fn()
+  const load = vi.fn().mockResolvedValueOnce([unknown]).mockResolvedValueOnce([unknown]).mockResolvedValueOnce([restored])
+  const feed = createFacilityFeed(load, onChange)
+  await feed.refresh()
+
+  feed.acceptRemoval({ id: unknown.id, removed: true, removedAt: '2026-12-09T01:00:00Z', version: 2 })
+  feed.acceptAddition(unknown)
+  expect(onChange).toHaveBeenLastCalledWith([])
+  await feed.refresh()
+  expect(onChange).toHaveBeenLastCalledWith([])
+
+  await feed.refresh()
+  expect(onChange).toHaveBeenLastCalledWith([restored])
 })

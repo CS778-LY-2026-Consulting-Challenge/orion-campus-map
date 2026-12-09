@@ -74,7 +74,7 @@ export function placeName(room: Room) {
 /** The best state among a type's facilities: one that works beats one that does not, and both beat Unknown. */
 function bestState(facilities: Facility[]): ShownState {
   const states = facilities.map((f) => shownState(f.state))
-  for (const s of ['working', 'not-working', 'unknown'] as const) if (states.includes(s)) return s
+  for (const s of ['working', 'partial', 'not-working', 'unknown'] as const) if (states.includes(s)) return s
   return 'absent'
 }
 
@@ -98,7 +98,7 @@ export function filterPlaces(building: BuildingData, facilities: Facility[], cho
 
   for (const f of facilities) {
     if (!chosenTypes.has(f.type) || !floorOrder.has(f.floorId)) continue
-    if (onlyWorking && shownState(f.state) !== 'working') continue
+    if (onlyWorking && !['working', 'partial'].includes(shownState(f.state))) continue
     const room = f.roomId === null ? undefined : rooms.get(f.roomId)
     if (room && isRestricted(room)) continue
     const draft = room ? roomPlace(room) : { key: `facility:${f.id}`, floorId: f.floorId, roomId: null, facilityId: f.id, name: f.name, code: null, roomKind: null, byType: new Map() }

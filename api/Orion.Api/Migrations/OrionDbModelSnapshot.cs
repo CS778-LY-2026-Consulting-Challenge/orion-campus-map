@@ -85,6 +85,9 @@ namespace Orion.Api.Migrations
                     b.Property<int>("Version")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("WorkingCount")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BuildingId");
@@ -165,6 +168,9 @@ namespace Orion.Api.Migrations
 
                             b1.Property<DateTime?>("UpdatedAt")
                                 .HasColumnType("timestamp with time zone");
+
+                            b1.Property<int?>("WorkingCount")
+                                .HasColumnType("integer");
                         });
 
                     b.ComplexProperty(typeof(Dictionary<string, object>), "Before", "Orion.Api.Facilities.FacilityEvent.Before#FacilitySnapshot", b1 =>
@@ -205,6 +211,9 @@ namespace Orion.Api.Migrations
 
                             b1.Property<DateTime?>("UpdatedAt")
                                 .HasColumnType("timestamp with time zone");
+
+                            b1.Property<int?>("WorkingCount")
+                                .HasColumnType("integer");
                         });
 
                     b.HasKey("Id");

@@ -4,7 +4,7 @@
 import { ApiError, canRetry, newRequestId } from '../../api/facilities'
 import type { Facility, StateChange } from '../../shared/types'
 
-export type UsageChoice = 'working' | 'not-working' | 'absent'
+export type UsageChoice = 'working' | 'partial' | 'all-faulty' | 'not-working' | 'absent'
 
 /**
  * The report a choice makes. Seeing them working or not working also means
@@ -12,9 +12,9 @@ export type UsageChoice = 'working' | 'not-working' | 'absent'
  * number found in a group. There is no "not checked" report: closing the card
  * sends nothing, so nobody's report is replaced with Unknown.
  */
-export function reportFor(choice: UsageChoice, faultyCount: number): StateChange {
+export function reportFor(choice: Exclude<UsageChoice, 'partial'>, faultyCount: number): StateChange {
   if (choice === 'working') return { condition: 'working', presence: 'present', faultyCount: 0 }
-  if (choice === 'not-working') return { condition: 'not-working', presence: 'present', faultyCount }
+  if (choice === 'not-working' || choice === 'all-faulty') return { condition: 'not-working', presence: 'present', faultyCount }
   return { condition: 'unknown', presence: 'absent', faultyCount: null }
 }
 
@@ -52,13 +52,21 @@ export function reportSummary({ quantity, state }: Facility): { headline: string
   const group = quantity > 1
   if (state.presence === 'absent') return { headline: group ? 'None found here' : 'Not found here', rest: null }
   if (state.condition === 'working') return { headline: group ? `All ${quantity} working` : 'Working', rest: null }
+  if (state.condition === 'partial') {
+    const working = state.workingCount ?? 0
+    const faulty = state.faultyCount ?? 0
+    const unknown = quantity - working - faulty
+    return { headline: `Partly available · ${working} of ${quantity} working`,
+      rest: [faulty > 0 ? `${faulty} not working` : null, unknown > 0 ? `${unknown} not checked` : null].filter(Boolean).join(' · ') }
+  }
   if (state.condition === 'not-working') {
     if (!group) return { headline: 'Not working', rest: null }
+    if (state.faultyCount === quantity) return { headline: `None of the ${quantity} working`, rest: null }
     return state.faultyCount === null
       ? { headline: 'Some not working', rest: null }
       : { headline: `${state.faultyCount} of ${quantity} not working`, rest: 'The rest are not confirmed' }
   }
-  return { headline: state.presence === 'present' ? 'Usage not checked yet' : 'No reports yet', rest: null }
+  return { headline: 'Usage not checked yet', rest: null }
 }
 
 const MINUTE = 60_000
