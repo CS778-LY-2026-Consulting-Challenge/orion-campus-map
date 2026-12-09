@@ -208,12 +208,14 @@
   .app-desktop-sidebar .app-sidebar-ask.is-active { background: var(--brand-plum); color: var(--on-primary); }
   .app-desktop-sidebar .app-sidebar-help { margin-top: auto; }
   .app-mobile-nav { display: none; }
-  .app-explore-header { top: var(--space-5); right: auto; left: 108px; width: min(760px, calc(100vw - 132px)); }
+  /* Across the map up to its zoom buttons. The chips wrap where they do not fit, and the building panel sits below them. */
+  .app-explore-header { top: var(--space-5); right: 72px; left: 108px; }
   .app-search { max-width: 470px; }
   .app-search-field > img { display: none; }
   .app-search-symbol { display: block; flex: none; color: var(--primary); }
   .app-search-me { display: none; }
-  .app-category-chips { margin-right: 0; padding-right: var(--space-1); }
+  .app-category-chips { flex-wrap: wrap; margin-right: 0; padding-right: var(--space-1); overflow: visible; }
+  .app-category-group { flex: 0 1 auto; flex-wrap: wrap; }
   .app-welcome { left: 108px; right: auto; bottom: var(--space-5); width: min(390px, calc(100vw - 130px)); }
   .app-placeholder-scrim { inset: 0 0 0 88px; }
   .app-placeholder {

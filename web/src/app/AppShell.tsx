@@ -62,7 +62,22 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
   const [section, setSection] = useState<AppSection | 'ask' | 'help'>('explore')
   const [choosingBuilding, setChoosingBuilding] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
+  const shellRef = useRef<HTMLElement>(null)
+  const headerRef = useRef<HTMLElement>(null)
   const placeholder = section === 'explore' ? null : placeholderCopy[section]
+
+  // The filter chips wrap on a narrow desktop window, so the building panel's
+  // place below them is measured rather than fixed.
+  useEffect(() => {
+    const shell = shellRef.current
+    const header = headerRef.current
+    if (!shell || !header) return
+    const observer = new ResizeObserver(() => {
+      shell.style.setProperty('--explore-header-bottom', `${header.offsetTop + header.offsetHeight}px`)
+    })
+    observer.observe(header)
+    return () => observer.disconnect()
+  }, [])
   const items = section === 'explore' ? [] : previewItems[section] ?? []
 
   useEffect(() => {
@@ -80,9 +95,9 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
   }
 
   return (
-    <main className="app-shell">
+    <main ref={shellRef} className="app-shell">
       <DesktopSidebar active={section} onSelect={openSection} />
-      <header className="app-explore-header" inert={placeholder !== null}>
+      <header ref={headerRef} className="app-explore-header" inert={placeholder !== null}>
         <SearchBar ref={searchRef} buildings={buildings} loading={loading} onOpenMe={() => openSection('me')}
           pilot={pilot} pilotFailed={pilotFailed} onOpenRoom={onOpenRoom} />
         <FacilityTypeChips filter={filter} onChange={onChangeFilter}

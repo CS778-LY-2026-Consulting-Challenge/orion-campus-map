@@ -78,7 +78,8 @@
 
 @media (min-width: 760px) {
   .app-building-panel {
-    top: 164px;
+    /* Below the search and its chips, which can wrap onto a second line (AppShell measures them). */
+    top: calc(var(--explore-header-bottom, 146px) + 18px);
     right: auto;
     bottom: auto;
     left: 108px;
@@ -95,7 +96,7 @@
 .building-facility-summary .room-facilities { margin-top: 8px; }
 .building-facility-summary > p, .building-facility-summary [role="alert"] { color: var(--ink-muted); font-size: 13px; }
 .app-building-panel .app-building-open { width: 100%; }
-@media (min-width: 760px) { .app-building-panel { max-height: calc(100dvh - 184px); } }
+@media (min-width: 760px) { .app-building-panel { max-height: calc(100dvh - var(--explore-header-bottom, 146px) - 38px); } }
  .building-about { margin-top: 20px; }
 .building-about h3 { margin: 0 0 8px; font: 800 14px var(--font-body); color: var(--ink); }
 .building-about p { margin: 0 0 8px; color: var(--ink-muted); font-size: 13px; line-height: 1.5; }
