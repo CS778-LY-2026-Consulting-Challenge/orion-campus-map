@@ -1,0 +1,66 @@
+# Deploys the API to Render when a merge to main changes it.
+#
+# Render's GitHub App is not installed on this repository, so Render never
+# hears about new commits and its own auto-deploy does nothing (#256). This
+# workflow calls the service's deploy hook instead, then waits until
+# /api/health reports the new commit, so a deploy that did not happen shows
+# here as a failed run.
+#
+# Setup: copy the Deploy Hook from Render (Settings → Deploy) into the
+# repository secret RENDER_DEPLOY_HOOK. Keep Render's Auto-Deploy Off, so a
+# commit is never deployed twice.
+name: Deploy the API to Render
+
+on:
+  push:
+    branches: [main]
+    # Render builds from api/Orion.Api (its root directory), so only changes
+    # there need a deploy.
+    paths:
+      - 'api/Orion.Api/**'
+      - '.github/workflows/deploy-api.yml'
+  # Deploy main again by hand, from the Actions tab.
+  workflow_dispatch:
+
+permissions: {}
+
+# A newer merge replaces a run that is still waiting for an older deploy.
+concurrency:
+  group: deploy-api
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    # Only main is deployed, also when the workflow is run by hand.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Ask Render to deploy this commit
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::error::Set the repository secret RENDER_DEPLOY_HOOK to the Deploy Hook from Render (Settings → Deploy)."
+            exit 1
+          fi
+          # The hook already has ?key=...; ref picks the commit to deploy.
+          curl --fail --silent --show-error --max-time 60 -X POST "$HOOK&ref=$GITHUB_SHA" > /dev/null
+          echo "Render was asked to deploy $GITHUB_SHA."
+
+      - name: Wait until the API reports this commit
+        env:
+          HEALTH: ${{ vars.VITE_API_BASE_URL }}/api/health
+        run: |
+          # A free instance may be asleep, and the build takes a few minutes.
+          for attempt in $(seq 1 30); do
+            live=$(curl --silent --max-time 90 "$HEALTH" | jq -r '.commit // empty' 2>/dev/null || true)
+            if [ "$live" = "$GITHUB_SHA" ]; then
+              echo "The API is live on $live."
+              exit 0
+            fi
+            echo "Live commit: ${live:-not reported yet}. Waiting for $GITHUB_SHA..."
+            sleep 30
+          done
+          echo "::error::The API did not report $GITHUB_SHA within 15 minutes. Check the deploy in Render's Events."
+          exit 1
