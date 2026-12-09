@@ -33,6 +33,13 @@ Facility card → updateFacilityState() in web/src/api/facilities.ts
 
 Moving to AWS later only means changing the connection string and the API address.
 
+### Deploying
+
+- **Web app:** `.github/workflows/pages.yml` deploys `main` to GitHub Pages after every merge that changes `web/`.
+- **API:** Render deploys `main` on every commit (Auto-Deploy: **On Commit**). It builds the `Dockerfile`, and the API applies its migrations when it starts. Until 9 December this was set to "After CI Checks Pass", and Render never deployed after the merge of #236, so the live API fell behind the web app (#256).
+- **Check that they match:** `GET /api/health` returns the deployed commit, such as `{"status":"ok","commit":"9ec9ede…"}`. Compare it with the newest commit on `main` that changed `api/`. Render's Deploys list shows each deploy and what started it.
+- **Deploy by hand:** in the Render dashboard, open the `orion-campus-map` service and choose **Manual Deploy → Deploy latest commit**. Zachary-8023 owns the Render service; ask them for access.
+
 ## Rules that hold for every request
 
 - **No sign-in** (see [Decisions](#decisions-for-sprint-2)). Only the team's actions, the recent-updates list and undo, need the team passphrase.
@@ -145,7 +152,7 @@ Undoes one update for everyone (#148, #151) and answers 204. Needs the passphras
 
 ### Health checks
 
-- `GET /api/health` answers 200 even when the database is down. Render uses it to decide whether a deploy worked.
+- `GET /api/health` answers 200 even when the database is down. Render uses it to decide whether a deploy worked. It also returns the deployed commit (`commit`), which is `null` when the API runs locally.
 - `GET /api/health/database` answers 200 when the database answers, and 503 when it does not. Open it a few minutes before a demo to wake the API.
 
 ## Functions the app calls

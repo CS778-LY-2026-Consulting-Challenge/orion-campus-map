@@ -72,8 +72,11 @@ var demoBuildings = new[]
 };
 
 // The host's health check: answers without the database, so a sleeping
-// database does not stop a deploy.
-app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
+// database does not stop a deploy. It also says which commit is deployed:
+// Render sets RENDER_GIT_COMMIT, so a teammate can check the API matches the
+// web app (#256). Run locally, it is null.
+var deployedCommit = builder.Configuration["RENDER_GIT_COMMIT"];
+app.MapGet("/api/health", () => Results.Ok(new { status = "ok", commit = deployedCommit }));
 app.MapGet("/api/health/database", async (OrionDb db, CancellationToken cancel) =>
     await db.Database.CanConnectAsync(cancel)
         ? Results.Ok(new { status = "ok" })

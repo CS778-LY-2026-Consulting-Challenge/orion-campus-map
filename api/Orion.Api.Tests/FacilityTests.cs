@@ -343,6 +343,17 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
     }
 
     [Fact]
+    public async Task Health_says_which_commit_is_deployed()
+    {
+        using var deployed = factory.WithWebHostBuilder(builder => builder.UseSetting("RENDER_GIT_COMMIT", "0123abc"));
+
+        var health = await deployed.CreateClient().GetFromJsonAsync<JsonElement>("/api/health");
+
+        Assert.Equal("ok", health.GetProperty("status").GetString());
+        Assert.Equal("0123abc", health.GetProperty("commit").GetString());
+    }
+
+    [Fact]
     public async Task After_undoing_a_state_change_the_team_can_undo_the_addition_before_it()
     {
         var id = Text(await Add(NewWater()), "id");
