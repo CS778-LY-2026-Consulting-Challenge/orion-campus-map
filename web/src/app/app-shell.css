@@ -93,11 +93,16 @@
 .app-search-room:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: -2px; }
 
 .app-category-chips {
-  display: flex; gap: var(--space-2);
-  margin-right: calc(-1 * var(--space-4)); padding: 2px var(--space-4) var(--space-2) 0;
-  overflow-x: auto; scrollbar-width: none;
+  display: flex; align-items: center; gap: 4px; max-width: 820px; min-width: 0;
 }
-.app-category-chips::-webkit-scrollbar { display: none; }
+.app-chip-track {
+  display: flex; flex: 1; min-width: 0; gap: 8px; overflow-x: auto;
+  padding: 3px 4px 7px; scrollbar-width: none; overscroll-behavior-x: contain;
+}
+.app-chip-track::-webkit-scrollbar { display: none; }
+.app-category-chips[data-can-next='true'] .app-chip-track { mask-image: linear-gradient(to right, #000 calc(100% - 30px), transparent); }
+.app-category-chips[data-can-previous='true'] .app-chip-track { mask-image: linear-gradient(to right, transparent, #000 20px); }
+.app-category-chips[data-can-previous='true'][data-can-next='true'] .app-chip-track { mask-image: linear-gradient(to right, transparent, #000 20px, #000 calc(100% - 30px), transparent); }
 .app-category-chips button {
   display: inline-flex; flex: none; align-items: center; gap: var(--space-2);
   min-height: var(--tap-min); padding: 0 var(--space-4);
@@ -114,9 +119,12 @@
 .app-category-chips [data-type='vending'].is-active { background: var(--category-vending); }
 .app-category-chips [data-type='water'].is-active { background: var(--category-water); }
 .app-category-chips [data-type='other'].is-active { background: var(--category-other); }
-/* Rooms from the map data and facilities students report are two groups. */
-.app-category-group { display: flex; flex: none; gap: var(--space-2); }
-.app-category-group + .app-category-group { padding-left: var(--space-2); border-left: 1.5px solid var(--divider); }
+.app-chip-scroll-controls { display: flex; gap: 4px; flex: none; padding-bottom: 4px; }
+.app-category-chips .app-chip-scroll-controls button { padding: 0; width: 32px; min-height: 36px; justify-content: center; box-shadow: 0 1px 4px #30264015; }
+.app-chip-scroll-controls button:disabled { opacity: 0.4; cursor: default; }
+.app-chip-next { transform: rotate(180deg); }
+.app-category-chips button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+@media (max-width: 759px) { .app-chip-scroll-controls { display: none; } }
 
 .app-mobile-nav {
   position: absolute; z-index: 50; right: 0; bottom: 0; left: 0;
@@ -208,14 +216,12 @@
   .app-desktop-sidebar .app-sidebar-ask.is-active { background: var(--brand-plum); color: var(--on-primary); }
   .app-desktop-sidebar .app-sidebar-help { margin-top: auto; }
   .app-mobile-nav { display: none; }
-  /* Across the map up to its zoom buttons. The chips wrap where they do not fit, and the building panel sits below them. */
+  /* A single scrolling chip row leaves the map visible below the search. */
   .app-explore-header { top: var(--space-5); right: 72px; left: 108px; }
   .app-search { max-width: 470px; }
   .app-search-field > img { display: none; }
   .app-search-symbol { display: block; flex: none; color: var(--primary); }
   .app-search-me { display: none; }
-  .app-category-chips { flex-wrap: wrap; margin-right: 0; padding-right: var(--space-1); overflow: visible; }
-  .app-category-group { flex: 0 1 auto; flex-wrap: wrap; }
   .app-welcome { left: 108px; right: auto; bottom: var(--space-5); width: min(390px, calc(100vw - 130px)); }
   .app-placeholder-scrim { inset: 0 0 0 88px; }
   .app-placeholder {

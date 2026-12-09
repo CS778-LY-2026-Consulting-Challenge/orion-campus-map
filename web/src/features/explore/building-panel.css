@@ -78,7 +78,7 @@
 
 @media (min-width: 760px) {
   .app-building-panel {
-    /* Below the search and its chips, which can wrap onto a second line (AppShell measures them). */
+    /* Below the search and its single scrolling chip row. */
     top: calc(var(--explore-header-bottom, 146px) + 18px);
     right: auto;
     bottom: auto;
