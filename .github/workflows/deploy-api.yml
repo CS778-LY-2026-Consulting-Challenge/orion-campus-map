@@ -9,6 +9,9 @@
 # Setup: copy the Deploy Hook from Render (Settings → Deploy) into the
 # repository secret RENDER_DEPLOY_HOOK. Keep Render's Auto-Deploy Off, so a
 # commit is never deployed twice.
+#
+# To deploy again, use "Run workflow" on main, not "Re-run jobs": a re-run
+# keeps its old commit and would roll the API back, so it is skipped.
 name: Deploy the API to Render
 
 on:
@@ -24,15 +27,16 @@ on:
 
 permissions: {}
 
-# A newer merge replaces a run that is still waiting for an older deploy.
-concurrency:
-  group: deploy-api
-  cancel-in-progress: true
-
 jobs:
   deploy:
-    # Only main is deployed, also when the workflow is run by hand.
-    if: github.ref == 'refs/heads/main'
+    # Only main is deployed, also when the workflow is run by hand, and never
+    # from a re-run, which would deploy the older commit it started with.
+    if: github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    # Only runs that really deploy join the group, so a skipped run never
+    # cancels a deploy. A newer merge replaces a run still waiting for an older one.
+    concurrency:
+      group: deploy-api
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
