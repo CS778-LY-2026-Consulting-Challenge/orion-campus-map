@@ -13,7 +13,7 @@ const data: BuildingData = {
 }
 const frame = makeFrame(data.building.shape)
 const scene = buildScene(data, frame)
-const facility: Facility = { id: 'machine', floorId: 'upper', roomId: null, type: 'water', name: 'Drinking water', point: point(3, 3), details: null, state: { condition: 'working', presence: 'present', updatedAt: null } }
+const facility: Facility = { id: 'machine', floorId: 'upper', roomId: null, type: 'water', name: 'Drinking water', point: point(3, 3), details: null, quantity: 1, version: 1, state: { faultyCount: null, condition: 'working', presence: 'present', updatedAt: null } }
 const resolve = (item = facility, ids = ['machine']) => facilityHighlights(scene, frame, ['lower', 'upper'], [item], ids)
 
 it('highlights the containing room on the correct floor when the saved room link is missing', () => {

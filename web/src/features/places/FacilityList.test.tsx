@@ -2,15 +2,23 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import type { Facility } from '../../shared/types'
 import { FacilityList } from './FacilityList'
-const facility: Facility = { id: 'one', type: 'microwave', name: 'Microwave', floorId: 'test-0', roomId: null, point: [0, 0], details: null, state: { condition: 'working', presence: 'present', updatedAt: null } }
+const facility: Facility = { id: 'one', type: 'microwave', name: 'Microwave', floorId: 'test-0', roomId: null, point: [0, 0], details: null, quantity: 1, version: 1, state: { faultyCount: null, condition: 'working', presence: 'present', updatedAt: null } }
 it('summarizes machines as category rows with counts and map targeting rather than filter chips', () => {
-  const html = renderToStaticMarkup(<FacilityList facilities={[facility, { ...facility, id: 'two', state: { ...facility.state, condition: 'not-working' } }]} onSelect={() => {}} onHighlight={() => {}} />)
+  const html = renderToStaticMarkup(<FacilityList facilities={[facility, { ...facility, id: 'two', quantity: 1, version: 1, state: { ...facility.state, condition: 'not-working' } }]} onSelect={() => {}} onHighlight={() => {}} />)
   expect(html).toContain('Highlight 2 Microwave facilities on map')
   expect(html).toContain('1 working · 1 not working')
   expect(html).toContain('facility-category-total">2</span>')
   expect(html).not.toContain('facility-category-counts')
   expect(html).not.toContain('All <span>')
 })
+it('counts a group by how many it holds, and the rest of a group with some not working as unknown', () => {
+  const group: Facility = { ...facility, id: 'group', quantity: 8, state: { ...facility.state, condition: 'not-working', faultyCount: 2 } }
+  const html = renderToStaticMarkup(<FacilityList facilities={[facility, group]} onSelect={() => {}} onHighlight={() => {}} />)
+  expect(html).toContain('1 working · 2 not working · 6 unknown')
+  expect(html).toContain('facility-category-total">9</span>')
+  expect(html).toContain('Recorded facilities <span>9</span>')
+})
+
 it('keeps individual machine rows for an exact-location collection', () => {
   const html = renderToStaticMarkup(<FacilityList facilities={[facility, { ...facility, id: 'two', name: 'Second microwave' }]} onSelect={() => {}} />)
   expect(html).toContain('Second microwave')

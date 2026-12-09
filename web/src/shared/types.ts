@@ -89,11 +89,16 @@ export const facilityTypeSchema = z.enum(['microwave', 'printer', 'vending', 'wa
 export type FacilityType = z.infer<typeof facilityTypeSchema>
 
 export const facilityStateSchema = z.object({
-  /** Can it be used. */
+  /** Can it be used. For a group, not-working means some were found not working, not all. */
   condition: z.enum(['unknown', 'working', 'not-working']),
   /** Is it there. Floor progress (#177) counts present or absent as known. */
   presence: z.enum(['unknown', 'present', 'absent']),
-  /** UTC time from the server, as an ISO string; null when nobody has reported, shown as Unknown with no date. */
+  /**
+   * How many were found not working: 0 when all work, 1 to the quantity when
+   * some do not, null when nobody counted. The rest are not known to work.
+   */
+  faultyCount: z.number().int().min(0).nullable(),
+  /** UTC time of the latest report, as an ISO string; null when nobody has reported. A move leaves it as it is. */
   updatedAt: z.iso.datetime().nullable(),
   /** Reserved for Sprint 3; nothing shows these in Sprint 2. */
   confidence: z.enum(['single-report', 'confirmed', 'many', 'verified']).optional(),
@@ -112,6 +117,14 @@ export const facilitySchema = z.object({
   name: z.string(),
   /** Short factual description. Accessibility claims only from official or team-checked data (#77). */
   details: z.string().nullable(),
+  /** How many alike facilities this record holds, such as eight microwaves in one kitchen. Fixed once added. */
+  quantity: z.number().int().min(1),
+  /**
+   * Goes up with every saved change. A change sends the version it was made
+   * from, so it cannot overwrite a change it has not seen; a list or answer
+   * with a lower version than the one shown is older and is not shown.
+   */
+  version: z.number().int().min(1),
   state: facilityStateSchema,
 })
 export type Facility = z.infer<typeof facilitySchema>
@@ -120,7 +133,21 @@ export type Facility = z.infer<typeof facilitySchema>
 // What the app sends to the backend and what the team's update list shows.
 // The backend checks the same rules where requests enter it.
 
-/** A new facility from the add form (#150), at the location picked on the map (#168). It starts as Unknown. */
+export const MAX_QUANTITY = 999
+
+/** What was found when adding: not checked, all working, or some not working. Being there does not say it works. */
+export const initialStateSchema = z.discriminatedUnion('condition', [
+  z.object({ condition: z.literal('unknown'), faultyCount: z.null() }),
+  z.object({ condition: z.literal('working'), faultyCount: z.literal(0) }),
+  z.object({ condition: z.literal('not-working'), faultyCount: z.number().int().min(1) }),
+])
+export type InitialState = z.infer<typeof initialStateSchema>
+
+/**
+ * A new facility, or group of alike facilities, from the add card (#150), at
+ * the location picked on the map (#168). It is saved present, with what was
+ * found, in one request.
+ */
 export const newFacilitySchema = z.object({
   type: facilityTypeSchema,
   floorId: z.string(),
@@ -129,17 +156,35 @@ export const newFacilitySchema = z.object({
   /** The form can prefill this from the type, for example 'Drinking water'. */
   name: z.string().trim().min(1).max(60),
   details: z.string().trim().max(200).nullable(),
+  quantity: z.number().int().min(1).max(MAX_QUANTITY),
+  initialState: initialStateSchema,
+}).refine((facility) => (facility.initialState.faultyCount ?? 0) <= facility.quantity, {
+  message: 'More cannot be not working than there are.',
+  path: ['initialState', 'faultyCount'],
 })
 export type NewFacility = z.infer<typeof newFacilitySchema>
 
-const stateValuesSchema = facilityStateSchema.pick({ condition: true, presence: true })
-
-/** A student's change to a facility's state (#146). Only the values given change. */
-export const stateChangeSchema = stateValuesSchema.partial().refine(
-  (change) => change.condition !== undefined || change.presence !== undefined,
-  'Change the condition, the presence or both.',
-)
+/**
+ * A student's report on a facility (#146): all working, some not working, or
+ * none there. It replaces the latest report; counts are not added up.
+ */
+export const stateChangeSchema = z.discriminatedUnion('condition', [
+  z.object({ condition: z.literal('working'), presence: z.literal('present'), faultyCount: z.literal(0) }),
+  z.object({ condition: z.literal('not-working'), presence: z.literal('present'), faultyCount: z.number().int().min(1) }),
+  z.object({ condition: z.literal('unknown'), presence: z.literal('absent'), faultyCount: z.null() }),
+])
 export type StateChange = z.infer<typeof stateChangeSchema>
+
+/** The server's answer to a removal. */
+export const removalReceiptSchema = z.object({
+  id: z.string(),
+  removed: z.literal(true),
+  removedAt: z.iso.datetime(),
+  version: z.number().int().min(1),
+})
+export type RemovalReceipt = z.infer<typeof removalReceiptSchema>
+
+const stateValuesSchema = facilityStateSchema.pick({ condition: true, presence: true, faultyCount: true })
 
 /** One saved update, as the team sees it in the recent-updates list (#148). */
 export const facilityUpdateSchema = z.object({

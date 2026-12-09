@@ -3,7 +3,7 @@ import type { FacilityState } from '../../shared/types'
 import { MARKER_STATES, markerState, markerStateIcons, markerStateLabels, markerStateMeanings, stateCounts } from './facilityState'
 
 const state = (condition: FacilityState['condition'], presence: FacilityState['presence']): FacilityState =>
-  ({ condition, presence, updatedAt: null })
+  ({ condition, presence, faultyCount: null, updatedAt: null })
 
 describe('markerState', () => {
   it('shows the reported condition while the facility is there or its presence is unknown', () => {

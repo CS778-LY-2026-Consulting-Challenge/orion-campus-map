@@ -17,7 +17,7 @@ import { guardianHidden, rememberGuardianHidden } from './features/progress/prog
 import { NO_FILTER, chosenCount, filterPlaces, type FilterChoice, type PlaceResult } from './features/filter/filter'
 import { FilterSheet } from './features/filter/FilterSheet'
 import { useAddFacilityFlow } from './features/add/useAddFacilityFlow'
-import { AddLocationSheet } from './features/add/AddLocationSheet'
+import { AddLocationSheet, type AddEntry } from './features/add/AddLocationSheet'
 import { MoveFacilitySheet } from './features/places/MoveFacilitySheet'
 import type { BuildingData, MapSelection, PickedLocation } from './shared/types'
 
@@ -149,7 +149,7 @@ function App() {
   }, [open])
 
   const canAddHere = open !== null && BUILDINGS_TAKING_ADDITIONS.has(open)
-  const startAdding = (location: PickedLocation | null, entry: 'offer' | 'types') => {
+  const startAdding = (location: PickedLocation | null, entry: AddEntry) => {
     setReturnRoom(null)
     setNotice(null)
     setMoving(null)
@@ -200,7 +200,7 @@ function App() {
               setRequestedFloorId(floorId)
               openBuilding3D(code)
             }}
-            onAddFacility={(code) => { openBuilding3D(code); startAdding(null, 'types') }}
+            onAddFacility={(code) => { openBuilding3D(code); startAdding(null, 'pick') }}
             onOpen3D={openBuilding3D}
             pilot={pilot} pilotFailed={pilotFailed}
             onOpenRoom={(roomId) => {
@@ -261,11 +261,11 @@ function App() {
               }
               if (addLocked) return
               if (location && !adding) {
-                if (canAddHere) startAdding(location, 'offer')
+                if (canAddHere) startAdding(location, 'pick')
               } else setPicked(location)
             }}
             addOpen={adding || isMoving}
-            onAddFacility={canAddHere ? () => startAdding(null, 'types') : undefined}
+            onAddFacility={canAddHere ? () => startAdding(null, 'pick') : undefined}
             onReady={revealBuilding}
             onError={showBuildingError}
             onClose={close3D}
@@ -289,7 +289,7 @@ function App() {
             renderFloorInfo={(floorId) => (
               <FloorProgress facilities={facilities} floorId={floorId} guardianHidden={hideGuardian}
                 onReviewFacilities={setCategoryHighlights}
-                onAddFacility={canAddHere ? () => startAdding(null, 'types') : undefined}
+                onAddFacility={canAddHere ? () => startAdding(null, 'pick') : undefined}
                 onToggleGuardian={() => {
                   rememberGuardianHidden(!hideGuardian)
                   setHideGuardian(!hideGuardian)
@@ -306,9 +306,14 @@ function App() {
               >{mapActions}</FloorOverviewSheet>}
             renderPlaceDetails={(mapActions) => moving && movingFacility ? (
               <MoveFacilitySheet key={movingFacility.id} building={building} facility={movingFacility} location={moving.location}
-                onLockChange={(locked) => setMoving((current) => current && { ...current, locked })} onClose={() => setMoving(null)}
-                onSave={async (location, requestId) => {
-                  await shared.move(movingFacility.id, location, requestId)
+                onLockChange={(locked) => setMoving((current) => current && { ...current, locked })}
+                onClose={() => {
+                  // Cancelling goes back to the facility's card, as it was.
+                  setMoving(null)
+                  setPlace({ selection: { kind: 'facility', id: movingFacility.id }, showDetails: true })
+                }}
+                onSave={async (location, version, requestId) => {
+                  await shared.move(movingFacility.id, version, location, requestId)
                   setMoving(null)
                   setNotice('Moved for everyone. Thanks!')
                   setPlace({ selection: { kind: 'facility', id: movingFacility.id }, showDetails: true })
@@ -317,7 +322,12 @@ function App() {
               </MoveFacilitySheet>
             ) : adding ? (
               <AddLocationSheet building={building} location={picked} entry={addEntry} facilities={facilities}
-                onTypeChange={setAddType} onLockChange={setAddLocked} onClose={closeAdding} onSaved={(facility) => {
+                onTypeChange={setAddType} onLockChange={setAddLocked} onPick={setPicked} onClose={closeAdding}
+                onViewFacility={(id) => {
+                  closeAdding()
+                  setPlace({ selection: { kind: 'facility', id }, showDetails: true })
+                }}
+                onSaved={(facility) => {
                 shared.acceptAddition(facility)
                 closeAdding()
                 setNotice('Thanks for helping! Your facility was saved.')
@@ -338,19 +348,19 @@ function App() {
                 onClose={() => setPlace({ ...place, showDetails: false })}
                 onAddHere={canAddHere ? () => {
                   const item = details.item
-                  startAdding({ floorId: item.floorId, roomId: details.kind === 'room' ? item.id : details.room?.id ?? null, point: item.point }, 'types')
+                  startAdding({ floorId: item.floorId, roomId: details.kind === 'room' ? item.id : details.room?.id ?? null, point: item.point }, 'form')
                 } : undefined}
                 onUpdateState={details.kind === 'facility'
-                  ? (change, requestId) => shared.updateState(details.item.id, change, requestId)
+                  ? (change, version, requestId) => shared.updateState(details.item.id, version, change, requestId)
                   : undefined}
                 onMove={details.kind === 'facility' && canAddHere ? () => {
                   setFilterOpen(false)
                   setPlace({ ...place, showDetails: false })
                   setMoving({ facilityId: details.item.id, location: null, locked: false })
                 } : undefined}
-                onRemove={details.kind === 'facility' && canAddHere ? async (requestId) => {
-                  await shared.remove(details.item.id, requestId)
-                  setNotice('Removed for everyone. The team can restore it if needed.')
+                onRemove={details.kind === 'facility' && canAddHere ? async (version, requestId) => {
+                  await shared.remove(details.item.id, version, requestId)
+                  setNotice('Removed. The map and lists no longer show it. The team can undo a mistaken removal.')
                 } : undefined}>
                 {mapActions}
               </PlaceDetailsSheet>

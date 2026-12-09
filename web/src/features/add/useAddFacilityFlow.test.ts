@@ -2,13 +2,13 @@ import { expect, it } from 'vitest'
 import { addFacilityFlow, type AddFacilityFlow } from './useAddFacilityFlow'
 
 const location = { floorId: 'test-0', roomId: null, point: [0, 0] as [number, number] }
-const opened = (): AddFacilityFlow => addFacilityFlow({ phase: 'closed' }, { type: 'start', entry: 'offer', location })
+const opened = (): AddFacilityFlow => addFacilityFlow({ phase: 'closed' }, { type: 'start', entry: 'pick', location })
 
 it('keeps both entry paths in one flow and clears all transient state when closed', () => {
-  expect(opened()).toMatchObject({ phase: 'open', entry: 'offer', location, locked: false })
+  expect(opened()).toMatchObject({ phase: 'open', entry: 'pick', location, locked: false })
   const closed = addFacilityFlow(opened(), { type: 'close' })
   expect(closed).toEqual({ phase: 'closed' })
-  expect(addFacilityFlow(closed, { type: 'start', entry: 'types', location: null })).toEqual({ phase: 'open', entry: 'types', location: null, type: null, locked: false })
+  expect(addFacilityFlow(closed, { type: 'start', entry: 'form', location: null })).toEqual({ phase: 'open', entry: 'form', location: null, type: null, locked: false })
 })
 it('keeps type and position immutable while a save or uncertain retry is locked', () => {
   const chosen = addFacilityFlow(opened(), { type: 'chooseType', facilityType: 'water' })

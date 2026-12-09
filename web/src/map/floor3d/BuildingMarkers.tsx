@@ -67,7 +67,7 @@ export function BuildingMarkers({ map, frame, scene, floors, facilities, focus, 
     const facs = facilities
       .filter((x) => floorIndex.has(x.floorId) && (inFloor ? floorIndex.get(x.floorId) === focus : highlighted.has(x.id)))
       .map((x): Marker => ({
-        key: `f:${x.id}`, f: floorIndex.get(x.floorId)!, xy: frame.toLocal(x.point), lift: 2.2, text: x.name, area: Infinity,
+        key: `f:${x.id}`, f: floorIndex.get(x.floorId)!, xy: frame.toLocal(x.point), lift: 2.2, text: x.quantity > 1 ? `${x.name} ×${x.quantity}` : x.name, area: Infinity,
         pinned: selected?.kind === 'facility' && selected.id === x.id,
         highlighted: highlighted.has(x.id), facility: { id: x.id, type: x.type, state: markerState(x.state) },
       }))

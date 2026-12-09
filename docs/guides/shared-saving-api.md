@@ -2,7 +2,7 @@
 
 How the app saves facilities and their states for everyone (#104, #105), and the team's undo. For anyone building on it (#146–#151, #168) or reviewing it. The contract was agreed on [#104](https://github.com/CS778-LY-2026-Consulting-Challenge/orion-campus-map/issues/104#issuecomment-7470452959); this page describes the code as built.
 
-**Status:** Sprint 2, 8 December 2026. Only the pilot building (315) is set up.
+**Status:** Sprint 2, 9 December 2026. Only the pilot building (315) is set up. Groups, versions, moving and removing follow the facility management design handoff (v1.0).
 
 ## Decisions for Sprint 2
 
@@ -37,19 +37,22 @@ Moving to AWS later only means changing the connection string and the API addres
 
 - **Web app:** `.github/workflows/pages.yml` deploys `main` to GitHub Pages after every merge that changes `web/`.
 - **API:** `.github/workflows/deploy-api.yml` deploys `main` to Render after every merge that changes `api/Orion.Api/`. It calls the service's deploy hook (the repository secret `RENDER_DEPLOY_HOOK`), then waits until `/api/health` reports the new commit; a deploy that does not happen shows as a failed run in the Actions tab. Render builds the `Dockerfile`, and the API applies its migrations when it starts. Render's own Auto-Deploy is **Off**: its GitHub App is not installed on this repository, so it never heard about new commits, and the live API fell behind the web app from the merge of #236 until 9 December (#256).
+- **A change to the contract deploys the API first.** A web app built for groups and versions cannot read an older API's list. When one merge changes both, check that `/api/health` shows the new commit before the new web app goes live; if Pages finishes first, the map shows no facilities until the API catches up.
 - **Check that they match:** `GET /api/health` returns the deployed commit, such as `{"status":"ok","commit":"9ec9ede…"}`. Compare it with the newest commit on `main` that changed `api/`. Render's Deploys list shows each deploy and what started it.
 - **Deploy by hand:** run **Deploy the API to Render** from the Actions tab with **Run workflow** on `main` (a **Re-run** is skipped, because it would deploy the older commit it started with), or in the Render dashboard open the `orion-campus-map` service and choose **Manual Deploy → Deploy latest commit**. Zachary-8023 owns the Render service and its deploy hook; ask them for access. The deploy hook is a secret: anyone with it can redeploy the API.
 
 ## Rules that hold for every request
 
-- **No sign-in** (see [Decisions](#decisions-for-sprint-2)). Only the team's actions, the recent-updates list and undo, need the team passphrase.
+- **No sign-in** (see [Decisions](#decisions-for-sprint-2)). Only the team's actions, the recent-updates list and undo, need the team passphrase. Anyone can add, report, move and remove; the team's undo puts back a wrong change.
 - **Nothing about people is stored:** no names, accounts, IP addresses or devices. An update records only `student` or `team`.
 - **Input is checked twice,** with the same rules: by the browser (`web/src/shared/types.ts`) and by the API (`FacilityEndpoints.cs`). The API's check is the one that counts.
 - **Only the pilot building's shown floors are accepted:** `315-0` to `315-5`, from `ShownFloors` in `appsettings.json`. Hidden floors (#77) are refused.
 - **The server sets every time,** in UTC, written with `Z`, for example `2026-12-08T01:00:00.123456Z`.
-- **A retried save is saved once.** The app sends a random `Idempotency-Key` (a UUID) with each addition and state change, and the same key again on Retry. If the first try was saved but its answer was lost, the server answers with that save instead of saving again, but only if the repeat asks for exactly the same thing: the same operation, target and values. A key sent again with anything changed gets 409, so a changed choice is never reported as saved; a key that is not a UUID gets 400. The key says nothing about who sent it.
-- **Rate limits per IP address,** kept in memory: 60 writes a minute (adding and updating), and 20 team requests a minute, set in `RateLimits` in `appsettings.json`. Many students on campus Wi-Fi share one IP address, so the write limit is generous.
-- **CORS** allows only `https://cs778-ly-2026-consulting-challenge.github.io`, with `GET`, `POST`, `PATCH` and `DELETE`, and the headers `Content-Type`, `X-Team-Passphrase` and `Idempotency-Key`.
+- **One record can be a group** of alike facilities in one place, such as eight microwaves in a kitchen: `quantity` says how many. A report on a group says what was found: all working, how many were not working, or none there. It is the latest observation, not a stock count: a later report replaces the one before, and counts are never added up.
+- **A change to a saved facility says which version it was made from.** Every facility has a `version`, which goes up with every saved change and undo and never goes down. Reports, moves and removals send it as `If-Match: "3"`. If someone else changed the facility since, the answer is 412 and nothing is saved: the app loads the list again, and the student checks what it shows and saves again. A change sent without `If-Match`, such as from a page opened before versions existed, gets 428, asking to reload the page.
+- **A retried save is saved once.** The app sends a random `Idempotency-Key` (a UUID) with each save, and the same key again on Retry. If the first try was saved but its answer was lost, the server answers as it answered the first try, rebuilt from that save's event, even if the facility has changed or been removed since. It does so only if the repeat asks for exactly the same thing: the same operation, target, values and `If-Match`. A key sent again with anything changed gets 409, so a changed choice is never reported as saved; a key that is not a UUID gets 400. The key says nothing about who sent it.
+- **Rate limits per IP address,** kept in memory: 60 writes a minute (adding, reporting, moving, removing), and 20 team requests a minute, set in `RateLimits` in `appsettings.json`. Many students on campus Wi-Fi share one IP address, so the write limit is generous.
+- **CORS** allows only `https://cs778-ly-2026-consulting-challenge.github.io`, with `GET`, `POST`, `PATCH` and `DELETE`, and the headers `Content-Type`, `X-Team-Passphrase`, `Idempotency-Key` and `If-Match`.
 
 ## Endpoints
 
@@ -59,84 +62,101 @@ Every refusal has the same JSON body, with a message the app can show as it is:
 { "error": "invalid", "message": "Choose a floor that the map shows." }
 ```
 
-`error` is one of `invalid` (400), `unauthorized` (401), `not-found` (404), `conflict` (409) and `too-many-requests` (429).
+| Status | `error` | What the app does |
+|---|---|---|
+| 400 | `invalid` | A field, point, quantity, report or header is wrong, or the body is not readable JSON (such as a quantity of 2.5). Nothing was saved; the student corrects it. |
+| 401 | `unauthorized` | A team action without the right passphrase. |
+| 404 | `not-found` | The facility does not exist or was removed. The app loads the list again, and its card closes. |
+| 409 | `conflict` | A request ID used for a different save, or an undo blocked by a newer update. |
+| 412 | `version-conflict` | Someone else changed the facility first. The app loads the list again; the student saves again. Never sent again unchanged. |
+| 428 | `precondition-required` | No `If-Match`: the page is older than versions. Reload the page. |
+| 429 | `too-many-requests` | The input is kept; try again in a minute. |
 
-### `GET /api/buildings/{buildingId}/facilities`
+With no answer, or a 5xx, the save may or may not have been saved: the app keeps it and Retry sends the same request with the same key, never a new one.
 
-The building's facilities and their current states (#147). Facilities removed by undo are left out. The app calls it when a building opens, every 30 seconds while the page is in view, and when the page comes back into view.
+### `GET /api/buildings/{buildingId}/facilities?types=…&includeGroups=true`
+
+The building's facilities and their current states (#147). Removed facilities are left out. The app calls it when a building opens, every 30 seconds while the page is in view, and when the page comes back into view.
 
 ```json
 [{
   "id": "6f1c2d3e-0000-4000-8000-000000000001",
-  "type": "water",
+  "type": "microwave",
   "floorId": "315-1",
   "roomId": "315-1/315-101",
   "point": [174.7709, -36.8522],
-  "name": "Drinking water",
+  "name": "Microwave",
   "details": null,
-  "state": { "condition": "working", "presence": "present", "updatedAt": "2026-12-08T01:00:00.123456Z" }
+  "quantity": 8,
+  "version": 2,
+  "state": { "condition": "not-working", "presence": "present", "faultyCount": 2, "updatedAt": "2026-12-09T01:00:00.123456Z" }
 }]
 ```
 
-`state.updatedAt` is `null` until someone reports a state. The card then shows Unknown with no date.
+- `types` lists the types the page understands; any other type is left out, so an older page is never sent a type it would reject (#246).
+- `includeGroups=true` says the page understands groups. Without it, only records with `quantity` 1 are listed, so a page from before groups never shows eight microwaves as one.
+- `state.faultyCount` is how many were found not working: `0` when all work, `1` to `quantity` when some do not, `null` when nobody counted. For a group, `not-working` means some were found not working, not all; the rest are not known to work.
+- `state.updatedAt` is when the latest report was made, `null` until someone reports one. A move does not change it.
 
 ### `POST /api/facilities`
 
-Adds a facility (#150). Any student can add one, with no passphrase, until the team decides otherwise on #228. It starts as Unknown and comes back with status 201.
+Adds a facility, or a group of alike facilities, with what was found there, in one request (#150). The facility and its `added` event are saved together or not at all. It is saved as present, and comes back with status 201.
 
 ```json
-{ "type": "water", "floorId": "315-1", "roomId": null, "point": [174.7709, -36.8522], "name": "Drinking water", "details": null }
+{
+  "type": "microwave", "floorId": "315-1", "roomId": "315-1/315-101", "point": [174.7709, -36.8522],
+  "name": "Microwave", "details": null,
+  "quantity": 8,
+  "initialState": { "condition": "not-working", "faultyCount": 2 }
+}
 ```
 
 | Field | Rule | Message when it fails |
 |---|---|---|
-| `type` | `water`, `microwave`, `toilet` or `study` | Choose one of the facility types. |
+| `type` | `microwave`, `printer`, `vending`, `water` or `other` | Choose one of the facility types. |
 | `floorId` | A shown floor | Choose a floor that the map shows. |
 | `roomId` | `null`, or a room ID on that floor (`315-1/...`) | The room is not on the chosen floor. |
 | `point` | `[longitude, latitude]`, real numbers in range | The location is not a valid point. |
 | `name` | 1–60 characters after trimming spaces | Give the facility a name of 1 to 60 characters. |
 | `details` | Up to 200 characters, or `null` | Keep the details to 200 characters. |
+| `quantity` | A whole number from 1 to 999 | The quantity must be a whole number from 1 to 999. |
+| `initialState` | Not checked: `{ "condition": "unknown", "faultyCount": null }`. All working: `{ "condition": "working", "faultyCount": 0 }`. Some not working: `{ "condition": "not-working", "faultyCount": 1 to quantity }` | Says which three are allowed. |
+
+Not checked saves `updatedAt` as `null`: being there does not say it works. The other two save the server's time. The client never sends a time, a building or who it is. A page from before groups sends no `quantity` or `initialState`; it adds one, not checked.
 
 The API does not check that the point lies inside the building, or that the room exists. A facility added in the wrong place can be moved, or removed (#261).
 
 ### `PATCH /api/facilities/{id}/state`
 
-A student's state change (#146). Send one value or both. A value you leave out stays as it is, and the server sets `updatedAt`. It returns the saved facility.
+A student's report (#146), with `If-Match`. It replaces the latest report and the server sets `updatedAt`. It returns the saved facility. There are three reports:
 
-```json
-{ "condition": "not-working", "presence": "present" }
-```
-
-| Value | Allowed |
+| Card answer | Sends |
 |---|---|
-| `condition` | `unknown`, `working`, `not-working` |
-| `presence` | `unknown`, `present`, `absent` |
+| All working | `{ "condition": "working", "presence": "present", "faultyCount": 0 }` |
+| Some not working (2) | `{ "condition": "not-working", "presence": "present", "faultyCount": 2 }` |
+| None of them are here | `{ "condition": "unknown", "presence": "absent", "faultyCount": null }` |
 
-An empty change or an unknown value gets 400. A facility that does not exist, or was removed, gets 404.
+Anything else gets 400, as does a `faultyCount` above the quantity. The quantity cannot be changed here. Closing the card sends nothing, so nobody's report is replaced with Unknown. Not there is a report, not a removal: the facility stays listed.
 
-The card sends these changes:
+### `PATCH /api/facilities/{id}/location`
 
-| Button | Sends |
-|---|---|
-| Working | `{ "condition": "working", "presence": "present" }` |
-| Not working | `{ "condition": "not-working", "presence": "present" }` |
-| Not there | `{ "presence": "absent" }` |
-
-### `PATCH /api/facilities/{id}/position`
-
-Puts a facility somewhere else in its building (#261), such as one added in the wrong place. Its state stays as it is. It returns the saved facility.
+Corrects where a facility is recorded, within its building (#261), with `If-Match`. A group moves whole. This is not a new report: the ID, quantity, state and `updatedAt` stay as they are, and only `version` goes up. It returns the saved facility.
 
 ```json
 { "floorId": "315-2", "roomId": "315-2/315-201", "point": [174.7681, -36.8521] }
 ```
 
-The values follow the same rules as an addition's, and the floor must be one the map shows in the facility's own building. A facility that does not exist, or was removed, gets 404.
+The values follow the same rules as an addition's, and the floor must be one the map shows in the facility's own building. Moving into a corridor sends `roomId: null`. Saving the place it already has records nothing and returns the facility unchanged.
 
 ### `DELETE /api/facilities/{id}`
 
-Takes a facility off the map for everyone (#261), such as one added by mistake. A facility that is only missing today should be reported Not there instead. The row stays, so the team can undo the removal. It returns 204, and the same request ID sent again on Retry gets 204 too. A facility that does not exist, or was already removed, gets 404.
+Removes a whole group from the map and lists for everyone (#261), such as one added by mistake, with `If-Match`. A facility only broken or missing today is reported instead. The row and its history stay, so the team can undo the removal. It returns a receipt:
 
-Anyone can move or remove a facility, as anyone can add one or change its state; the team's undo puts back a wrong change.
+```json
+{ "id": "6f1c2d3e-0000-4000-8000-000000000001", "removed": true, "removedAt": "2026-12-09T02:00:00.123456Z", "version": 3 }
+```
+
+The same request ID sent again on Retry gets the same receipt, even though the facility is hidden. A new request for a facility that does not exist, or was already removed, gets 404.
 
 ### `GET /api/updates?building=315` (team)
 
@@ -146,24 +166,25 @@ The building's 50 newest updates, newest first (#148). Needs the `X-Team-Passphr
 [{
   "id": "2",
   "facilityId": "6f1c2d3e-0000-4000-8000-000000000001",
-  "facilityName": "Drinking water",
+  "facilityName": "Microwave",
   "kind": "state",
-  "previous": { "condition": "unknown", "presence": "unknown" },
-  "next": { "condition": "not-working", "presence": "present" },
+  "previous": { "condition": "unknown", "presence": "present", "faultyCount": null },
+  "next": { "condition": "not-working", "presence": "present", "faultyCount": 2 },
   "by": "student",
   "at": "2026-12-08T01:00:00.123456Z"
 }]
 ```
 
-`kind` is `added`, `state`, `moved`, `removed` or `undo`. `previous` is `null` for an addition. `next` is `null` when the update removed the facility: a removal, or an undone addition.
+`kind` is `added`, `state`, `moved`, `removed` or `undo`. `previous` is `null` for an addition. `next` is `null` when the update removed the facility: a removal, or an undone addition. No page reads this list yet, so it is not split by kind for older pages.
 
 ### `POST /api/updates/{id}/undo` (team)
 
 Undoes one update for everyone (#148, #151) and answers 204. Needs the passphrase.
 
-- Undoing a state change restores the earlier values **and their time**, so the card shows when those values were reported.
+- Undoing a report restores the earlier values, count **and their time**, so the card shows when they were reported. Undoing a move puts the facility back; undoing a removal lists it again.
 - Undoing an addition removes the facility for everyone.
-- Undo works backwards, one update at a time. Only the newest update still in effect can be undone; otherwise the answer is 409, "This facility has a newer update. Undo that one first." For example: added → changed to Not working → undo the change → undo the addition, which removes the facility.
+- An undo raises `version` like any change; it never goes back.
+- Undo works backwards, one update at a time. Only the newest update still in effect can be undone; otherwise the answer is 409, "This facility has a newer update. Undo that one first." For example: added → reported Not working → undo the report → undo the addition, which removes the facility.
 - An undo cannot itself be undone, and an update cannot be undone twice. Both get 409.
 
 ### Health checks
@@ -178,10 +199,10 @@ All in `web/src/api/facilities.ts`. They check each response with the shared sch
 | Function | Endpoint | Used by |
 |---|---|---|
 | `listFacilities(buildingId, signal?)` | `GET /api/buildings/{id}/facilities` | `useSharedFacilities` (#147) |
-| `addFacility(input, requestId)` | `POST /api/facilities` | the add form (#150) |
-| `updateFacilityState(id, change, requestId)` | `PATCH /api/facilities/{id}/state` | facility card (#146) |
-| `moveFacility(id, location, requestId)` | `PATCH /api/facilities/{id}/position` | facility card, Move (#261) |
-| `removeFacility(id, requestId)` | `DELETE /api/facilities/{id}` | facility card, Remove (#261) |
+| `addFacility(input, requestId)` | `POST /api/facilities` | the add card (#150) |
+| `updateFacilityState(id, version, change, requestId)` | `PATCH /api/facilities/{id}/state` | facility card, Update usage (#146) |
+| `moveFacility(id, version, location, requestId)` | `PATCH /api/facilities/{id}/location` | facility card, More → Move (#261) |
+| `removeFacility(id, version, requestId)` | `DELETE /api/facilities/{id}` | facility card, More → Remove (#261) |
 | `listRecentUpdates(buildingId, passphrase)` | `GET /api/updates` | team screen (#148) |
 | `undoUpdate(updateId, passphrase)` | `POST /api/updates/{id}/undo` | team screen (#148, #151) |
 
@@ -190,11 +211,11 @@ A failure throws `ApiError`:
 - `kind: 'offline'`: the server could not be reached, or a save waited more than 90 seconds.
 - `kind: 'rejected'`: the server refused. `message` is the server's message and `status` is the HTTP status.
 
-Show Not saved with Retry for both. Adding and updating wait up to 90 seconds, because a sleeping API takes about a minute to wake. Show a waiting state during that time, not an error.
+`canRetry(error)` says which failures to offer Retry for: offline, 429 and 5xx. Those keep the request and its ID. Any other refusal saved nothing, so the card lets the student change it and saves it as a new request. Saves wait up to 90 seconds, because a sleeping API takes about a minute to wake. Show a waiting state during that time, not an error.
 
-Make a new `requestId` with `newRequestId()` from `web/src/api/facilities.ts` when the student submits (not `crypto.randomUUID()`, which a phone testing the dev server over plain HTTP does not have), keep it while the save is Not saved, and pass the same one on Retry. `saveChoice` in `web/src/features/places/updateChoices.ts` does this for the card.
+Make a new `requestId` with `newRequestId()` from `web/src/api/facilities.ts` when the student submits (not `crypto.randomUUID()`, which a phone testing the dev server over plain HTTP does not have), keep it while the save is Not saved, and pass the same one on Retry. `saveReport` in `web/src/features/places/updateChoices.ts` does this for the card. Send the version the student saw when they opened the card, not the latest one, so a change made meanwhile is refused rather than overwritten.
 
-`useSharedFacilities(buildingId)` in `web/src/features/places/sharedFacilities.ts` holds the open building's list. Call its `updateState`, `move` and `remove` to save, so the map and the card show the change at once. A refresh that started before a save finished is dropped, so the old state cannot reappear.
+`useSharedFacilities(buildingId)` in `web/src/features/places/sharedFacilities.ts` holds the open building's list. Call its `updateState`, `move` and `remove` to save, so the map and the card show the change at once. Nothing older replaces what is shown: a refresh that started before a save finished is dropped, and a facility with a lower version than the one shown is kept as shown, so a state, a place or a removal never goes back.
 
 ## Database
 
@@ -211,18 +232,23 @@ Type        text                 UndoesEventId  bigint, null, unique
 Name        varchar(60)          RequestId      uuid, null, unique
 Details     varchar(200), null   RequestFingerprint  varchar(64), null
 Lng, Lat    double precision     At             timestamptz
+Quantity    integer, 1–999       Version        integer: the facility's version after it
 Condition   text                 Before_Condition, Before_Presence,
-Presence    text                   Before_UpdatedAt, Before_Removed,
+Presence    text                   Before_FaultyCount, Before_UpdatedAt,
+FaultyCount integer, null          Before_Removed, Before_RemovedAt,
 UpdatedAt   timestamptz, null      Before_FloorId, Before_RoomId,
-Removed     boolean                Before_Lng, Before_Lat
-                                 After_... (the same values)
+Removed     boolean                Before_Lng, Before_Lat, Before_Quantity
+RemovedAt   timestamptz, null    After_... (the same values)
+Version     integer
 ```
 
-- **`Facilities` holds the current state.** Reading the list needs no history. `Removed` marks a removed facility or an undone addition; the row stays, so its history stays whole.
-- **`FacilityEvents` is the history.** Every addition, change and undo adds one row in the same transaction as the change to `Facilities`. `Before` and `After` record the state either side of the change, including the time, whether the facility was removed and where it was, so an undo copies `Before` back exactly. Events saved before facilities could be moved have no position; an undo of one leaves the position as it is.
+- **`Facilities` holds the current state.** Reading the list needs no history. `Removed` and `RemovedAt` mark a removed facility or an undone addition; the row stays, so its history stays whole.
+- **`FacilityEvents` is the history.** Every addition, change and undo adds one row in the same transaction as the change to `Facilities`. `Before` and `After` record the state either side of the change, including the count, the time, whether the facility was removed and where it was, so an undo copies `Before` back exactly, and a retried save is answered from `After`.
+- **Older events keep their meaning.** Events saved before moves hold no position, and an undo of one leaves the position as it is. Events saved before groups hold no quantity or count; an undo of one treats the facility as one, with none faulty if it was working and no count otherwise.
+- **Rows saved before groups** became groups of one (`quantity` 1, `faultyCount` 0 if working, otherwise `null`: no count is made up). Each row's version, and each event's, counts its events so far.
 - **`UndoesEventId` is unique,** so the database itself stops one update being undone twice.
 - **`RequestId` is unique,** so one save is recorded once, however often it is retried. It is the app's `Idempotency-Key`. `RequestFingerprint` is a SHA-256 of what that save asked for, so a repeat is answered from it only when it asks for the same thing.
-- **Each change locks the facility's row** (`SELECT ... FOR UPDATE`), so two changes to one facility never interleave.
+- **Each change locks the facility's row** (`SELECT ... FOR UPDATE`), then checks the request ID, then the version, so two changes to one facility never interleave and a change made from an old version is refused.
 
 ## Secrets and settings
 

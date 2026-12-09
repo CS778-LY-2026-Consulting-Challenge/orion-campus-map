@@ -4,7 +4,6 @@ import type { BuildingData, Facility } from '../../shared/types'
 import { PlaceCardContent } from './PlaceCardContent'
 import { resolvePlaceDetails } from './placeDetails'
 import { PlaceDetailsSheet } from './PlaceDetailsSheet'
-import { StateUpdate } from './StateUpdate'
 import { MoveFacilitySheet } from './MoveFacilitySheet'
 
 const building: BuildingData = {
@@ -16,7 +15,7 @@ const building: BuildingData = {
 const facility: Facility = {
   id: 'water-1', type: 'water', floorId: 'demo-0', roomId: 'demo-0/D01-001',
   point: [174.7, -36.8], name: 'Bottle refill', details: 'Cold drinking water.',
-  state: { condition: 'unknown', presence: 'unknown', updatedAt: null },
+  quantity: 1, version: 1, state: { faultyCount: null, condition: 'unknown', presence: 'unknown', updatedAt: null },
 }
 
 describe('place detail cards', () => {
@@ -37,7 +36,7 @@ describe('place detail cards', () => {
   })
 
   it('shows words and the reported date when a facility has known states', () => {
-    const reported: Facility = { ...facility, state: { condition: 'working', presence: 'present', updatedAt: '2026-12-03T00:00:00Z' } }
+    const reported: Facility = { ...facility, state: { faultyCount: null, condition: 'working', presence: 'present', updatedAt: '2026-12-03T00:00:00Z' } }
     const details = resolvePlaceDetails({ kind: 'facility', id: reported.id }, building, [reported])!
     const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
     expect(html).toContain('Working')
@@ -83,12 +82,14 @@ describe('place detail cards', () => {
     }
   })
 
-  it('offers a one-tap update on a facility card that can be saved', () => {
+  it('offers Update usage on a facility card that can be saved, with no confirm button', () => {
     const details = resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])!
     const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}}
       onUpdateState={async () => {}} />)
-    expect(html).toContain('Is it working right now?')
-    for (const answer of ['Working', 'Not working', 'Not there']) expect(html).toContain(`aria-pressed="false">${answer}</button>`)
+    expect(html).toContain('Update usage</button>')
+    expect(html).not.toContain('Confirm status')
+    // The short card opens only when asked, so nothing is sent by just looking.
+    expect(html).not.toContain('Submit update')
   })
 
   it('offers no update on a room card, or where the facility cannot be saved', () => {
@@ -97,28 +98,12 @@ describe('place detail cards', () => {
     const roomHtml = renderToStaticMarkup(<PlaceDetailsSheet details={roomDetails} building={building.building} onClose={() => {}}
       onUpdateState={async () => {}} />)
     const demoHtml = renderToStaticMarkup(<PlaceDetailsSheet details={facilityDetails} building={building.building} onClose={() => {}} />)
-    expect(roomHtml).not.toContain('Is it working right now?')
-    expect(demoHtml).not.toContain('Is it working right now?')
-  })
-
-  it('shows Not saved with Retry after a failed save, with the choice kept', () => {
-    const html = renderToStaticMarkup(<StateUpdate current={facility.state} onChoose={() => {}} onRetry={() => {}}
-      status={{ phase: 'failed', choice: 'not-working', requestId: 'request-1', reason: 'Check your connection and try again.' }} />)
-    expect(html).toContain('Not saved yet.')
-    expect(html).toContain('Your choice is kept.')
-    expect(html).toContain('aria-pressed="true">Not working</button>')
-    expect(html).toContain('>Retry</button>')
-  })
-
-  it('shows Saving while a save is on its way, with the answers paused', () => {
-    const html = renderToStaticMarkup(<StateUpdate current={facility.state} onChoose={() => {}} onRetry={() => {}} status={{ phase: 'saving', choice: 'working' }} />)
-    expect(html).toContain('Saving…')
-    expect(html.match(/disabled=""/g)).toHaveLength(3)
-    expect(html).not.toContain('Retry')
+    expect(roomHtml).not.toContain('Update usage')
+    expect(demoHtml).not.toContain('Update usage')
   })
 
   it('says a state saved a moment ago was updated just now', () => {
-    const saved: Facility = { ...facility, state: { condition: 'working', presence: 'present', updatedAt: new Date().toISOString() } }
+    const saved: Facility = { ...facility, state: { faultyCount: null, condition: 'working', presence: 'present', updatedAt: new Date().toISOString() } }
     const details = resolvePlaceDetails({ kind: 'facility', id: saved.id }, building, [saved])!
     const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
     expect(html).toContain('Last updated <time')
@@ -138,21 +123,18 @@ describe('place detail cards', () => {
   })
 })
 
-it('makes confirming a known state primary and keeps adding nearby a secondary action', () => {
-  const saved: Facility = { ...facility, state: { condition: 'not-working', presence: 'present', updatedAt: '2026-12-08T01:00:00Z' } }
+it('keeps Update usage primary and adding nearby a secondary action', () => {
+  const saved: Facility = { ...facility, state: { faultyCount: 1, condition: 'not-working', presence: 'present', updatedAt: '2026-12-08T01:00:00Z' } }
   const details = resolvePlaceDetails({ kind: 'facility', id: saved.id }, building, [saved])!
   const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} onUpdateState={async () => {}} onAddHere={() => {}} />)
-  expect(html).toContain('Confirm status')
-  expect(html).toContain('Update status')
   expect(html).toContain('Condition: Not working')
   expect(html).toContain('Presence: Present')
-  expect(html).toContain('class="state-update-choices" hidden=""')
-  expect(html.indexOf('Confirm status')).toBeLessThan(html.indexOf('Add another facility nearby'))
+  expect(html.indexOf('Update usage')).toBeLessThan(html.indexOf('Add another facility nearby'))
 })
 
 it('lists all recorded room facilities and their states without requiring a map filter', () => {
   const details = resolvePlaceDetails({ kind: 'room', id: building.rooms[0].id }, building, [])!
-  const other: Facility = { ...facility, id: 'printer', type: 'other', name: 'Printer', state: { condition: 'not-working', presence: 'present', updatedAt: null } }
+  const other: Facility = { ...facility, id: 'printer', type: 'other', name: 'Printer', quantity: 1, version: 1, state: { faultyCount: null, condition: 'not-working', presence: 'present', updatedAt: null } }
   const elsewhere: Facility = { ...facility, id: 'elsewhere', name: 'Outside this room', roomId: null }
   const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} facilityCollection={{ facilities: [facility, other, elsewhere], status: 'ready', retry: () => {} }} onSelectFacility={() => {}} onClose={() => {}} />)
   expect(html).toContain('Recorded facilities <span>2</span>')
@@ -172,7 +154,7 @@ it('says no facilities are recorded rather than claiming the room has none', () 
 
 it('shows information needing an update independently of whether the facility is working', () => {
   const renderReport = (updatedAt: string) => {
-    const item: Facility = { ...facility, state: { condition: 'working', presence: 'present', updatedAt } }
+    const item: Facility = { ...facility, state: { faultyCount: null, condition: 'working', presence: 'present', updatedAt } }
     const details = resolvePlaceDetails({ kind: 'facility', id: item.id }, building, [item])!
     return renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
   }
@@ -186,26 +168,29 @@ it('shows information needing an update independently of whether the facility is
   expect(fresh).toContain('Recently checked')
 })
 
-it('does not ask to confirm a report just saved from the card, and still offers to change it', () => {
-  const saved = { condition: 'working' as const, presence: 'present' as const, updatedAt: new Date().toISOString() }
-  const html = renderToStaticMarkup(<StateUpdate current={saved} onChoose={() => {}} onRetry={() => {}} status={{ phase: 'saved', choice: 'working' }} />)
-  expect(html).not.toContain('Confirm status')
-  expect(html).toContain('Update status')
-  expect(html).toContain('Saved for everyone. Thanks!')
+it('shows a group by its count, and how many of it the latest report found not working', () => {
+  const group: Facility = { ...facility, name: 'Microwave', type: 'microwave', quantity: 8,
+    state: { condition: 'not-working', presence: 'present', faultyCount: 2, updatedAt: '2026-12-09T01:00:00Z' } }
+  const details = resolvePlaceDetails({ kind: 'facility', id: group.id }, building, [group])!
+  const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
+  expect(html).toContain('Microwave<span class="place-quantity"> ×8</span>')
+  expect(html).toContain('<strong>2 of 8 not working</strong><span>The rest are not confirmed</span>')
+  // Not working in a group means some were found not working, not all.
+  expect(html).toContain('aria-label="Condition: Some not working"')
+  expect(html).not.toContain('Condition: Not working')
 })
 
-it('offers to move or remove a facility that can be saved, and not a room', () => {
+it('keeps moving and removing under More on a facility that can be saved, and not on a room', () => {
   const details = resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])!
   const roomDetails = resolvePlaceDetails({ kind: 'room', id: building.rooms[0].id }, building, [])!
   const corrections = { onMove: () => {}, onRemove: async () => {} }
   const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} {...corrections} />)
   const roomHtml = renderToStaticMarkup(<PlaceDetailsSheet details={roomDetails} building={building.building} onClose={() => {}} {...corrections} />)
   const readOnlyHtml = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
-  expect(html).toContain('Something wrong?')
-  expect(html).toContain('Move</button>')
-  expect(html).toContain('Remove</button>')
-  expect(roomHtml).not.toContain('Something wrong?')
-  expect(readOnlyHtml).not.toContain('Something wrong?')
+  expect(html).toContain('aria-expanded="false">More')
+  expect(html).not.toContain('Remove</button>')
+  expect(roomHtml).not.toContain('More actions')
+  expect(readOnlyHtml).not.toContain('More actions')
 })
 
 it('asks for the new spot before offering to save a move, and shows where the facility is now', () => {
@@ -218,4 +203,12 @@ it('asks for the new spot before offering to save a move, and shows where the fa
   expect(picked).toContain('Move bottle refill here?')
   expect(picked).toContain('Floor 0 · Open floor area')
   expect(picked).toContain('Save new position')
+})
+
+it('moves a group whole, and says its usage stays', () => {
+  const group: Facility = { ...facility, name: 'Microwave', quantity: 8 }
+  const html = renderToStaticMarkup(<MoveFacilitySheet building={building} facility={group} onSave={async () => {}} onLockChange={() => {}} onClose={() => {}}
+    location={{ floorId: 'demo-0', roomId: null, point: [174.71, -36.81] }} />)
+  expect(html).toContain('Move microwave ×8 here?')
+  expect(html).toContain('Moves all 8. Their usage stays as it is.')
 })

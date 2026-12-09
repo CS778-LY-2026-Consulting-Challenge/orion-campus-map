@@ -14,7 +14,7 @@ const building: BuildingData = {
   building: { id: 'demo', code: 'D', name: 'Demo', entranceFloorId: 'demo-0', shape: [] },
   floors: [{ id: 'demo-0', buildingId: 'demo', name: '0', order: 0, shape: [] }], rooms: [],
 }
-const input: NewFacility = { type: 'water', name: 'Water', details: null, floorId: 'demo-0', roomId: null, point: [0, 0] }
+const input: NewFacility = { type: 'water', name: 'Water', details: null, floorId: 'demo-0', roomId: null, point: [0, 0], quantity: 1, initialState: { condition: 'unknown', faultyCount: null } }
 
 function submission() {
   const onLockChange = vi.fn()

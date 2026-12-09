@@ -4,7 +4,7 @@ import type { Facility } from '../../shared/types'
 import { FloorProgress } from './FloorProgress'
 
 const unknown: Facility = { id: 'test', type: 'other', name: 'Printer', floorId: 'test-floor', roomId: null,
-  point: [0, 0], details: null, state: { condition: 'unknown', presence: 'unknown', updatedAt: null } }
+  point: [0, 0], details: null, quantity: 1, version: 1, state: { faultyCount: null, condition: 'unknown', presence: 'unknown', updatedAt: null } }
 const render = (facilities: Facility[], guardianHidden = false) => renderToStaticMarkup(<FloorProgress
   facilities={facilities} floorId="test-floor" guardianHidden={guardianHidden} onToggleGuardian={() => {}}
   onReviewFacilities={() => {}} onAddFacility={() => {}} />)

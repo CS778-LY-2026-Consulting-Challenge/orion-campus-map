@@ -1,9 +1,10 @@
 namespace Orion.Api.Facilities;
 
 /// <summary>
-/// A facility Orion keeps: a seed (#133) or one added on the map (#150). Its
-/// current state is a copy of the latest event's result, so reads need no
-/// history (ADR 0002).
+/// A facility Orion keeps: a seed (#133) or one added on the map (#150). One
+/// row is a group of one or more alike facilities in one place, such as eight
+/// microwaves in a kitchen. Its current state is a copy of the latest event's
+/// result, so reads need no history (ADR 0002).
 /// </summary>
 public class Facility
 {
@@ -16,21 +17,42 @@ public class Facility
     public string? Details { get; set; }
     public double Lng { get; set; }
     public double Lat { get; set; }
+    /// <summary>How many alike facilities the group holds, 1 to 999. Fixed once added.</summary>
+    public int Quantity { get; set; } = 1;
+    /// <summary>
+    /// For a group, not-working means some were found not working, not all.
+    /// </summary>
     public required string Condition { get; set; }
     public required string Presence { get; set; }
-    /// <summary>When the shown state was reported; null until someone reports it.</summary>
+    /// <summary>
+    /// How many were found not working: 0 when all work, 1 to Quantity when
+    /// some do not, null when nobody counted.
+    /// </summary>
+    public int? FaultyCount { get; set; }
+    /// <summary>When the shown state was reported; null until someone reports it. A move leaves it as it is.</summary>
     public DateTime? UpdatedAt { get; set; }
     /// <summary>A removed facility, or an undone addition. Removed facilities are not listed.</summary>
     public bool Removed { get; set; }
+    /// <summary>When it was removed; null while it is listed.</summary>
+    public DateTime? RemovedAt { get; set; }
+    /// <summary>
+    /// Goes up by one with every saved change and undo, never down. A change
+    /// names the version it was made from (If-Match), so it cannot overwrite a
+    /// change it has not seen.
+    /// </summary>
+    public int Version { get; set; } = 1;
 
-    public FacilitySnapshot Snapshot() => new(Condition, Presence, UpdatedAt, Removed, FloorId, RoomId, Lng, Lat);
+    public FacilitySnapshot Snapshot() =>
+        new(Condition, Presence, UpdatedAt, Removed, FloorId, RoomId, Lng, Lat, Quantity, FaultyCount, RemovedAt);
 
-    public void Restore(FacilitySnapshot snapshot)
+    /// <param name="at">When the snapshot is restored: the removal time of an undone addition.</param>
+    public void Restore(FacilitySnapshot snapshot, DateTime at)
     {
         Condition = snapshot.Condition;
         Presence = snapshot.Presence;
         UpdatedAt = snapshot.UpdatedAt;
         Removed = snapshot.Removed;
+        RemovedAt = snapshot.Removed ? snapshot.RemovedAt ?? at : null;
         // Snapshots from before a facility could be moved hold no position;
         // nothing changed the position then, so it stays as it is.
         if (snapshot is { FloorId: { } floorId, Lng: { } lng, Lat: { } lat })
@@ -40,16 +62,34 @@ public class Facility
             Lng = lng;
             Lat = lat;
         }
+        // Snapshots from before groups hold no count. Each facility was one
+        // then, so a working one had none faulty and any other count is unknown.
+        if (snapshot.Quantity is { } quantity)
+        {
+            Quantity = quantity;
+            FaultyCount = snapshot.FaultyCount;
+        }
+        else FaultyCount = Condition == "working" ? 0 : null;
+    }
+
+    /// <summary>A copy of this facility as it was right after an event, to answer a retried save as the first try was answered.</summary>
+    public Facility AsAfter(FacilityEvent saved)
+    {
+        var copy = (Facility)MemberwiseClone();
+        copy.Restore(saved.After, saved.At);
+        copy.Version = saved.Version;
+        return copy;
     }
 }
 
 /// <summary>
 /// What an event changed. Before an addition the facility counts as removed
 /// and has no position. The position lets an undo put a moved facility back
-/// (#261).
+/// (#261). Snapshots saved before a field existed hold null for it.
 /// </summary>
 public record FacilitySnapshot(string Condition, string Presence, DateTime? UpdatedAt, bool Removed,
-    string? FloorId = null, string? RoomId = null, double? Lng = null, double? Lat = null);
+    string? FloorId = null, string? RoomId = null, double? Lng = null, double? Lat = null,
+    int? Quantity = null, int? FaultyCount = null, DateTime? RemovedAt = null);
 
 /// <summary>
 /// One change to a facility. Rows are only ever added. An undo restores the
@@ -79,6 +119,8 @@ public class FacilityEvent
     /// </summary>
     public string? RequestFingerprint { get; set; }
     public DateTime At { get; set; }
+    /// <summary>The facility's version after this event.</summary>
+    public int Version { get; set; }
     public required FacilitySnapshot Before { get; set; }
     public required FacilitySnapshot After { get; set; }
 }
