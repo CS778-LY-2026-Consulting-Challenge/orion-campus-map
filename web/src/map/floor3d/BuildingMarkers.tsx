@@ -3,6 +3,7 @@ import type maplibregl from 'maplibre-gl'
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import type { Facility, FacilityType, Floor, MapSelection } from '../../shared/types'
+import type { FloorEntrance } from '../adapter'
 import { Icon } from '../../shared/brand'
 import { projector } from './camera'
 import { facilityTypeIcons, markerState, markerStateLabels, type MarkerState } from './facilityState'
@@ -20,6 +21,8 @@ type Marker = {
   sub?: string; pinned?: boolean; matched?: boolean; wayfinding?: boolean; highlighted?: boolean
   /** The pin for a location picked for a new facility (#168). */
   pick?: boolean
+  /** A building entrance: to the outside, or into another building. */
+  entrance?: boolean
   facility?: { id: string; type: FacilityType; state: MarkerState }
 }
 
@@ -46,9 +49,11 @@ type Props = {
   pickingLocation: boolean
   pickLabel: string
   select: (selection: MapSelection) => void
+  /** The building's entrances, labelled on their floor. */
+  entrances: FloorEntrance[]
 }
 
-export function BuildingMarkers({ map, frame, scene, floors, facilities, focus, inside, selected, highlighted, matchedRooms, filterActive, shownPick, poses, flat, floorZoom, planZoom, suppressPointerClick, interactionLocked, pickingLocation, pickLabel, select }: Props) {
+export function BuildingMarkers({ map, frame, scene, floors, facilities, entrances, focus, inside, selected, highlighted, matchedRooms, filterActive, shownPick, poses, flat, floorZoom, planZoom, suppressPointerClick, interactionLocked, pickingLocation, pickLabel, select }: Props) {
   const floorIndex = useMemo(() => new Map(floors.map((floor, index) => [floor.id, index])), [floors])
   const selectedRoomId = selected?.kind === 'room' ? selected.id : null
   const markers = useMemo((): Marker[] => {
@@ -71,14 +76,18 @@ export function BuildingMarkers({ map, frame, scene, floors, facilities, focus, 
         pinned: selected?.kind === 'facility' && selected.id === x.id,
         highlighted: highlighted.has(x.id), facility: { id: x.id, type: x.type, state: markerState(x.state, x.quantity) },
       }))
+    // The floor's entrances, saying where each leads.
+    const doors = (inFloor ? entrances : [])
+      .filter((e) => floorIndex.get(e.floorId) === focus)
+      .map((e, i): Marker => ({ key: `e:${i}`, f: focus!, xy: frame.toLocal(e.point), lift: 1.4, text: e.to ? `To ${e.to.name}` : 'Entrance', area: Infinity, entrance: true }))
     // Explicit intent takes priority; quiet wayfinding icons precede background names.
-    const rank = (marker: Marker) => marker.pick ? 6 : marker.pinned ? 5 : marker.matched || marker.highlighted ? 4 : marker.wayfinding ? 3 : marker.facility ? 2 : 1
+    const rank = (marker: Marker) => marker.pick ? 6 : marker.pinned ? 5 : marker.matched || marker.highlighted ? 4 : marker.wayfinding || marker.entrance ? 3 : marker.facility ? 2 : 1
     // The pin stands on the floor, so its tip marks the picked spot.
     const pin: Marker[] = shownPick?.f === focus
       ? [{ key: 'pick', f: focus, xy: shownPick.xy, lift: TILE_TOP, text: pickLabel, area: Infinity, pinned: true, pick: true }]
       : []
-    return [...pin, ...facs, ...rooms].sort((a, b) => rank(b) - rank(a) || b.area - a.area)
-  }, [inside, focus, scene, facilities, floorIndex, frame, highlighted, selectedRoomId, selected, matchedRooms, shownPick, pickLabel])
+    return [...pin, ...doors, ...facs, ...rooms].sort((a, b) => rank(b) - rank(a) || b.area - a.area)
+  }, [inside, focus, scene, facilities, floorIndex, frame, highlighted, selectedRoomId, selected, matchedRooms, shownPick, pickLabel, entrances])
 
   const markerEls = useRef(new Map<string, HTMLElement>())
   const markerLayer = useRef<HTMLDivElement>(null)
@@ -110,9 +119,9 @@ export function BuildingMarkers({ map, frame, scene, floors, facilities, focus, 
       const positions = new Map(visibleMarkers(els.map(({ mk, el, size }) => {
         const point = project(mk.xy, poses.current[mk.f].o + mk.lift)
         return { id: mk.key, x: point.x, y: point.y, halfWidth: size.w, halfHeight: size.h,
-          group: mk.room ? (mk.room.presentation.tone === 'circulation' ? mk.room.presentation.icon : 'toilet') : mk.facility ? 'facility' : 'place',
+          group: mk.room ? (mk.room.presentation.tone === 'circulation' ? mk.room.presentation.icon : 'toilet') : mk.facility ? 'facility' : mk.entrance ? 'entrance' : 'place',
           matchesFilter: !!(mk.matched || mk.highlighted || mk.pick),
-          required: !!(mk.pick || mk.pinned || mk.matched || mk.highlighted || document.activeElement === el) }
+          required: !!(mk.pick || mk.pinned || mk.matched || mk.highlighted || mk.entrance || document.activeElement === el) }
       }), viewport.clientWidth, viewport.clientHeight, relativeZoom, filterActive || highlighted.size > 0 || matchedRooms.size > 0)
         .map((point) => [point.id, point]))
       for (const { mk, el } of els) {
@@ -155,6 +164,14 @@ return createPortal(
                 <Icon name={presentation.icon} size={16} />
                 <span className="b3d-room-tooltip" aria-hidden="true"><strong>{presentation.label}</strong>{mk.sub && <small>{mk.sub}</small>}</span>
               </button>
+            }
+            if (mk.entrance) {
+              return (
+                <div key={mk.key} ref={ref} className="b3d-label is-entrance" aria-hidden="true">
+                  <Icon name="entrance" size={14} />
+                  <strong>{mk.text}</strong>
+                </div>
+              )
             }
             if (!mk.facility) {
               const className = `b3d-label${mk.pinned ? ' is-selected' : ''}${mk.matched ? ' is-match' : ''}${mk.wayfinding ? ' is-wayfinding' : ''}`

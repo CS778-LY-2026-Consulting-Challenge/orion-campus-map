@@ -296,3 +296,55 @@ it('does not infer a toilet subtype from a room name', () => {
   const data = toBuildingData(findBuilding([building], '900'), [location('unknown', { type: 'Unknown', name: 'Male WC' })], '900')
   expect(data.rooms[0]).toMatchObject({ kind: 'other', toiletType: null })
 })
+
+// The University's floor-plan pictures: MapsIndoors tiles, found through the building's campus.
+const planVenue = (tilesUrl = 'https://tiles.example/plans/{style}/l{floor}/z{z}/x{x}/y{y}.png') =>
+  ({ ...venue('venue-1', 'Test Campus'), tilesUrl, styles: [{ folder: 'default' }] })
+
+it('finds the floor-plan tiles of each floor of a building', async () => {
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(Response.json(url.includes('/venues') ? [planVenue()] : [otherBuilding, building]))))
+  const { loadFloorPlanSource } = await fresh()
+
+  const plan = await loadFloorPlanSource('900')
+
+  expect(plan.levels).toEqual(new Map([['900-1', '0'], ['900-0', '-10']]))
+  expect(plan.tile('-10', 21, 5, 7)).toBe('https://tiles.example/plans/default/l-10/z21/x5/y7.png')
+})
+
+it('rejects floor-plan tiles that are not on a secure address', async () => {
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(Response.json(url.includes('/venues') ? [planVenue('http://tiles.example/{floor}')] : [building]))))
+  const { loadFloorPlanSource } = await fresh()
+
+  await expect(loadFloorPlanSource('900')).rejects.toThrow('Map data for the floor plans of campus venue-1 is not valid')
+})
+
+// The routing graph, in the MapsIndoors format: points are [lat, lng] × 10⁷ with their level and
+// mapped properties; paths are [[from, to], [highway, context, distance in mm]].
+const routeGraph = (graphId = 'graph-1') => ({
+  graphId,
+  nodeMapping: { properties: ['boundary', 'barrier'], values: [[], ['', 'gatebuilding']] },
+  edgeMapping: { properties: ['highway', 'context', 'distance'], values: [['footway'], ['InsideBuilding', 'OutsideOnVenue'], []] },
+  // An entrance on the south edge of building 900 (174.76–174.7601, -36.85–-36.8499), and a point outside.
+  nodeData: [[-368500000, 1747600500, 0, 0, 1], [-368500300, 1747600500, 0, 0, 0]],
+  edgeData: [[[0, 1], [0, 1, 3000]]],
+})
+
+it('finds where a building\'s entrances lead, by floor', async () => {
+  const campus = { ...planVenue(), graphId: 'graph-1' }
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(Response.json(
+    url.includes('/venues') ? [campus] : url.includes('/graph') ? [routeGraph('other'), routeGraph()] : [{ ...building, anchor: at(174.76005, -36.84995) }]))))
+  const { loadEntrances } = await fresh()
+
+  const entrances = await loadEntrances('900')
+
+  expect(entrances).toEqual([{ floorId: '900-1', point: [174.76005, -36.85], to: null }])
+})
+
+it('rejects a routing graph in the wrong shape', async () => {
+  const campus = { ...planVenue(), graphId: 'graph-1' }
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(Response.json(
+    url.includes('/venues') ? [campus] : url.includes('/graph') ? [{ ...routeGraph(), nodeData: 'none' }] : [{ ...building, anchor: at(174.76005, -36.84995) }]))))
+  const { loadEntrances } = await fresh()
+
+  await expect(loadEntrances('900')).rejects.toThrow('Map data for the routing graph of campus venue-1 is not valid')
+})

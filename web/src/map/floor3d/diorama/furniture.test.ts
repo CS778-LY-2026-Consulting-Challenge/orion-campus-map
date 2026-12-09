@@ -29,6 +29,18 @@ describe('furnishRoom', () => {
     expect(furnishRoom(room('lab', 1, 1))).toEqual([])
   })
 
+  it('keeps the space in front of each door clear', () => {
+    const r = room('study', 12, 8)
+    // A door in the wall right next to the furniture nearest that wall.
+    const nearest = furnishRoom(r).reduce((a, b) => (b.y < a.y ? b : a))
+    const door: XY = [nearest.x, 0]
+    expect(Math.hypot(nearest.x - door[0], nearest.y - door[1])).toBeLessThan(1.5)
+
+    const parts = furnishRoom(r, [door])
+    expect(parts.length).toBeGreaterThan(0)
+    for (const p of parts) expect(Math.hypot(p.x - door[0], p.y - door[1])).toBeGreaterThanOrEqual(1.5)
+  })
+
   it('gives the same furniture every time', () => {
     expect(furnishRoom(room('food', 10, 10))).toEqual(furnishRoom(room('food', 10, 10)))
   })
