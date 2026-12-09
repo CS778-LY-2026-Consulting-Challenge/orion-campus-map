@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppShell } from './app/AppShell'
 import { BuildingTransition } from './app/BuildingTransition'
 import { rememberWelcomeClosed, welcomeClosed } from './app/welcome'
@@ -10,12 +10,10 @@ import { resolvePlaceDetails } from './features/places/placeDetails'
 import { useSharedFacilities } from './features/places/sharedFacilities'
 import { BuildingOverviewSheet } from './features/places/BuildingOverviewSheet'
 import { useFacilityHighlighting } from './features/places/useFacilityHighlighting'
-import { exploreCategories } from './features/places/exploreDestinations'
 import { FloorOverviewSheet } from './features/places/FloorOverviewSheet'
 import { PlaceDetailsSheet } from './features/places/PlaceDetailsSheet'
 import { guardianHidden, rememberGuardianHidden } from './features/progress/progress'
-import { NO_FILTER, chosenCount, filterPlaces, type FilterChoice, type PlaceResult } from './features/filter/filter'
-import { FilterSheet } from './features/filter/FilterSheet'
+import { NO_FILTER, type FilterChoice } from './features/filter/filter'
 import { useAddFacilityFlow } from './features/add/useAddFacilityFlow'
 import { AddLocationSheet, type AddEntry } from './features/add/AddLocationSheet'
 import { ContributionCelebration } from './features/contributions/ContributionCelebration'
@@ -85,8 +83,7 @@ function App() {
   const isEditing = Boolean(editingFacility)
   // The filter (#160): rooms and facility types, chosen on the campus map or in 3D.
   const [filter, setFilter] = useState<FilterChoice>(NO_FILTER)
-  const filterCount = chosenCount(filter)
-  const [filterOpen, setFilterOpen] = useState(false)
+  const [exploreResultsActive, setExploreResultsActive] = useState(false)
   const [hideGuardian, setHideGuardian] = useState(() => guardianHidden())
   const toggleGuardian = () => { rememberGuardianHidden(!hideGuardian); setHideGuardian(!hideGuardian) }
   // Both entry paths share the same location and confirmation card.
@@ -94,9 +91,8 @@ function App() {
     start: startAddFlow, close: closeAdding, setType: setAddType, pick: setPicked, setLocked: setAddLocked } = useAddFacilityFlow()
   const [requestedFloorId, setRequestedFloorId] = useState<string | null>(null)
   const [returnRoom, setReturnRoom] = useState<NonNullable<MapSelection> | null>(null)
-  const results = useMemo(() => building ? filterPlaces(building, facilities, filter) : [], [building, facilities, filter])
   const { categoryHighlights, setCategoryHighlights, highlightedFacilityIds, highlightedRoomIds, matchCounts } =
-    useFacilityHighlighting(building, facilities, results, filterCount > 0)
+    useFacilityHighlighting(building, facilities, exploreResultsActive && !showingDetails && !adding && !isEditing)
   const selectedBuilding = campus?.buildings.find((item) => item.code === selectedBuildingCode) ?? null
   const selectBuilding = useCallback((code: string | null) => {
     setSelectedBuildingCode(code)
@@ -108,10 +104,8 @@ function App() {
     openingFocus.current = active instanceof HTMLElement ? active : null
     setView(mapRef.current.getView())
     selectBuilding(code)
-    // Choices made on the campus map show their results once inside (#160).
-    setFilterOpen(filterCount > 0)
     setOpen(code)
-  }, [selectBuilding, filterCount])
+  }, [selectBuilding])
   const revealBuilding = useCallback(() => setEntryStage('revealing'), [])
   const showBuildingError = useCallback(() => setBuildingError(true), [])
 
@@ -168,7 +162,6 @@ function App() {
     setEditing(null)
     setCategoryHighlights([])
     startAddFlow(location, entry)
-    setFilterOpen(false)
     setPlace(null)
   }
   const close3D = () => {
@@ -186,7 +179,6 @@ function App() {
     setBuildingError(false)
     setEntryStage('preparing')
     setPlace(null)
-    setFilterOpen(false)
     closeAdding()
     setEditing(null)
   }
@@ -207,12 +199,7 @@ function App() {
   const returnToExplore = () => {
     setPlace(null)
     setReturnRoom(null)
-    if (building && exploreReturn) {
-      const items = exploreReturn.scope === 'floor' ? facilities.filter(item => item.floorId === exploreReturn.floorId) : facilities
-      const rooms = exploreReturn.scope === 'floor' ? building.rooms.filter(room => room.floorId === exploreReturn.floorId) : building.rooms
-      const category = exploreCategories(items, rooms).find(category => `${category.group}:${category.key}` === exploreCategoryKey)
-      setCategoryHighlights(category?.ids ?? [])
-    }
+    setCategoryHighlights([])
     if (exploreReturn?.scope === 'building') setBuildingOverviewRequest(value => value + 1)
     else if (exploreReturn?.floorId) setRequestedFloorId(exploreReturn.floorId)
     setExploreReturn(null)
@@ -221,14 +208,6 @@ function App() {
     setCategoryHighlights([])
     setRequestedFloorId(null)
     setReturnRoom(null)
-    setPlace({ selection, showDetails: true })
-  }
-
-  const openResult = (result: PlaceResult) => {
-    clearExploreContext()
-    setReturnRoom(null)
-    setCategoryHighlights([])
-    const selection = result.roomId !== null ? { kind: 'room' as const, id: result.roomId } : { kind: 'facility' as const, id: result.facilityId ?? '' }
     setPlace({ selection, showDetails: true })
   }
 
@@ -252,7 +231,6 @@ function App() {
               setExploreCategoryKey(categoryKey)
               setExploreReturn({ scope: 'building', floorId: null })
               openBuilding3D(code)
-              setFilterOpen(false)
               openExplorePlace(selection)
             }}
             onAddFacility={(code) => { openBuilding3D(code); startAdding(null, 'pick', { scope: 'building', floorId: null }) }}
@@ -296,7 +274,7 @@ function App() {
             requestedFloorId={requestedFloorId}
             buildingOverviewRequest={buildingOverviewRequest}
             facilityTaskOpen={isEditing || showingDetails}
-            overviewObscured={adding || isEditing || showingDetails || filterOpen}
+            overviewObscured={adding || isEditing || showingDetails}
             onShowOverview={() => {
               clearExploreContext()
               setCategoryHighlights([])
@@ -304,7 +282,6 @@ function App() {
               setEditing(null)
               setPlace(null)
               setReturnRoom(null)
-              setFilterOpen(false)
             }}
             highlightedFacilityIds={highlightedFacilityIds}
             onSelect={(selection) => {
@@ -339,31 +316,18 @@ function App() {
             onClose={close3D}
             matchCounts={matchCounts}
             highlightedRoomIds={highlightedRoomIds}
-            filterCount={filterCount}
-            filterOpen={filterOpen && !showingDetails && !adding}
-            onFilter={() => {
-              clearExploreContext()
-              setCategoryHighlights([])
-              setReturnRoom(null)
-              // The button opens and closes the filter; it also brings it back over a place card.
-              if (filterOpen && !showingDetails) {
-                setFilterOpen(false)
-                return
-              }
-              setFilterOpen(true)
-              closeAdding()
-              setEditing(null)
-              setPlace((p) => p && { ...p, showDetails: false })
-            }}
+            filterActive={exploreResultsActive && !showingDetails && !adding && !isEditing}
             renderBuildingSummary={(dismiss, mapActions, enterBuilding) => <BuildingOverviewSheet guardianHidden={hideGuardian} onToggleGuardian={toggleGuardian}
               building={building} facilities={facilities}
               status={shared.status} onRetry={shared.retry} onHighlight={setCategoryHighlights} onOpen={(selection, _floorId, categoryKey) => { setExploreCategoryKey(categoryKey); setExploreReturn({ scope: 'building', floorId: null }); openExplorePlace(selection) }}
+              choice={filter} onChoiceChange={setFilter} onResultsChange={setExploreResultsActive}
               resultScrollRef={exploreScroll} categoryKey={exploreCategoryKey} onCategoryChange={key => { exploreScroll.current = 0; setExploreCategoryKey(key) }}
               onAdd={canAddHere ? () => { enterBuilding(); startAdding(null, 'pick', { scope: 'building', floorId: null }) } : undefined} onExplore={enterBuilding} onClose={dismiss}>{mapActions}</BuildingOverviewSheet>}
             renderFloorSummary={(floor, enterFloor, dismiss, mapActions) => <FloorOverviewSheet guardianHidden={hideGuardian} onToggleGuardian={toggleGuardian} key={floor.id}
               floor={floor} rooms={building.rooms} facilities={facilities}
               status={shared.status} onRetry={shared.retry}
               onOpen={(selection, _floorId, categoryKey) => { enterFloor(); setExploreCategoryKey(categoryKey); setExploreReturn({ scope: 'floor', floorId: floor.id }); openExplorePlace(selection) }}
+              choice={filter} onChoiceChange={setFilter} onResultsChange={setExploreResultsActive}
               resultScrollRef={exploreScroll} categoryKey={exploreCategoryKey} onCategoryChange={key => { exploreScroll.current = 0; setExploreCategoryKey(key) }}
               onAdd={canAddHere ? () => { enterFloor(); startAdding(null, 'pick', { scope: 'floor', floorId: floor.id }) } : undefined}
               onHighlight={setCategoryHighlights} onClose={dismiss}
@@ -436,18 +400,12 @@ function App() {
                   }
                   : undefined}
                 onEdit={details.kind === 'facility' && canAddHere ? () => {
-                  setFilterOpen(false)
                   setPlace({ ...place, showDetails: false })
                   setEditing({ facilityId: details.item.id, location: null, locked: false, picking: false })
                 } : undefined}>
                 {mapActions}
               </PlaceDetailsSheet>
-            ) : filterOpen && (
-              <FilterSheet building={building} facilities={facilities} choice={filter} results={results}
-                onChange={setFilter} onOpenPlace={openResult} onClose={() => setFilterOpen(false)}>
-                {mapActions}
-              </FilterSheet>
-            )}
+            ) : null}
           />
         </div>
       )}

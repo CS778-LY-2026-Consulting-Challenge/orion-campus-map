@@ -451,7 +451,7 @@
   .b3d .b3d-step { height: 28px; }
 }
 
-@media (orientation: portrait) {
+@media (max-width: 760px) {
   .b3d {
     display: flex;
     flex-direction: column;
@@ -633,8 +633,8 @@
   .b3d-segment button span { display: none; }
 }
 
-/* Portrait: under the header and the floor rail, clear of the map controls at the bottom. */
-@media (orientation: portrait) {
+/* Narrow screens keep scene controls clear of navigation. */
+@media (max-width: 760px) {
   .b3d-scene { top: var(--b3d-overlay-top, 216px); bottom: auto; left: max(var(--space-3), env(safe-area-inset-left)); }
 }
 
@@ -752,14 +752,16 @@
   .b3d.floors-expanded .b3d-side#b3d-floor-picker {
     position: absolute; inset: auto max(8px, env(safe-area-inset-right)) auto auto;
     top: calc((100% + var(--b3d-rail-top, 68px) - var(--b3d-rail-bottom, 12px)) / 2);
-    transform: translateY(-50%); width: 52px; height: max-content;
-    max-height: max(44px, calc(100% - var(--b3d-rail-top, 68px) - var(--b3d-rail-bottom, 12px)));
-    display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 4px;
+    transform: translateY(-50%); width: 48px;
+    /* Give WebKit a definite height; nested flex: 1 in an auto-height rail can collapse. */
+    height: min(calc(var(--b3d-floor-list-height) + 4px), max(48px, calc(100% - var(--b3d-rail-top, 68px) - var(--b3d-rail-bottom, 12px))));
+    max-height: none;
+    display: block; padding: 1px;
     border-radius: 24px;
   }
   .b3d:not(.floors-expanded) .b3d-side#b3d-floor-picker { display: none; }
-  .b3d .b3d-rail { flex-direction: column; flex: 1; overflow: hidden; }
-  .b3d .b3d-floors { flex-direction: column; flex: 1 1 auto; width: 44px; min-height: 0; padding: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+  .b3d .b3d-rail { display: block; height: 100%; width: 44px; overflow: hidden; }
+  .b3d .b3d-floors { flex-direction: column; flex: none; width: 44px; height: 100%; min-height: 0; padding: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
   .b3d .b3d-floor { width: 44px; height: 44px; border-radius: var(--radius-pill); }
   .b3d .b3d-floors-label, .b3d .b3d-step { display: none; }
   .b3d .b3d-side > .b3d-map-actions { display: none; }
@@ -772,7 +774,7 @@
   .b3d .b3d-floor-disclosure > span { font-weight: 600; }
   .b3d .b3d-compact-navigation button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
   .b3d.floors-expanded .b3d-side#b3d-floor-picker {
-    width: 48px; padding: 2px;
+    width: 48px; padding: 1px;
     border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
     background: color-mix(in srgb, var(--surface-sheet) 72%, transparent);
     -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
@@ -783,4 +785,13 @@
   .b3d .b3d-floor { font: 700 13px/1 var(--font-body); }
   .b3d .b3d-floor[aria-pressed='true'] { background: transparent; isolation: isolate; }
   .b3d .b3d-floor[aria-pressed='true']::before { content: ''; position: absolute; inset: 5px; z-index: -1; border-radius: 50%; background: var(--primary); }
+}
+
+/* The vertical rail stays below the legend, including on short desktop windows. */
+@media (min-width: 761px) {
+  .b3d .b3d-side#b3d-floor-picker {
+    top: calc((100% + max(68px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom))) / 2);
+    transform: translateY(-50%);
+    max-height: calc(100% - max(68px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
+  }
 }

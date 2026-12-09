@@ -12,8 +12,8 @@ import { STOREY, inPolygon } from './scene'
 /** Height of the bottom floor: the building floats so lower floors have room to move down. */
 export const BASE = 120
 const HOVER_GAP = 5
-const PART = 8
-const INSIDE_GAP = 18
+const PART = 12
+const INSIDE_GAP = 30
 /** Opacity of the floors around the one in view: --floor-lifted-opacity in the design tokens (#112). */
 export const GHOST = 0.18
 
@@ -28,7 +28,7 @@ export function floorPoses(count: number, focus: number | null, inside: boolean,
   return Array.from({ length: count }, (_, i) => {
     if (focus === null) return { o: BASE + i * STOREY, a: 1 }
     if (!inside) return { o: explodedHeight(i, count) + Math.sign(i - focus) * PART, a: i === focus ? 1 : GHOST }
-    return { o: explodedHeight(focus, count) + (i - focus) * (STOREY + INSIDE_GAP), a: i === focus ? 1 : flat ? 0 : GHOST * 0.6 }
+    return { o: explodedHeight(focus, count) + (i - focus) * (STOREY + INSIDE_GAP), a: i === focus ? 1 : flat ? 0 : GHOST * 0.4 }
   })
 }
 

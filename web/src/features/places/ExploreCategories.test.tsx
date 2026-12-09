@@ -46,3 +46,16 @@ it('provides an explicit way to restore categories while focusing on results', (
   expect(html).toContain('explore-disclosure-icon')
   expect(html).not.toContain('Change category')
 })
+
+it('places availability in facility results, keeps an empty result recoverable and leaves room results alone', () => {
+  const html = renderToStaticMarkup(<ExploreCategories facilities={[facility]} rooms={[]} floors={[]} scope="building" status="ready" onRetry={() => {}}
+    choice={{ facilityTypes: ['microwave'], roomKinds: [], onlyWorking: true }} />)
+  expect(html).toContain('Device availability')
+  expect(html).toContain('No devices here have been confirmed working yet.')
+  expect(html).toContain('Has working units')
+  expect(html).toContain('8 devices')
+  const rooms = renderToStaticMarkup(<ExploreCategories facilities={[]} rooms={[]} floors={[]} scope="floor" status="ready" onRetry={() => {}}
+    choice={{ facilityTypes: [], roomKinds: ['toilet'], onlyWorking: false }} />)
+  expect(rooms).not.toContain('Device availability')
+  expect(rooms).toContain('Combined search')
+})

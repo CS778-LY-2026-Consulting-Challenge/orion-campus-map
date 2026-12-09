@@ -78,7 +78,11 @@ function bestState(facilities: Facility[]): ShownState {
   return 'absent'
 }
 
-export function filterPlaces(building: BuildingData, facilities: Facility[], choice: FilterChoice): PlaceResult[] {
+export function hasWorkingUnits(facility: Facility): boolean {
+  return ['working', 'partial'].includes(shownState(facility.state))
+}
+
+export function filterPlaces(building: Pick<BuildingData, 'floors' | 'rooms'>, facilities: Facility[], choice: FilterChoice): PlaceResult[] {
   const { roomKinds, facilityTypes, onlyWorking } = choice
   const wanted = chosenCount(choice)
   if (wanted === 0) return []
@@ -98,7 +102,7 @@ export function filterPlaces(building: BuildingData, facilities: Facility[], cho
 
   for (const f of facilities) {
     if (!chosenTypes.has(f.type) || !floorOrder.has(f.floorId)) continue
-    if (onlyWorking && !['working', 'partial'].includes(shownState(f.state))) continue
+    if (onlyWorking && !hasWorkingUnits(f)) continue
     const room = f.roomId === null ? undefined : rooms.get(f.roomId)
     if (room && isRestricted(room)) continue
     const draft = room ? roomPlace(room) : { key: `facility:${f.id}`, floorId: f.floorId, roomId: null, facilityId: f.id, name: f.name, code: null, roomKind: null, byType: new Map() }

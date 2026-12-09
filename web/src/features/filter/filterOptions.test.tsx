@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { BuildingData, Facility } from '../../shared/types'
 import { ALL_FILTER_OPTIONS } from './filterOptions'
 import { NO_FILTER, filterPlaces } from './filter'
-import { FilterSheet } from './FilterSheet'
+import { CategoryPicker } from './CategoryPicker'
 import { FacilityTypeChips } from '../explore/FacilityTypeChips'
 
 const building: BuildingData = {
@@ -29,10 +29,10 @@ it('keeps room and facility Other choices distinct in IDs, counts and toggles', 
 })
 
 it('renders independent counts in the picker and distinct choices on the home screen', () => {
-  const sheet = renderToStaticMarkup(<FilterSheet building={building} facilities={facilities}
-    choice={NO_FILTER} results={[]} onChange={() => {}} onOpenPlace={() => {}} onClose={() => {}} />)
-  expect(sheet).toMatch(/Room<\/strong><small>1 place in the building/)
-  expect(sheet).toMatch(/Other facility<\/strong><small>3 places in the building/)
+  const sheet = renderToStaticMarkup(<CategoryPicker floors={building.floors} rooms={building.rooms} facilities={facilities}
+    choice={NO_FILTER} onApply={() => {}} onCancel={() => {}} />)
+  expect(sheet).toContain('aria-label="Room, 1 room"')
+  expect(sheet).toContain('aria-label="Other facility, 3 devices"')
   const chips = renderToStaticMarkup(<FacilityTypeChips filter={{ ...NO_FILTER, roomKinds: ['other'] }} onChange={() => {}} onAsk={() => {}} />)
   expect(chips).toMatch(/data-option-id="room:other" aria-pressed="true"/)
   expect(chips).toMatch(/data-option-id="facility:other" aria-pressed="false"/)

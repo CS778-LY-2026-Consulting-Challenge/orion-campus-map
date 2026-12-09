@@ -361,9 +361,6 @@
 .facility-delete-actions button:first-child { background: var(--state-unknown-card); color: var(--ink); }
 .facility-delete-actions .facility-delete-button { background: var(--state-not-working-card); color: var(--state-not-working-ink); }
 
-@media (orientation: portrait), (width < 760px) and (height > 420px) {
-  .place-sheet.facility-task-sheet { bottom: calc(var(--facility-keyboard-inset, 0px) + max(12px, env(safe-area-inset-bottom))); }
-}
 @media (height <= 500px) {
   .place-sheet.facility-task-sheet { max-height: calc(var(--facility-viewport-height, 100dvh) - 24px); }
 }
@@ -394,7 +391,25 @@
 .state-update-other .state-update-absent { font-size: 11px; text-align: left; line-height: 1.4; }
 .facility-report-sheet .facility-task-heading { padding-bottom: 12px; }
 .facility-report-sheet .facility-task-form .place-sheet-scroll { gap: 12px; }
-.facility-task-sheet.is-keyboard-open { padding: 12px 16px; }
+.place-sheet.facility-task-sheet.is-keyboard-open {
+  top: calc(var(--facility-viewport-top, 0px) + 12px);
+  bottom: auto;
+  height: auto;
+  max-height: calc(var(--facility-viewport-height, 100dvh) - 24px);
+  margin-block: 0;
+  padding: 12px 16px;
+}
+@media (width < 760px) {
+  .place-sheet.facility-task-sheet.is-keyboard-open {
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    width: auto;
+    max-width: 416px;
+    margin-inline: auto;
+  }
+}
+.facility-task-sheet.is-keyboard-open > .b3d-map-actions { display: none; }
+.facility-task-sheet.is-keyboard-open .place-sheet-scroll { overscroll-behavior-y: contain; }
 .facility-task-sheet.is-keyboard-open .facility-task-heading { padding-bottom: 8px; }
 .facility-task-sheet.is-keyboard-open .facility-task-heading h2 { font-size: 18px; }
 .facility-task-sheet.is-keyboard-open .facility-task-heading p,
