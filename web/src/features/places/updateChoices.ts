@@ -1,50 +1,64 @@
-// Updating a facility's state from its card in one tap (#146, design in #141).
-import { ApiError, newRequestId } from '../../api/facilities'
-import type { StateChange } from '../../shared/types'
+// Updating what a facility or group is like now (#146, design handoff v1.0):
+// one short card, all working or some not working, with "none here" kept
+// apart. The latest report replaces the one before; counts are not added up.
+import { ApiError, canRetry, newRequestId } from '../../api/facilities'
+import type { Facility, StateChange } from '../../shared/types'
 
-export type UpdateChoice = 'working' | 'not-working' | 'absent'
+export type UsageChoice = 'working' | 'not-working' | 'absent'
 
 /**
- * The answers to "Is it working right now?". Seeing it working or not working
- * also means it is there. The design's "Not sure" is left out: saving it would
- * replace what someone else reported with Unknown.
+ * The report a choice makes. Seeing them working or not working also means
+ * they are there. Not working always counts how many: one alone, or the
+ * number found in a group. There is no "not checked" report: closing the card
+ * sends nothing, so nobody's report is replaced with Unknown.
  */
-export const UPDATE_CHOICES: { choice: UpdateChoice; label: string; change: StateChange }[] = [
-  { choice: 'working', label: 'Working', change: { condition: 'working', presence: 'present' } },
-  { choice: 'not-working', label: 'Not working', change: { condition: 'not-working', presence: 'present' } },
-  { choice: 'absent', label: 'Not there', change: { presence: 'absent' } },
-]
+export function reportFor(choice: UsageChoice, faultyCount: number): StateChange {
+  if (choice === 'working') return { condition: 'working', presence: 'present', faultyCount: 0 }
+  if (choice === 'not-working') return { condition: 'not-working', presence: 'present', faultyCount }
+  return { condition: 'unknown', presence: 'absent', faultyCount: null }
+}
 
 export type UpdateStatus =
-  | { phase: 'idle' }
-  | { phase: 'saving' | 'saved'; choice: UpdateChoice }
+  | { phase: 'idle' | 'saving' | 'saved' }
   /**
-   * The choice and its request ID are kept, so Retry sends the same save
-   * again, and the server saves it once even if the first try got through.
+   * A save that got no clear answer keeps its report, version and request ID,
+   * so Retry sends the same save again and the server saves it once. A save
+   * the server refused (retry false) saved nothing.
    */
-  | { phase: 'failed'; choice: UpdateChoice; requestId: string; reason: string }
+  | { phase: 'failed'; change: StateChange; version: number; requestId: string; reason: string; retry: boolean }
 
-/**
- * Saves one choice and reports each step: Saving, then Saved or Not saved.
- * A new choice gets a new request ID; Retry passes the failed one's.
- */
-export async function saveChoice(
-  choice: UpdateChoice,
-  save: (change: StateChange, requestId: string) => Promise<void>,
-  report: (status: UpdateStatus) => void,
-  requestId: string = newRequestId(),
-) {
-  const { change } = UPDATE_CHOICES.find((item) => item.choice === choice)!
-  report({ phase: 'saving', choice })
+export type SaveReport = (change: StateChange, version: number, requestId: string) => Promise<void>
+
+/** Saves one report and reports each step: Saving, then Saved or Not saved. Retry passes the failed save's request ID. */
+export async function saveReport(change: StateChange, version: number, save: SaveReport, report: (status: UpdateStatus) => void,
+  requestId: string = newRequestId()) {
+  report({ phase: 'saving' })
   try {
-    await save(change, requestId)
+    await save(change, version, requestId)
   } catch (error) {
     if (!(error instanceof ApiError)) throw error
     const reason = error.kind === 'offline' ? 'Check your connection and try again.' : error.message
-    report({ phase: 'failed', choice, requestId, reason })
+    report({ phase: 'failed', change, version, requestId, reason, retry: canRetry(error) })
     return
   }
-  report({ phase: 'saved', choice })
+  report({ phase: 'saved' })
+}
+
+/**
+ * What the latest report says, in words: a headline, and for a group with
+ * some not working, a reminder that the rest are not known to work.
+ */
+export function reportSummary({ quantity, state }: Facility): { headline: string; rest: string | null } {
+  const group = quantity > 1
+  if (state.presence === 'absent') return { headline: group ? 'None found here' : 'Not found here', rest: null }
+  if (state.condition === 'working') return { headline: group ? `All ${quantity} working` : 'Working', rest: null }
+  if (state.condition === 'not-working') {
+    if (!group) return { headline: 'Not working', rest: null }
+    return state.faultyCount === null
+      ? { headline: 'Some not working', rest: null }
+      : { headline: `${state.faultyCount} of ${quantity} not working`, rest: 'The rest are not confirmed' }
+  }
+  return { headline: state.presence === 'present' ? 'Usage not checked yet' : 'No reports yet', rest: null }
 }
 
 const MINUTE = 60_000

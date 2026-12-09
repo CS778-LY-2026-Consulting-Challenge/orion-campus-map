@@ -23,14 +23,14 @@ const building: BuildingData = {
 
 const facility = (id: string, extra: Partial<Facility>): Facility => ({
   id, type: 'water', floorId: 'f1', roomId: null, point: [174.7, -36.8], name: id, details: null,
-  state: { condition: 'unknown', presence: 'unknown', updatedAt: null }, ...extra,
+  quantity: 1, version: 1, state: { faultyCount: null, condition: 'unknown', presence: 'unknown', updatedAt: null }, ...extra,
 })
 
 const facilities: Facility[] = [
-  facility('mw-1', { type: 'microwave', roomId: 'f1/D01-101', state: { condition: 'working', presence: 'present', updatedAt: '2026-12-03T00:00:00Z' } }),
+  facility('mw-1', { type: 'microwave', roomId: 'f1/D01-101', quantity: 1, version: 1, state: { faultyCount: null, condition: 'working', presence: 'present', updatedAt: '2026-12-03T00:00:00Z' } }),
   facility('water-1', { type: 'water', roomId: 'f1/D01-101' }),
   facility('water-2', { type: 'water', name: 'Corridor bottle refill' }),
-  facility('mw-2', { type: 'microwave', roomId: 'f1/D01-102', state: { condition: 'working', presence: 'absent', updatedAt: '2026-12-03T00:00:00Z' } }),
+  facility('mw-2', { type: 'microwave', roomId: 'f1/D01-102', quantity: 1, version: 1, state: { faultyCount: null, condition: 'working', presence: 'absent', updatedAt: '2026-12-03T00:00:00Z' } }),
   // On a floor the building data does not have, such as a hidden accommodation floor.
   facility('water-hidden', { type: 'water', floorId: 'f9' }),
 ]

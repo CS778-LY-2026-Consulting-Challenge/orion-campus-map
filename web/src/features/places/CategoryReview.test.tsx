@@ -6,7 +6,7 @@ import { REVIEW_AFTER_MS } from './facilityReview'
 
 const now = Date.parse('2026-12-08T12:00:00Z')
 const record = (id: string, age: number): Facility => ({ id, type: 'microwave', name: `Microwave ${id}`, floorId: 'test-0', roomId: null,
-  point: [0, 0], details: null, state: { presence: 'present', condition: 'working', updatedAt: new Date(now - age).toISOString() } })
+  point: [0, 0], details: null, quantity: 1, version: 1, state: { faultyCount: null, presence: 'present', condition: 'working', updatedAt: new Date(now - age).toISOString() } })
 const records = [record('old-1', REVIEW_AFTER_MS * 2), record('old-2', REVIEW_AFTER_MS * 3), record('recent', 1)]
 const render = (highlightedIds: string[]) => renderToStaticMarkup(<CategoryReview facilities={records} rooms={[]}
   highlightedIds={highlightedIds} now={now} onHighlight={() => {}} />)

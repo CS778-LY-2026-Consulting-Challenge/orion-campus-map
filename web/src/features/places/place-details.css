@@ -77,7 +77,7 @@
 /* Updating a facility's state (#146). */
 .state-update { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--divider); }
 .state-update h3 { margin: 0 0 var(--space-2); color: var(--brand-plum); font: 600 16px var(--font-display); }
-.state-update-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.state-update-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 .state-update-choices button, .state-update-failed button {
   min-height: var(--tap-min);
   padding: 0 var(--space-2);
@@ -222,12 +222,6 @@
 .place-detail-sheet .place-sheet-actions button { background: transparent; color: var(--ink-muted); font-weight: 600; }
 .place-detail-sheet .place-sheet-actions .place-add-here { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 6px; padding: 8px 12px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface-raised); color: var(--primary); font-size: 12px; font-weight: 700; }
 .place-detail-sheet .state-update h3 { font: 700 14px var(--font-body); color: var(--ink); margin-bottom: 12px; }
-.state-confirm-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
-.place-detail-sheet .state-confirm-actions button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 46px; padding: 10px 8px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface-raised); color: var(--ink); font: 700 13px var(--font-body); }
-.place-detail-sheet .state-confirm-actions .state-confirm { background: var(--state-working-card); color: var(--state-working-ink); border-color: var(--state-working-chip); }
-.state-confirm-actions button:disabled { opacity: .6; cursor: wait; }
-.state-confirm-actions button:focus-visible { outline: var(--focus-ring-width) solid var(--primary); outline-offset: 3px; }
-.state-update-choices[hidden] { display: none; }
 .place-detail-sheet .state-update-status:empty { display: none; }
 @media (width < 360px) {
   .place-detail-sheet .place-state { padding-inline: 9px; gap: 6px; }
@@ -253,7 +247,6 @@
  .facility-category-rows button[aria-pressed="true"] { background: var(--state-working-card); border-radius: 12px; }
 .facility-category-rows button { padding-inline: 8px; }
 .facility-category-total { display: grid; place-items: center; min-width: 28px; height: 28px; border-radius: 8px; background: var(--state-unknown-card); color: var(--primary); font-size: 14px; font-weight: 800; }
-.state-update-label-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .place-report-heading { margin: 16px 0 0; font: 700 12px var(--font-body); color: var(--ink-muted); }
 .place-detail-sheet .place-report-heading + .place-status-summary + .place-states, .place-detail-sheet .place-report-heading + .place-states { margin-top: 8px; }
 .floor-overview-description { margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 1.5; }
@@ -313,3 +306,45 @@
 
 .place-room-type { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--ink); }
 .place-room-type span { flex-basis: 100%; color: var(--ink-muted); font-size: 12px; }
+
+/* Fixing a facility recorded wrongly (#261): secondary to reporting its state. */
+.place-corrections { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--divider); }
+.place-corrections h3 { margin: 0 0 var(--space-2); color: var(--ink-muted); font: 700 12px var(--font-body); }
+.place-corrections-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.place-detail-sheet .place-corrections-actions button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 8px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface-raised); color: var(--ink); font: 700 13px var(--font-body); }
+.place-detail-sheet .place-corrections-actions .place-remove { color: var(--state-not-working-ink); }
+.place-detail-sheet .place-remove-confirm .place-remove { background: var(--state-not-working-card); border-color: currentColor; }
+.place-corrections-actions button:disabled { opacity: .6; cursor: wait; }
+.place-corrections-actions button:focus-visible { outline: var(--focus-ring-width) solid var(--primary); outline-offset: 3px; }
+.place-remove-confirm > p { margin: 0 0 var(--space-2); font-size: 13px; line-height: 1.4; }
+.place-remove-confirm .place-remove-status:empty { display: none; }
+.place-remove-confirm .place-remove-failed { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--state-not-working-card); color: var(--state-not-working-ink); }
+
+/* Update usage (#146, design handoff v1.0): one button opens one short card. */
+.state-update--open { display: grid; gap: var(--space-2); }
+.state-update--open h3 { margin-bottom: 0; }
+.place-detail-sheet .state-update-open { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 46px; padding: 10px; border: 1px solid var(--state-working-chip); border-radius: 12px; background: var(--state-working-card); color: var(--state-working-ink); font: 700 14px var(--font-body); }
+.state-update-context, .state-update-last, .state-update-note { margin: 0; color: var(--ink-muted); font-size: 12px; }
+.state-update-last { color: var(--ink); font-weight: 700; }
+.state-update-count { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: 13px; font-weight: 700; }
+.state-update-count input, .add-count input, .add-text input { box-sizing: border-box; min-height: var(--tap-min); border: 1px solid var(--divider); border-radius: 10px; padding: 8px 10px; background: var(--surface-raised); color: var(--ink); font: 16px var(--font-body); }
+.state-update-count input, .add-count input { width: 5.5em; }
+.state-update-count > span:last-child { display: inline-flex; align-items: center; gap: var(--space-2); }
+.state-update-count input:focus-visible, .add-count input:focus-visible, .add-text input:focus-visible { outline: var(--focus-ring-width) solid var(--primary); outline-offset: 2px; }
+.place-detail-sheet .state-update-absent { justify-self: start; min-height: var(--tap-min); padding: 6px 0; border: 0; background: transparent; color: var(--state-not-working-ink); font: 700 13px var(--font-body); text-decoration: underline; }
+.state-update-absent[aria-pressed="true"] { text-decoration-thickness: 3px; }
+.state-update-absent[aria-pressed="true"]::before { content: "✓ "; }
+.state-update-actions { display: grid; grid-template-columns: auto 1fr; gap: 10px; margin-top: var(--space-1); }
+/* On a phone the card is taller than the sheet: Cancel and Submit stay in view while it scrolls. */
+.place-detail-sheet .state-update-actions { position: sticky; bottom: 0; z-index: 1; padding: var(--space-2) 0; background: var(--surface-sheet); }
+.place-detail-sheet .state-update-actions button { min-height: 46px; padding: 8px 14px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface-raised); color: var(--ink); font: 700 13px var(--font-body); }
+.place-detail-sheet .state-update-actions .state-update-submit { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+.state-update-actions button:disabled { opacity: .6; cursor: wait; }
+
+/* A group's count, and what its latest report found. */
+.place-quantity { color: var(--ink-muted); font-weight: 600; }
+.place-group-report { display: grid; gap: 2px; margin: 9px 0 0; font-size: 13px; }
+.place-group-report span { color: var(--ink-muted); font-size: 12px; }
+
+/* More: moving and removing are kept out of the way. */
+.place-detail-sheet .place-more { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap-min); margin-bottom: var(--space-2); padding: 6px 0; border: 0; background: transparent; color: var(--ink-muted); font: 700 13px var(--font-body); }

@@ -1,14 +1,11 @@
 import { roomWayfinding } from '../../shared/roomPresentation'
 import { useNow } from './useNow'
 import { Icon } from '../../shared/brand'
-import type { Building } from '../../shared/types'
+import type { Building, Facility } from '../../shared/types'
 import type { PlaceDetails } from './placeDetails'
-import { updatedLabel } from './updateChoices'
+import { reportSummary, updatedLabel } from './updateChoices'
 import { facilityReviewReason } from './facilityReview'
 import { StatusLabel } from './StatusLabel'
-
-
-/** The current time, read again every 30 seconds, so "just now" turns into minutes while a card stays open. */
 
 export function PlaceCardContent({ details, building, typeLabel, expanded }: {
   details: PlaceDetails
@@ -40,9 +37,10 @@ export function PlaceCardContent({ details, building, typeLabel, expanded }: {
       {wayfinding && <p className="place-room-type"><Icon name={wayfinding.icon} size={22} /><strong>{typeLabel}</strong><span>From the University map</span></p>}
       {details.kind === 'facility' && <><p className="place-report-heading">Latest report</p>{!expanded && unreported && <p className="place-status-summary">Condition and presence unknown</p>}
       <div className="place-states">
-        <StatusLabel label="Condition" value={condition} />
+        <StatusLabel label="Condition" value={condition} group={details.item.quantity > 1} />
         <StatusLabel label="Presence" value={presence} />
       </div>
+      {details.kind === 'facility' && details.item.quantity > 1 && <GroupReport facility={details.item} />}
       {updatedAt && <p className="place-updated">Last updated <time dateTime={updatedAt}>{updatedLabel(updatedAt, now)}</time></p>}
       <p className={`place-report-freshness${review ? '' : ' is-current'}`} aria-label="Information freshness">
         <strong>{review ? 'Needs update' : 'Recently checked'}</strong>
@@ -65,4 +63,10 @@ export function PlaceCardContent({ details, building, typeLabel, expanded }: {
       )}
     </>
   )
+}
+
+/** What the latest report found in a group: how many of them, and that the rest are not confirmed when some were not working. */
+function GroupReport({ facility }: { facility: Facility }) {
+  const { headline, rest } = reportSummary(facility)
+  return <p className="place-group-report"><strong>{headline}</strong>{rest && <span>{rest}</span>}</p>
 }

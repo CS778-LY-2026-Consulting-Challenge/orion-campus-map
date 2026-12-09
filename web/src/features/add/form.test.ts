@@ -7,7 +7,7 @@ const building: BuildingData = {
   floors: [{ id: 'demo-0', buildingId: 'demo', name: '0', order: 0, shape: [] }],
   rooms: [{ id: 'demo-0/study', floorId: 'demo-0', code: 'S', name: 'Study room', kind: 'study', toiletType: null, point: [0, 0], shape: null, details: null }],
 }
-const input: NewFacility = { type: 'water', name: ' Water ', details: null, floorId: 'demo-0', roomId: null, point: [0, 0] }
+const input: NewFacility = { type: 'water', name: ' Water ', details: null, floorId: 'demo-0', roomId: null, point: [0, 0], quantity: 1, initialState: { condition: 'unknown', faultyCount: null } }
 describe('adding a facility', () => {
   it('accepts a facility on a shown floor and trims its name', () => {
     expect(validateFacility(building, input).name).toBe('Water')

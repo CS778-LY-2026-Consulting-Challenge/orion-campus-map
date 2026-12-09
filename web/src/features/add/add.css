@@ -19,7 +19,6 @@
 .add-types button:hover { border-color: var(--primary); background: var(--state-working-card); }
 .add-types button:last-child { grid-column: 1 / -1; min-height: 52px; }
 .add-type-icon { display: grid; place-items: center; color: var(--primary); }
-.add-type-next { margin-left: auto; color: var(--ink-muted); }
 .add-primary { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 12px 16px; border: 0; border-radius: 12px; background: var(--primary); color: var(--on-primary); font-weight: 800; }
 .place-sheet .add-primary { color: var(--on-primary); }
 .add-primary:disabled { background: var(--disabled); color: var(--on-disabled); cursor: default; }
@@ -28,11 +27,7 @@
 .add-actions .add-primary { flex: 1; }
 .add-help { color: var(--ink-muted); font-size: 12px; line-height: 1.5; }
 .add-error { color: var(--state-not-working-ink); font-size: 13px; line-height: 1.5; }
-.add-duplicate { padding: 10px 12px; border-radius: 10px; background: var(--state-uncertain-card); color: var(--state-uncertain-ink); font-size: 12px; }
-.add-name-form { display: grid; gap: 12px; }
-.add-name-form label { color: var(--ink-muted); font-size: 13px; }
-.add-name-form input { box-sizing: border-box; min-width: 0; width: 100%; min-height: 48px; border: 1px solid var(--divider); border-radius: 12px; padding: 12px; background: var(--surface-raised); color: var(--ink); font: 16px var(--font-body); }
-.add-name-form input:focus-visible { outline: var(--focus-ring-width) solid var(--primary); outline-offset: 2px; }
+.add-duplicate { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--state-uncertain-card); color: var(--state-uncertain-ink); font-size: 12px; }
 .add-success, .add-load-notice { position: fixed; z-index: 50; top: max(16px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: 12px; background: var(--state-working-card); color: var(--state-working-ink); box-shadow: var(--shadow-float); font: 800 13px var(--font-body); }
 .add-load-notice { top: auto; bottom: 82px; background: var(--state-unknown-card); color: var(--state-unknown-ink); font-weight: 600; }
 .place-sheet-actions { gap: 8px; flex-wrap: wrap; }
@@ -42,7 +37,31 @@
   .place-sheet.add-sheet.add-sheet--pick { padding: 16px 20px; }
   .add-sheet--pick .add-heading { margin-bottom: 8px; }
 }
+/* A short phone: the pin card stays small so the floor can still be tapped. The map header already says to tap the floor. */
+@media (orientation: portrait) and (height <= 640px) {
+  .place-sheet.add-sheet.add-sheet--pick { padding: 12px 16px; }
+  .place-sheet.add-sheet.add-sheet--pick h2 { font-size: 18px; }
+  .add-pick-help { display: none; }
+}
 @media (height <= 420px) and (orientation: landscape) {
   .place-sheet.add-sheet { max-height: calc(100dvh - 24px); }
   .add-types button { min-height: 48px; }
 }
+
+/* The add card: type, how many and what was found, saved together. */
+.add-sheet--review.place-sheet.add-sheet { max-height: min(620px, var(--place-sheet-max-height, calc(100dvh - 120px))); }
+.add-form { display: grid; gap: 14px; }
+/* The card scrolls on a phone: Save stays in view. */
+.add-form > .add-actions { position: sticky; bottom: 0; z-index: 1; padding: 8px 0 2px; background: var(--surface-sheet); }
+.add-field { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.add-field legend { margin-bottom: 8px; padding: 0; color: var(--ink); font-size: 13px; font-weight: 800; }
+.add-types button[aria-pressed="true"], .add-usage button[aria-pressed="true"] { border-color: var(--primary); background: var(--state-working-card); box-shadow: inset 0 0 0 1px var(--primary); }
+.add-field:disabled button { opacity: .6; }
+.add-text { display: grid; gap: 6px; color: var(--ink-muted); font-size: 13px; }
+.add-text input { width: 100%; }
+.add-count { display: flex; align-items: center; gap: 10px; color: var(--ink-muted); font-size: 13px; }
+.add-usage { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.add-usage button { min-height: var(--tap-min); padding: 6px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface-raised); color: var(--ink); font-size: 13px; font-weight: 800; }
+.add-change-location { justify-self: start; }
+.add-separate { display: flex; align-items: start; gap: 8px; font-weight: 700; }
+.add-separate input { width: 20px; height: 20px; margin: 0; flex: none; }

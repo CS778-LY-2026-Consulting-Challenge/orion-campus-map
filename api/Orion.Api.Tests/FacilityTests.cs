@@ -1,14 +1,16 @@
-using Microsoft.AspNetCore.Hosting;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Orion.Api.Facilities;
 
 namespace Orion.Api.Tests;
 
-// The API as the app uses it (#104 contract): add, update, read back, team
-// undo. Made-up facilities only; the floor IDs follow the configured pilot.
+// The API as the app uses it (#104 contract, #261 facility management): add,
+// report, move, remove, read back, team undo. Made-up facilities only; the
+// floor IDs follow the configured pilot.
 public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsyncLifetime
 {
     readonly HttpClient client = factory.CreateClient();
@@ -19,6 +21,22 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
     static object NewWater(string floorId = "315-1", string? roomId = null, string name = "Drinking water") =>
         new { type = "water", floorId, roomId, point = new[] { 174.77, -36.85 }, name, details = (string?)null };
 
+    static object NewMicrowaves(int quantity, string condition = "unknown", int? faultyCount = null) => new
+    {
+        type = "microwave",
+        floorId = "315-1",
+        roomId = "315-1/315-101",
+        point = new[] { 174.77, -36.85 },
+        name = "Microwave",
+        details = (string?)null,
+        quantity,
+        initialState = new { condition, faultyCount },
+    };
+
+    static readonly object Working = new { condition = "working", presence = "present", faultyCount = 0 };
+    static object NotWorking(int faultyCount) => new { condition = "not-working", presence = "present", faultyCount };
+    static readonly object NotThere = new { condition = "unknown", presence = "absent", faultyCount = (int?)null };
+
     async Task<JsonElement> Add(object facility)
     {
         var response = await client.PostAsJsonAsync("/api/facilities", facility);
@@ -28,12 +46,34 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
 
     const string AllTypes = "microwave,printer,vending,water,other";
 
-    async Task<JsonElement[]> List(string? types = AllTypes) =>
+    /// <summary>The list as the current app asks for it, or as an older page does.</summary>
+    async Task<JsonElement[]> List(string? types = AllTypes, bool includeGroups = true) =>
         (await client.GetFromJsonAsync<JsonElement[]>(
-            types is null ? "/api/buildings/315/facilities" : $"/api/buildings/315/facilities?types={types}"))!;
+            "/api/buildings/315/facilities" + (types is null ? "" : $"?types={types}")
+            + (includeGroups ? (types is null ? "?" : "&") + "includeGroups=true" : "")))!;
 
-    Task<HttpResponseMessage> Patch(string id, object change) =>
-        client.PatchAsJsonAsync($"/api/facilities/{id}/state", change);
+    async Task<JsonElement> Listed(string id) => (await List()).Single(f => Text(f, "id") == id);
+
+    async Task<int> VersionOf(string id) => (await Listed(id)).GetProperty("version").GetInt32();
+
+    /// <summary>A change to a saved facility, made from the given version, or from its current one.</summary>
+    async Task<HttpResponseMessage> Send(HttpMethod method, string path, object? body, string id, int? version = null, Guid? requestId = null)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (body is not null) request.Content = JsonContent.Create(body);
+        request.Headers.TryAddWithoutValidation("If-Match", $"\"{version ?? await VersionOf(id)}\"");
+        if (requestId is { } key) request.Headers.Add("Idempotency-Key", key.ToString());
+        return await client.SendAsync(request);
+    }
+
+    Task<HttpResponseMessage> Report(string id, object change, int? version = null, Guid? requestId = null) =>
+        Send(HttpMethod.Patch, $"/api/facilities/{id}/state", change, id, version, requestId);
+
+    Task<HttpResponseMessage> Move(string id, object location, int? version = null, Guid? requestId = null) =>
+        Send(HttpMethod.Patch, $"/api/facilities/{id}/location", location, id, version, requestId);
+
+    Task<HttpResponseMessage> Remove(string id, int? version = null, Guid? requestId = null) =>
+        Send(HttpMethod.Delete, $"/api/facilities/{id}", null, id, version, requestId);
 
     async Task<JsonElement[]> Updates(string passphrase = ApiFactory.Passphrase)
     {
@@ -52,9 +92,14 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
     }
 
     static string Text(JsonElement e, string property) => e.GetProperty(property).GetString()!;
+    static int Number(JsonElement e, string property) => e.GetProperty(property).GetInt32();
+    static JsonElement State(JsonElement facility) => facility.GetProperty("state");
+    static int? Faulty(JsonElement facility) =>
+        State(facility).GetProperty("faultyCount") is { ValueKind: JsonValueKind.Number } count ? count.GetInt32() : null;
+    static async Task<JsonElement> Body(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>();
 
     [Fact]
-    public async Task A_new_facility_is_shown_to_everyone_as_unknown()
+    public async Task A_facility_added_by_an_older_page_is_one_present_and_not_checked()
     {
         var added = await Add(NewWater(roomId: "315-1/315-101"));
 
@@ -62,30 +107,93 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         Assert.Equal(Text(added, "id"), Text(listed, "id"));
         Assert.Equal("315-1/315-101", Text(listed, "roomId"));
         Assert.Equal([174.77, -36.85], listed.GetProperty("point").EnumerateArray().Select(p => p.GetDouble()));
-        var state = listed.GetProperty("state");
-        Assert.Equal("unknown", Text(state, "condition"));
-        Assert.Equal("unknown", Text(state, "presence"));
-        Assert.Equal(JsonValueKind.Null, state.GetProperty("updatedAt").ValueKind);
+        Assert.Equal(1, Number(listed, "quantity"));
+        Assert.Equal(1, Number(listed, "version"));
+        Assert.Equal("unknown", Text(State(listed), "condition"));
+        Assert.Equal("present", Text(State(listed), "presence"));
+        Assert.Null(Faulty(listed));
+        Assert.Equal(JsonValueKind.Null, State(listed).GetProperty("updatedAt").ValueKind);
     }
 
     [Fact]
-    public async Task An_other_facility_keeps_its_custom_name_and_starts_unknown()
+    public async Task Eight_added_unchecked_make_one_group_with_one_added_event()
     {
-        var added = await Add(new
-        {
-            type = "other",
-            floorId = "315-1",
-            roomId = (string?)null,
-            point = new[] { 174.77, -36.85 },
-            name = "  Binding machine  ",
-            details = (string?)null
-        });
+        await Add(NewMicrowaves(8));
 
-        Assert.Equal("other", Text(added, "type"));
         var listed = Assert.Single(await List());
-        Assert.Equal("Binding machine", Text(listed, "name"));
-        Assert.Equal("unknown", Text(listed.GetProperty("state"), "condition"));
-        Assert.Equal("unknown", Text(listed.GetProperty("state"), "presence"));
+        Assert.Equal(8, Number(listed, "quantity"));
+        Assert.Equal("present", Text(State(listed), "presence"));
+        Assert.Equal("unknown", Text(State(listed), "condition"));
+        Assert.Null(Faulty(listed));
+        Assert.Equal(JsonValueKind.Null, State(listed).GetProperty("updatedAt").ValueKind);
+        Assert.Equal("added", Text(Assert.Single(await Updates()), "kind"));
+    }
+
+    [Fact]
+    public async Task Eight_added_with_two_not_working_are_saved_in_one_request()
+    {
+        var added = await Add(NewMicrowaves(8, "not-working", 2));
+
+        Assert.Equal(8, Number(added, "quantity"));
+        Assert.Equal("not-working", Text(State(added), "condition"));
+        Assert.Equal("present", Text(State(added), "presence"));
+        Assert.Equal(2, Faulty(added));
+        Assert.EndsWith("Z", Text(State(added), "updatedAt"));
+        var update = Assert.Single(await Updates());
+        Assert.Equal("added", Text(update, "kind"));
+        Assert.Equal(2, update.GetProperty("next").GetProperty("faultyCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task Eight_added_all_working_have_none_faulty()
+    {
+        var added = await Add(NewMicrowaves(8, "working", 0));
+
+        Assert.Equal(8, Number(added, "quantity"));
+        Assert.Equal("working", Text(State(added), "condition"));
+        Assert.Equal(0, Faulty(added));
+    }
+
+    [Theory]
+    [InlineData(0, "unknown", null)]
+    [InlineData(-1, "unknown", null)]
+    [InlineData(1000, "unknown", null)]
+    [InlineData(8, "not-working", 9)]
+    [InlineData(8, "not-working", 0)]
+    [InlineData(8, "working", 2)]
+    [InlineData(8, "working", null)]
+    [InlineData(8, "unknown", 0)]
+    [InlineData(8, "broken", null)]
+    public async Task A_wrong_quantity_or_initial_state_is_refused_and_nothing_is_saved(int quantity, string condition, int? faultyCount)
+    {
+        var response = await client.PostAsJsonAsync("/api/facilities", NewMicrowaves(quantity, condition, faultyCount));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(await List());
+        Assert.Empty(await Updates());
+    }
+
+    [Fact]
+    public async Task A_quantity_that_is_not_a_whole_number_is_refused()
+    {
+        var json = """{"type":"microwave","floorId":"315-1","roomId":null,"point":[174.77,-36.85],"name":"Microwave","details":null,"quantity":2.5}""";
+
+        var response = await client.PostAsync("/api/facilities", new StringContent(json, Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("invalid", Text(await Body(response), "error"));
+        Assert.Empty(await List());
+    }
+
+    [Fact]
+    public async Task An_older_page_is_listed_single_facilities_only()
+    {
+        await Add(NewWater());
+        await Add(NewMicrowaves(8));
+
+        Assert.Equal(2, (await List()).Length);
+        // A page from before groups would show eight microwaves as one.
+        Assert.Equal("water", Text(Assert.Single(await List(includeGroups: false)), "type"));
     }
 
     [Theory]
@@ -112,6 +220,23 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
     }
 
     [Fact]
+    public async Task An_other_facility_keeps_its_custom_name()
+    {
+        var added = await Add(new
+        {
+            type = "other",
+            floorId = "315-1",
+            roomId = (string?)null,
+            point = new[] { 174.77, -36.85 },
+            name = "  Binding machine  ",
+            details = (string?)null
+        });
+
+        Assert.Equal("other", Text(added, "type"));
+        Assert.Equal("Binding machine", Text(Assert.Single(await List()), "name"));
+    }
+
+    [Fact]
     public async Task A_page_lists_only_the_types_it_says_it_understands()
     {
         await Add(NewWater());
@@ -121,7 +246,7 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         Assert.Equal(["water"], (await List("water,microwave")).Select(f => Text(f, "type")));
         // A page opened before printers and vending machines sends no list, and
         // would reject the whole list if it held a type it does not know.
-        Assert.Equal(["water"], (await List(types: null)).Select(f => Text(f, "type")));
+        Assert.Equal(["water"], (await List(types: null, includeGroups: false)).Select(f => Text(f, "type")));
     }
 
     [Fact]
@@ -162,52 +287,139 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
             new { type, floorId, roomId, point = new[] { 174.77, -36.85 }, name, details = (string?)null });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal(message, Text(await response.Content.ReadFromJsonAsync<JsonElement>(), "message"));
+        Assert.Equal(message, Text(await Body(response), "message"));
         Assert.Empty(await List());
     }
 
     [Fact]
-    public async Task A_state_change_updates_only_the_values_sent_and_the_time()
+    public async Task A_later_count_replaces_the_earlier_one_and_is_not_added_to_it()
     {
-        var id = Text(await Add(NewWater()), "id");
-        (await Patch(id, new { presence = "present" })).EnsureSuccessStatusCode();
+        var id = Text(await Add(NewMicrowaves(8)), "id");
+        (await Report(id, NotWorking(2))).EnsureSuccessStatusCode();
 
-        var response = await Patch(id, new { condition = "not-working" });
+        var response = await Report(id, NotWorking(1));
 
         response.EnsureSuccessStatusCode();
-        var state = Assert.Single(await List()).GetProperty("state");
-        Assert.Equal("not-working", Text(state, "condition"));
-        Assert.Equal("present", Text(state, "presence"));
+        var listed = Assert.Single(await List());
+        Assert.Equal("not-working", Text(State(listed), "condition"));
+        Assert.Equal(1, Faulty(listed));
         // The app's schema accepts UTC times written with Z only.
-        Assert.EndsWith("Z", Text(state, "updatedAt"));
+        Assert.EndsWith("Z", Text(State(listed), "updatedAt"));
+        Assert.Equal(["state", "state", "added"], (await Updates()).Select(u => Text(u, "kind")));
     }
 
     [Fact]
-    public async Task An_empty_or_unknown_state_change_is_refused()
+    public async Task All_working_after_two_not_working_sets_the_count_to_none_and_keeps_the_quantity()
     {
-        var id = Text(await Add(NewWater()), "id");
+        var id = Text(await Add(NewMicrowaves(8, "not-working", 2)), "id");
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await Patch(id, new { })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Patch(id, new { condition = "broken" })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Patch(Guid.NewGuid().ToString(), new { condition = "working" })).StatusCode);
+        var response = await Report(id, Working);
+
+        response.EnsureSuccessStatusCode();
+        var saved = await Body(response);
+        Assert.Equal("working", Text(State(saved), "condition"));
+        Assert.Equal(0, Faulty(saved));
+        Assert.Equal(8, Number(saved, "quantity"));
+        Assert.Equal(2, Number(saved, "version"));
     }
 
     [Fact]
-    public async Task Team_undo_restores_the_previous_state_and_its_time_for_everyone()
+    public async Task None_there_is_a_report_not_a_removal()
+    {
+        var id = Text(await Add(NewMicrowaves(8, "working", 0)), "id");
+
+        (await Report(id, NotThere)).EnsureSuccessStatusCode();
+
+        var listed = Assert.Single(await List());
+        Assert.Equal("absent", Text(State(listed), "presence"));
+        Assert.Equal("unknown", Text(State(listed), "condition"));
+        Assert.Null(Faulty(listed));
+        Assert.Equal(8, Number(listed, "quantity"));
+    }
+
+    [Fact]
+    public async Task A_report_that_is_not_one_of_the_three_answers_is_refused()
+    {
+        var id = Text(await Add(NewMicrowaves(8)), "id");
+
+        foreach (var change in new object[]
+        {
+            new { },
+            new { condition = "working" },
+            new { condition = "working", presence = "present", faultyCount = 2 },
+            new { condition = "not-working", presence = "present", faultyCount = 0 },
+            new { condition = "not-working", presence = "present", faultyCount = 9 },
+            new { condition = "unknown", presence = "present", faultyCount = (int?)null },
+            new { condition = "broken", presence = "present", faultyCount = 0 },
+        })
+            Assert.Equal(HttpStatusCode.BadRequest, (await Report(id, change, version: 1)).StatusCode);
+
+        Assert.Equal("unknown", Text(State(Assert.Single(await List())), "condition"));
+        Assert.Single(await Updates());
+        Assert.Equal(HttpStatusCode.NotFound, (await Report(Guid.NewGuid().ToString(), Working, version: 1)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_page_from_before_versions_is_asked_to_reload()
     {
         var id = Text(await Add(NewWater()), "id");
-        await Patch(id, new { condition = "working" });
-        var firstTime = Text(Assert.Single(await List()).GetProperty("state"), "updatedAt");
-        await Patch(id, new { condition = "not-working" });
+
+        var report = await client.PatchAsJsonAsync($"/api/facilities/{id}/state", new { condition = "working" });
+        var move = await client.PatchAsJsonAsync($"/api/facilities/{id}/location", new { floorId = "315-2", roomId = (string?)null, point = new[] { 174.78, -36.86 } });
+        var remove = await client.DeleteAsync($"/api/facilities/{id}");
+
+        Assert.All([report, move, remove], r => Assert.Equal(HttpStatusCode.PreconditionRequired, r.StatusCode));
+        Assert.Equal("precondition-required", Text(await Body(report), "error"));
+        Assert.Single(await List());
+        Assert.Single(await Updates());
+    }
+
+    [Fact]
+    public async Task A_version_that_is_not_a_number_is_refused()
+    {
+        var id = Text(await Add(NewWater()), "id");
+        using var request = new HttpRequestMessage(HttpMethod.Patch, $"/api/facilities/{id}/state") { Content = JsonContent.Create(Working) };
+        request.Headers.TryAddWithoutValidation("If-Match", "\"latest\"");
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(request)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Of_two_changes_made_from_one_version_only_the_first_is_saved()
+    {
+        var id = Text(await Add(NewMicrowaves(8)), "id");
+
+        var first = await Report(id, NotWorking(2), version: 1);
+        var second = await Report(id, Working, version: 1);
+        var move = await Move(id, Location("315-2", null, 174.78, -36.86), version: 1);
+        var remove = await Remove(id, version: 1);
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.All([second, move, remove], r => Assert.Equal(HttpStatusCode.PreconditionFailed, r.StatusCode));
+        Assert.Equal("version-conflict", Text(await Body(second), "error"));
+        var listed = Assert.Single(await List());
+        Assert.Equal(2, Faulty(listed));
+        Assert.Equal("315-1", Text(listed, "floorId"));
+    }
+
+    [Fact]
+    public async Task Team_undo_restores_the_previous_report_its_count_and_its_time_and_raises_the_version()
+    {
+        var id = Text(await Add(NewMicrowaves(8)), "id");
+        await Report(id, NotWorking(2));
+        var firstTime = Text(State(await Listed(id)), "updatedAt");
+        await Report(id, Working);
         var latest = (await Updates())[0];
         Assert.Equal("state", Text(latest, "kind"));
 
         var response = await Undo(Text(latest, "id"));
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        var state = Assert.Single(await List()).GetProperty("state");
-        Assert.Equal("working", Text(state, "condition"));
-        Assert.Equal(firstTime, Text(state, "updatedAt"));
+        var listed = Assert.Single(await List());
+        Assert.Equal("not-working", Text(State(listed), "condition"));
+        Assert.Equal(2, Faulty(listed));
+        Assert.Equal(firstTime, Text(State(listed), "updatedAt"));
+        Assert.Equal(4, Number(listed, "version"));
         var undo = (await Updates())[0];
         Assert.Equal("undo", Text(undo, "kind"));
         Assert.Equal("team", Text(undo, "by"));
@@ -217,9 +429,9 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
     public async Task Undo_is_refused_when_a_newer_update_exists_or_it_was_already_undone()
     {
         var id = Text(await Add(NewWater()), "id");
-        await Patch(id, new { condition = "working" });
+        await Report(id, Working);
         var older = Text((await Updates())[0], "id");
-        await Patch(id, new { condition = "not-working" });
+        await Report(id, NotWorking(1));
 
         Assert.Equal(HttpStatusCode.Conflict, (await Undo(older)).StatusCode);
 
@@ -240,46 +452,45 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
     {
         var requestId = Guid.NewGuid();
 
-        var first = await client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewWater(), requestId));
-        var retry = await client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewWater(), requestId));
+        var first = await client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewMicrowaves(8, "not-working", 2), requestId));
+        var retry = await client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewMicrowaves(8, "not-working", 2), requestId));
 
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         Assert.Equal(HttpStatusCode.Created, retry.StatusCode);
-        Assert.Equal(
-            Text(await first.Content.ReadFromJsonAsync<JsonElement>(), "id"),
-            Text(await retry.Content.ReadFromJsonAsync<JsonElement>(), "id"));
+        Assert.Equal((await Body(first)).ToString(), (await Body(retry)).ToString());
         Assert.Single(await List());
         Assert.Single(await Updates());
     }
 
     [Fact]
-    public async Task A_retried_state_change_is_saved_once()
+    public async Task A_retried_report_is_answered_as_the_first_try_was_even_after_a_newer_change()
     {
-        var id = Text(await Add(NewWater()), "id");
+        var id = Text(await Add(NewMicrowaves(8)), "id");
         var requestId = Guid.NewGuid();
-        var change = new { condition = "working" };
 
-        var first = await client.SendAsync(Save(HttpMethod.Patch, $"/api/facilities/{id}/state", change, requestId));
-        var retry = await client.SendAsync(Save(HttpMethod.Patch, $"/api/facilities/{id}/state", change, requestId));
+        var first = await Report(id, NotWorking(2), version: 1, requestId: requestId);
+        await Report(id, Working, version: 2);
+        var retry = await Report(id, NotWorking(2), version: 1, requestId: requestId);
 
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
-        Assert.Equal("working", Text((await retry.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("state"), "condition"));
-        Assert.Equal(["state", "added"], (await Updates()).Select(u => Text(u, "kind")));
+        Assert.Equal((await Body(first)).ToString(), (await Body(retry)).ToString());
+        Assert.Equal(["state", "state", "added"], (await Updates()).Select(u => Text(u, "kind")));
+        Assert.Equal("working", Text(State(await Listed(id)), "condition"));
     }
 
     [Fact]
     public async Task A_request_ID_cannot_be_reused_for_a_different_save()
     {
         var requestId = Guid.NewGuid();
-        var id = Text(await (await client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewWater(), requestId)))
-            .Content.ReadFromJsonAsync<JsonElement>(), "id");
+        var id = Text(await Body(await client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewWater(), requestId))), "id");
 
-        var reused = await client.SendAsync(Save(HttpMethod.Patch, $"/api/facilities/{id}/state", new { condition = "working" }, requestId));
+        var reused = await Report(id, Working, requestId: requestId);
 
         Assert.Equal(HttpStatusCode.Conflict, reused.StatusCode);
-        var invalid = new HttpRequestMessage(HttpMethod.Patch, $"/api/facilities/{id}/state") { Content = JsonContent.Create(new { condition = "working" }) };
+        var invalid = new HttpRequestMessage(HttpMethod.Patch, $"/api/facilities/{id}/state") { Content = JsonContent.Create(Working) };
         invalid.Headers.Add("Idempotency-Key", "not-a-uuid");
+        invalid.Headers.TryAddWithoutValidation("If-Match", "\"1\"");
         Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(invalid)).StatusCode);
     }
 
@@ -297,12 +508,12 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
 
         var id = Text(listed, "id");
         var change = Guid.NewGuid();
-        await client.SendAsync(Save(HttpMethod.Patch, $"/api/facilities/{id}/state", new { condition = "working" }, change));
+        await Report(id, Working, version: 1, requestId: change);
 
-        var changed = await client.SendAsync(Save(HttpMethod.Patch, $"/api/facilities/{id}/state", new { condition = "not-working" }, change));
+        var changed = await Report(id, NotWorking(1), version: 1, requestId: change);
 
         Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
-        Assert.Equal("working", Text(Assert.Single(await List()).GetProperty("state"), "condition"));
+        Assert.Equal("working", Text(State(Assert.Single(await List())), "condition"));
         Assert.Equal(2, (await Updates()).Length);
     }
 
@@ -315,7 +526,7 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
             client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewWater(), requestId))));
 
         Assert.All(responses, r => Assert.Equal(HttpStatusCode.Created, r.StatusCode));
-        var ids = await Task.WhenAll(responses.Select(async r => Text(await r.Content.ReadFromJsonAsync<JsonElement>(), "id")));
+        var ids = await Task.WhenAll(responses.Select(async r => Text(await Body(r), "id")));
         Assert.Single(ids.Distinct());
         Assert.Single(await List());
         Assert.Single(await Updates());
@@ -331,10 +542,11 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         {
             var requestId = Guid.NewGuid();
             var updatesBefore = (await Updates()).Length;
+            var version = await VersionOf(id);
 
             var responses = await Task.WhenAll(
                 client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewWater(name: $"Water {round}"), requestId)),
-                client.SendAsync(Save(HttpMethod.Patch, $"/api/facilities/{id}/state", new { condition = round % 2 == 0 ? "working" : "not-working" }, requestId)));
+                Report(id, round % 2 == 0 ? Working : NotWorking(1), version, requestId));
 
             var statuses = responses.Select(r => r.StatusCode).ToArray();
             Assert.Single(statuses, s => s == HttpStatusCode.Conflict);
@@ -364,10 +576,10 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
     }
 
     [Fact]
-    public async Task After_undoing_a_state_change_the_team_can_undo_the_addition_before_it()
+    public async Task After_undoing_a_report_the_team_can_undo_the_addition_before_it()
     {
         var id = Text(await Add(NewWater()), "id");
-        await Patch(id, new { condition = "not-working" });
+        await Report(id, NotWorking(1));
         var updates = await Updates();
         var change = Text(updates[0], "id");
         var addition = Text(updates[1], "id");
@@ -391,6 +603,131 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
 
         Assert.Empty(await List());
         Assert.Equal(JsonValueKind.Null, (await Updates())[0].GetProperty("next").ValueKind);
+    }
+
+    static object Location(string floorId, string? roomId, double lng, double lat) =>
+        new { floorId, roomId, point = new[] { lng, lat } };
+
+    static double[] Point(JsonElement facility) =>
+        facility.GetProperty("point").EnumerateArray().Select(p => p.GetDouble()).ToArray();
+
+    [Fact]
+    public async Task A_moved_group_shows_its_new_place_to_everyone_and_keeps_its_count_state_and_report_time()
+    {
+        var id = Text(await Add(NewMicrowaves(8, "not-working", 2)), "id");
+        var before = await Listed(id);
+
+        var response = await Move(id, Location("315-2", "315-2/315-201", 174.78, -36.86));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var listed = Assert.Single(await List());
+        Assert.Equal(id, Text(listed, "id"));
+        Assert.Equal("315-2", Text(listed, "floorId"));
+        Assert.Equal("315-2/315-201", Text(listed, "roomId"));
+        Assert.Equal([174.78, -36.86], Point(listed));
+        Assert.Equal(8, Number(listed, "quantity"));
+        Assert.Equal(State(before).ToString(), State(listed).ToString());
+        Assert.Equal(2, Number(listed, "version"));
+        Assert.Equal("moved", Text((await Updates())[0], "kind"));
+    }
+
+    [Fact]
+    public async Task Saving_the_place_a_facility_already_has_records_nothing()
+    {
+        var id = Text(await Add(NewWater(roomId: "315-1/315-101")), "id");
+
+        var response = await Move(id, Location("315-1", "315-1/315-101", 174.77, -36.85));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(1, Number(await Body(response), "version"));
+        Assert.Single(await Updates());
+    }
+
+    [Fact]
+    public async Task Team_undo_puts_a_moved_facility_back()
+    {
+        var id = Text(await Add(NewWater(roomId: "315-1/315-101")), "id");
+        await Move(id, Location("315-2", null, 174.78, -36.86));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Undo(Text((await Updates())[0], "id"))).StatusCode);
+
+        var listed = Assert.Single(await List());
+        Assert.Equal("315-1", Text(listed, "floorId"));
+        Assert.Equal("315-1/315-101", Text(listed, "roomId"));
+        Assert.Equal([174.77, -36.85], Point(listed));
+        Assert.Equal(3, Number(listed, "version"));
+    }
+
+    [Theory]
+    [InlineData("315-9", null, "Choose a floor that the map shows.")]
+    [InlineData("demo-0", null, "Choose a floor that the map shows.")]
+    [InlineData("315-2", "315-1/315-101", "The room is not on the chosen floor.")]
+    public async Task A_move_to_a_place_the_map_cannot_show_is_refused(string floorId, string? roomId, string message)
+    {
+        var id = Text(await Add(NewWater()), "id");
+
+        var response = await Move(id, Location(floorId, roomId, 174.78, -36.86));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(message, Text(await Body(response), "message"));
+        Assert.Equal("315-1", Text(Assert.Single(await List()), "floorId"));
+    }
+
+    [Fact]
+    public async Task A_removed_group_is_gone_for_everyone_and_the_team_can_bring_it_back()
+    {
+        var id = Text(await Add(NewMicrowaves(8, "not-working", 2)), "id");
+
+        var response = await Remove(id);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var receipt = await Body(response);
+        Assert.Equal(id, Text(receipt, "id"));
+        Assert.True(receipt.GetProperty("removed").GetBoolean());
+        Assert.EndsWith("Z", Text(receipt, "removedAt"));
+        Assert.Equal(2, Number(receipt, "version"));
+        Assert.Empty(await List());
+        Assert.Equal(HttpStatusCode.NotFound, (await Report(id, Working, version: 2)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Move(id, Location("315-2", null, 174.78, -36.86), version: 2)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Remove(id, version: 2)).StatusCode);
+        var removal = (await Updates())[0];
+        Assert.Equal("removed", Text(removal, "kind"));
+        Assert.Equal(JsonValueKind.Null, removal.GetProperty("next").ValueKind);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Undo(Text(removal, "id"))).StatusCode);
+
+        var back = Assert.Single(await List());
+        Assert.Equal(2, Faulty(back));
+        Assert.Equal(8, Number(back, "quantity"));
+        Assert.Equal(3, Number(back, "version"));
+    }
+
+    [Fact]
+    public async Task A_retried_removal_or_move_is_saved_once()
+    {
+        var id = Text(await Add(NewWater()), "id");
+        var moveId = Guid.NewGuid();
+        var location = Location("315-2", null, 174.78, -36.86);
+        Assert.Equal(HttpStatusCode.OK, (await Move(id, location, version: 1, requestId: moveId)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Move(id, location, version: 1, requestId: moveId)).StatusCode);
+
+        var removeId = Guid.NewGuid();
+        var first = await Remove(id, version: 2, requestId: removeId);
+        // The facility is hidden now, but the retry is answered with the first receipt.
+        var retry = await Remove(id, version: 2, requestId: removeId);
+
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        Assert.Equal((await Body(first)).ToString(), (await Body(retry)).ToString());
+        Assert.Equal(["removed", "moved", "added"], (await Updates()).Select(u => Text(u, "kind")));
+    }
+
+    [Fact]
+    public async Task Moving_or_removing_a_facility_that_does_not_exist_is_refused()
+    {
+        var id = Guid.NewGuid().ToString();
+        Assert.Equal(HttpStatusCode.NotFound, (await Move(id, Location("315-2", null, 174.78, -36.86), version: 1)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Remove(id, version: 1)).StatusCode);
     }
 
     [Fact]

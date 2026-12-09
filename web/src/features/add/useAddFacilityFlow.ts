@@ -1,7 +1,7 @@
 import { useReducer } from 'react'
 import type { FacilityType, PickedLocation } from '../../shared/types'
+import type { AddEntry as Entry } from './AddLocationSheet'
 
-type Entry = 'offer' | 'types'
 export type AddFacilityFlow = { phase: 'closed' } | {
   phase: 'open'
   entry: Entry
@@ -30,7 +30,7 @@ export function useAddFacilityFlow() {
   const [state, dispatch] = useReducer(addFacilityFlow, { phase: 'closed' })
   return {
     adding: state.phase === 'open',
-    entry: state.phase === 'open' ? state.entry : 'types' as Entry,
+    entry: state.phase === 'open' ? state.entry : 'pick' as Entry,
     type: state.phase === 'open' ? state.type : null,
     location: state.phase === 'open' ? state.location : null,
     locked: state.phase === 'open' && state.locked,

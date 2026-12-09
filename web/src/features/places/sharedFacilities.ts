@@ -2,8 +2,8 @@
 // loads them when a building opens, loads them again every 30 seconds while the
 // page is in view, and shows a student's own save at once.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, listFacilities, updateFacilityState } from '../../api/facilities'
-import type { Facility, StateChange } from '../../shared/types'
+import { ApiError, listFacilities, moveFacility, removeFacility, updateFacilityState } from '../../api/facilities'
+import type { Facility, PickedLocation, StateChange } from '../../shared/types'
 
 /** How often other people's updates are fetched (#147, decided at #104). */
 export const REFRESH_MS = 30_000
@@ -11,13 +11,17 @@ export const REFRESH_MS = 30_000
 export type FacilityLoadStatus = 'loading' | 'ready' | 'failed'
 
 type Load = (signal: AbortSignal) => Promise<Facility[]>
-type Save = (facilityId: string, change: StateChange, requestId: string) => Promise<Facility>
+
+/** The newer of two copies of one facility, by version; the one shown when they tie. */
+const newer = (shown: Facility | undefined, incoming: Facility) => shown && shown.version > incoming.version ? shown : incoming
 
 /**
- * Keeps one building's facility list. A refresh that was sent before a save
- * finished is dropped, so it cannot show the old state again over the new one.
+ * Keeps one building's facility list. Nothing older replaces what is shown:
+ * a refresh sent before a save finished is dropped, and a facility whose
+ * version is lower than the one shown is kept as shown, so a state, a place
+ * or a removal never goes back.
  */
-export function createFacilityFeed(load: Load, save: Save, onChange: (facilities: Facility[]) => void, onStatus: (status: FacilityLoadStatus) => void = () => {}) {
+export function createFacilityFeed(load: Load, onChange: (facilities: Facility[]) => void, onStatus: (status: FacilityLoadStatus) => void = () => {}) {
   let facilities: Facility[] = []
   let hasLoaded = false
   let saves = 0
@@ -42,7 +46,8 @@ export function createFacilityFeed(load: Load, save: Save, onChange: (facilities
         const next = await load(controller.signal)
         if (!controller.signal.aborted && saves === savesAtStart) {
           hasLoaded = true
-          show(next)
+          const shown = new Map(facilities.map((facility) => [facility.id, facility]))
+          show(next.map((facility) => newer(shown.get(facility.id), facility)))
         }
       } catch (error) {
         if (controller.signal.aborted) return
@@ -51,11 +56,16 @@ export function createFacilityFeed(load: Load, save: Save, onChange: (facilities
       }
     },
 
-    /** Saves a state change and shows the saved facility. A failed save throws `ApiError` and changes nothing. */
-    async updateState(facilityId: string, change: StateChange, requestId: string) {
-      const saved = await save(facilityId, change, requestId)
+    /** Shows a saved change, such as a report or a move, unless a newer version is already shown. */
+    acceptChange(saved: Facility) {
       saves += 1
-      show(facilities.map((facility) => facility.id === saved.id ? saved : facility))
+      show(facilities.map((facility) => facility.id === saved.id ? newer(facility, saved) : facility))
+    },
+
+    /** Hides a removed facility at once and prevents an older refresh from showing it again. */
+    acceptRemoval(facilityId: string) {
+      saves += 1
+      show(facilities.filter((facility) => facility.id !== facilityId))
     },
 
     /** Shows an addition at once and prevents an older refresh from hiding it. */
@@ -82,7 +92,7 @@ export function useSharedFacilities(buildingId: string | null) {
   useEffect(() => {
     if (buildingId === null) return
     const current = createFacilityFeed(
-      (signal) => listFacilities(buildingId, signal), updateFacilityState,
+      (signal) => listFacilities(buildingId, signal),
       (facilities) => setSnapshot({ buildingId, facilities, status: 'ready' }),
       (status) => setSnapshot((previous) => ({ buildingId, facilities: previous.buildingId === buildingId ? previous.facilities : [], status })),
     )
@@ -102,14 +112,34 @@ export function useSharedFacilities(buildingId: string | null) {
     }
   }, [buildingId])
 
-  const updateState = useCallback(async (facilityId: string, change: StateChange, requestId: string) => {
+  /**
+   * Sends a change and shows its result in the list it was sent from. If the
+   * building was closed and opened again while saving, its new list loads
+   * again. When the facility is gone (404) or someone changed it first
+   * (412), the list loads again, so the card shows what is there now.
+   */
+  const send = useCallback(async <T,>(change: () => Promise<T>, accept: (feed: ReturnType<typeof createFacilityFeed>, result: T) => void) => {
     const sentFrom = feed.current
     if (!sentFrom) throw new Error('No building is open')
-    await sentFrom.updateState(facilityId, change, requestId)
-    // The building was closed and opened again while saving: its new list may
-    // have loaded before the save, so load it again.
+    let result: T
+    try {
+      result = await change()
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 404 || error.status === 412)) void feed.current?.refresh()
+      throw error
+    }
+    accept(sentFrom, result)
     if (feed.current !== sentFrom) void feed.current?.refresh()
   }, [])
+
+  const updateState = useCallback((facilityId: string, version: number, change: StateChange, requestId: string) =>
+    send(() => updateFacilityState(facilityId, version, change, requestId), (list, saved) => list.acceptChange(saved)), [send])
+
+  const move = useCallback((facilityId: string, version: number, location: PickedLocation, requestId: string) =>
+    send(() => moveFacility(facilityId, version, location, requestId), (list, saved) => list.acceptChange(saved)), [send])
+
+  const remove = useCallback((facilityId: string, version: number, requestId: string) =>
+    send(() => removeFacility(facilityId, version, requestId), (list, receipt) => list.acceptRemoval(receipt.id)), [send])
 
   const acceptAddition = useCallback((facility: Facility) => {
     const current = feed.current
@@ -120,5 +150,5 @@ export function useSharedFacilities(buildingId: string | null) {
   const retry = useCallback(() => { void feed.current?.refresh() }, [])
   const facilities = snapshot.buildingId === buildingId ? snapshot.facilities : []
   const status = snapshot.buildingId === buildingId ? snapshot.status : 'loading'
-  return { facilities, status, retry, updateState, acceptAddition }
+  return { facilities, status, retry, updateState, acceptAddition, move, remove }
 }

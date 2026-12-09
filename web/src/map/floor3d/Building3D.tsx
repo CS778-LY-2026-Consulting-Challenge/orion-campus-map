@@ -54,6 +54,8 @@ type Props = CampusMapProps & {
   onShowOverview: () => void
   selected: MapSelection
   pickedLocation: PickedLocation | null
+  /** The picked spot's label on the map: 'New facility' unless given, such as 'New position' when moving one. */
+  pickLabel?: string
   interactionLocked: boolean
   /** The first 3D frame is ready to show. */
   onReady: () => void
@@ -82,7 +84,7 @@ type Props = CampusMapProps & {
   renderFloorInfo: (floorId: string) => ReactNode
 }
 
-export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onError, onClose, renderPlaceDetails, renderBuildingSummary, renderFloorSummary, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds, onAddFacility, addOpen = false, pickedLocation, interactionLocked, requestedFloorId, overviewObscured, onShowOverview, renderFloorInfo }: Props) {
+export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onError, onClose, renderPlaceDetails, renderBuildingSummary, renderFloorSummary, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds, onAddFacility, addOpen = false, pickedLocation, pickLabel = 'New facility', interactionLocked, requestedFloorId, overviewObscured, onShowOverview, renderFloorInfo }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const count = floors.length
   const frame = useMemo(() => makeFrame(building.building.shape), [building])
@@ -464,7 +466,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         focus={focus} inside={inside} selected={selected} highlighted={highlighted} matchedRooms={matchedRooms} filterActive={filterCount > 0}
         shownPick={shownPick} poses={poses} flat={flat} floorZoom={floorZoom} planZoom={planZoom}
         suppressPointerClick={suppressPointerClick} interactionLocked={interactionLocked}
-        pickingLocation={pickingLocation} select={select} />}
+        pickingLocation={pickingLocation} pickLabel={pickLabel} select={select} />}
 
       <p className="b3d-gestures">
         <span className="b3d-mouse-gestures">{flat ? 'Left drag to pan · Scroll to zoom' : 'Left drag to pan · Right drag to orbit · Scroll to zoom'}</span>

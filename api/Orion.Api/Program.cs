@@ -26,8 +26,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
     .WithOrigins(allowedOrigins)
-    .WithMethods("GET", "POST", "PATCH")
-    .WithHeaders("Content-Type", FacilityEndpoints.PassphraseHeader, FacilityEndpoints.RequestIdHeader)));
+    .WithMethods("GET", "POST", "PATCH", "DELETE")
+    .WithHeaders("Content-Type", FacilityEndpoints.PassphraseHeader, FacilityEndpoints.RequestIdHeader, FacilityEndpoints.VersionHeader)));
 
 // The host's proxy adds the caller's address as the last X-Forwarded-For
 // entry; only that entry is used, so callers cannot choose their own.
@@ -55,10 +55,25 @@ builder.Services.AddRateLimiter(options =>
             .ExecuteAsync(context.HttpContext));
 });
 
+// A body the API cannot read, such as a quantity of 2.5, is refused like any
+// other invalid request: with {error, message}, and without server details.
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = true);
+
 var app = builder.Build();
 app.UseForwardedHeaders();
 app.UseCors();
 app.UseRateLimiter();
+app.Use(async (http, next) =>
+{
+    try
+    {
+        await next(http);
+    }
+    catch (BadHttpRequestException error) when (!http.Response.HasStarted)
+    {
+        await FacilityEndpoints.Error(error.StatusCode, "invalid", "The request could not be read. Check its fields and values.").ExecuteAsync(http);
+    }
+});
 
 // One API instance applies its own migrations when it starts.
 using (var scope = app.Services.CreateScope())

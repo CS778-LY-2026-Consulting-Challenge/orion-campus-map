@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Facility, NewFacility } from '../shared/types'
-import { ApiError, addFacility, listFacilities, listRecentUpdates, newRequestId, undoUpdate, updateFacilityState } from './facilities'
+import { ApiError, addFacility, canRetry, listFacilities, listRecentUpdates, moveFacility, newRequestId, removeFacility, undoUpdate, updateFacilityState } from './facilities'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -16,7 +16,9 @@ const facility: Facility = {
   point: [174.77, -36.85],
   name: 'Drinking water',
   details: null,
-  state: { condition: 'unknown', presence: 'unknown', updatedAt: null },
+  quantity: 8,
+  version: 3,
+  state: { condition: 'not-working', presence: 'present', faultyCount: 2, updatedAt: '2026-12-09T01:00:00Z' },
 }
 
 const REQUEST_ID = '6f1c2d3e-0000-4000-8000-0000000000aa'
@@ -27,11 +29,11 @@ function stubFetch(response: Response) {
   return fetch
 }
 
-it("loads a building's facilities, saying which types the app understands", async () => {
+it("loads a building's facilities, saying which types and that groups the app understands", async () => {
   const fetch = stubFetch(Response.json([facility]))
 
   await expect(listFacilities('T1')).resolves.toEqual([facility])
-  expect(fetch).toHaveBeenCalledWith('/api/buildings/T1/facilities?types=microwave,printer,vending,water,other', expect.anything())
+  expect(fetch).toHaveBeenCalledWith('/api/buildings/T1/facilities?types=microwave,printer,vending,water,other&includeGroups=true', expect.anything())
 })
 
 it('skips a facility of a type the app does not know, so an older or newer API cannot break the whole list', async () => {
@@ -48,7 +50,7 @@ it('rejects facility data that does not match the shared types', async () => {
 
 it('sends a new facility as JSON', async () => {
   const fetch = stubFetch(Response.json(facility, { status: 201 }))
-  const input: NewFacility = { type: 'water', floorId: 'T1-1', roomId: null, point: [174.77, -36.85], name: 'Drinking water', details: null }
+  const input: NewFacility = { type: 'water', floorId: 'T1-1', roomId: null, point: [174.77, -36.85], name: 'Drinking water', details: null, quantity: 8, initialState: { condition: 'not-working', faultyCount: 2 } }
 
   await expect(addFacility(input, REQUEST_ID)).resolves.toEqual(facility)
   const [url, init] = fetch.mock.calls[0]
@@ -57,21 +59,32 @@ it('sends a new facility as JSON', async () => {
   expect(JSON.parse(init.body)).toEqual(input)
 })
 
-it('sends only the state values that change', async () => {
+it('sends a report with the version it was made from and its request ID', async () => {
   const fetch = stubFetch(Response.json(facility))
 
-  await updateFacilityState(facility.id, { condition: 'working' }, REQUEST_ID)
+  await updateFacilityState(facility.id, 3, { condition: 'not-working', presence: 'present', faultyCount: 2 }, REQUEST_ID)
   const [url, init] = fetch.mock.calls[0]
   expect(url).toBe(`/api/facilities/${facility.id}/state`)
   expect(init.method).toBe('PATCH')
-  expect(JSON.parse(init.body)).toEqual({ condition: 'working' })
+  expect(JSON.parse(init.body)).toEqual({ condition: 'not-working', presence: 'present', faultyCount: 2 })
   expect(init.headers['Idempotency-Key']).toBe(REQUEST_ID)
+  expect(init.headers['If-Match']).toBe('"3"')
+})
+
+it('reports a change someone else saved first as status 412, which is not retried unchanged', async () => {
+  stubFetch(Response.json({ error: 'version-conflict', message: 'Someone else changed this facility just now.' }, { status: 412 }))
+
+  const error = await updateFacilityState(facility.id, 2, { condition: 'working', presence: 'present', faultyCount: 0 }, REQUEST_ID).catch((e: unknown) => e)
+  expect(error).toMatchObject({ kind: 'rejected', status: 412 })
+  expect(canRetry(error as ApiError)).toBe(false)
+  expect(canRetry(new ApiError('offline', 'Could not reach the server.'))).toBe(true)
+  expect(canRetry(new ApiError('rejected', 'Too many requests.', 429))).toBe(true)
 })
 
 it("reports the server's message when it refuses a request", async () => {
   stubFetch(Response.json({ error: 'invalid', message: 'Choose a shown floor.' }, { status: 400 }))
 
-  const error = await addFacility({ ...facility, details: null }, REQUEST_ID).catch((e: unknown) => e)
+  const error = await addFacility({ ...facility, initialState: { condition: 'unknown', faultyCount: null } }, REQUEST_ID).catch((e: unknown) => e)
   expect(error).toBeInstanceOf(ApiError)
   expect(error).toMatchObject({ kind: 'rejected', status: 400, message: 'Choose a shown floor.' })
 })
@@ -79,13 +92,13 @@ it("reports the server's message when it refuses a request", async () => {
 it('still reports a refusal when the error is not our JSON', async () => {
   stubFetch(new Response('<html>Bad gateway</html>', { status: 502 }))
 
-  await expect(updateFacilityState(facility.id, { presence: 'absent' }, REQUEST_ID)).rejects.toMatchObject({ kind: 'rejected', status: 502 })
+  await expect(updateFacilityState(facility.id, 3, { condition: 'unknown', presence: 'absent', faultyCount: null }, REQUEST_ID)).rejects.toMatchObject({ kind: 'rejected', status: 502 })
 })
 
 it('reports offline when the server cannot be reached', async () => {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
 
-  await expect(updateFacilityState(facility.id, { condition: 'not-working' }, REQUEST_ID)).rejects.toMatchObject({ kind: 'offline' })
+  await expect(updateFacilityState(facility.id, 3, { condition: 'not-working', presence: 'present', faultyCount: 1 }, REQUEST_ID)).rejects.toMatchObject({ kind: 'offline' })
 })
 
 it('reports offline when a save waits longer than the timeout', async () => {
@@ -93,14 +106,14 @@ it('reports offline when a save waits longer than the timeout', async () => {
   vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(timedOut)
   vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => Promise.reject(init.signal?.reason)))
 
-  await expect(updateFacilityState(facility.id, { condition: 'working' }, REQUEST_ID)).rejects.toMatchObject({ kind: 'offline' })
+  await expect(updateFacilityState(facility.id, 3, { condition: 'working', presence: 'present', faultyCount: 0 }, REQUEST_ID)).rejects.toMatchObject({ kind: 'offline' })
 })
 
 it('reports offline when the answer breaks off after its headers arrived', async () => {
   const brokenBody = new ReadableStream({ start: (stream) => stream.error(new DOMException('The operation timed out.', 'TimeoutError')) })
   stubFetch(new Response(brokenBody, { status: 200 }))
 
-  await expect(updateFacilityState(facility.id, { condition: 'working' }, REQUEST_ID)).rejects.toMatchObject({ kind: 'offline' })
+  await expect(updateFacilityState(facility.id, 3, { condition: 'working', presence: 'present', faultyCount: 0 }, REQUEST_ID)).rejects.toMatchObject({ kind: 'offline' })
 })
 
 it('makes request IDs without crypto.randomUUID, which plain-HTTP pages lack', () => {
@@ -138,7 +151,7 @@ it('undoes an update', async () => {
 it('saves and reads an Other facility with its custom name', async () => {
   const other = { ...facility, type: 'other', name: 'Printer supplies cupboard' } as const
   const fetch = stubFetch(Response.json(other, { status: 201 }))
-  const input: NewFacility = { ...other, point: [...facility.point] }
+  const input: NewFacility = { ...other, point: [...facility.point], initialState: { condition: 'unknown', faultyCount: null } }
   await expect(addFacility(input, REQUEST_ID)).resolves.toMatchObject({ type: 'other', name: 'Printer supplies cupboard' })
   expect(JSON.parse(fetch.mock.calls[0][1].body).type).toBe('other')
 })
@@ -148,7 +161,7 @@ it('retries a failed addition with the same request ID and unchanged input', asy
     .mockRejectedValueOnce(new TypeError('Failed to fetch'))
     .mockResolvedValueOnce(Response.json(facility, { status: 201 }))
   vi.stubGlobal('fetch', fetch)
-  const input: NewFacility = { type: 'water', floorId: facility.floorId, roomId: null, point: facility.point, name: 'Water', details: null }
+  const input: NewFacility = { type: 'water', floorId: facility.floorId, roomId: null, point: facility.point, name: 'Water', details: null, quantity: 1, initialState: { condition: 'unknown', faultyCount: null } }
   await expect(addFacility(input, REQUEST_ID)).rejects.toBeInstanceOf(ApiError)
   await expect(addFacility(input, REQUEST_ID)).resolves.toEqual(facility)
   const first = fetch.mock.calls[0][1]
@@ -173,6 +186,30 @@ it('normalizes legacy default printer and vending names at the API boundary', as
 
 it('preserves the normalized category after a legacy API state update', async () => {
   stubFetch(Response.json({ ...facility, type: 'other', name: 'Printer' }))
-  await expect(updateFacilityState(facility.id, { condition: 'working' }, REQUEST_ID))
+  await expect(updateFacilityState(facility.id, 3, { condition: 'working', presence: 'present', faultyCount: 0 }, REQUEST_ID))
     .resolves.toMatchObject({ type: 'printer' })
+})
+
+it("sends a moved facility's new floor, room and point with its version and request ID", async () => {
+  const fetch = stubFetch(Response.json({ ...facility, floorId: 'T1-2', version: 4 }))
+  const location = { floorId: 'T1-2', roomId: 'T1-2/T1-201', point: [174.78, -36.86] as [number, number] }
+
+  await expect(moveFacility(facility.id, 3, location, REQUEST_ID)).resolves.toMatchObject({ floorId: 'T1-2', version: 4 })
+  const [url, init] = fetch.mock.calls[0]
+  expect(url).toBe(`/api/facilities/${facility.id}/location`)
+  expect(init.method).toBe('PATCH')
+  expect(JSON.parse(init.body)).toEqual(location)
+  expect(init.headers['Idempotency-Key']).toBe(REQUEST_ID)
+  expect(init.headers['If-Match']).toBe('"3"')
+})
+
+it('removes a whole group with its version and request ID, and reads the receipt', async () => {
+  const receipt = { id: facility.id, removed: true, removedAt: '2026-12-09T02:00:00Z', version: 4 }
+  const fetch = stubFetch(Response.json(receipt))
+
+  await expect(removeFacility(facility.id, 3, REQUEST_ID)).resolves.toEqual(receipt)
+  const [url, init] = fetch.mock.calls[0]
+  expect(url).toBe(`/api/facilities/${facility.id}`)
+  expect(init.method).toBe('DELETE')
+  expect(init.headers).toEqual({ 'Idempotency-Key': REQUEST_ID, 'If-Match': '"3"' })
 })

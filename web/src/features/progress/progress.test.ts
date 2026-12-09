@@ -6,7 +6,7 @@ import { floorInformation, guardianHidden, guardianLook, rememberGuardianHidden 
 const now = Date.parse('2026-12-08T00:00:00Z')
 const facility = (id: string, extra: Partial<Facility> = {}): Facility => ({
   id, type: 'water', floorId: 'f1', roomId: null, point: [0, 0], name: id, details: null,
-  state: { presence: 'present', condition: 'working', updatedAt: new Date(now).toISOString() }, ...extra,
+  quantity: 1, version: 1, state: { faultyCount: null, presence: 'present', condition: 'working', updatedAt: new Date(now).toISOString() }, ...extra,
 })
 
 it('counts individual records including Other, without a category-completion target', () => {
@@ -17,15 +17,15 @@ it('counts individual records including Other, without a category-completion tar
 })
 it('asks for a check when a record is stale or either required state is unknown', () => {
   const records = [
-    facility('old', { state: { presence: 'present', condition: 'working', updatedAt: new Date(now - REVIEW_AFTER_MS - 1).toISOString() } }),
-    facility('unknown', { state: { presence: 'unknown', condition: 'working', updatedAt: new Date(now).toISOString() } }),
-    facility('new', { state: { presence: 'unknown', condition: 'unknown', updatedAt: null } }),
-    facility('condition', { state: { presence: 'present', condition: 'unknown', updatedAt: new Date(now).toISOString() } }),
+    facility('old', { quantity: 1, version: 1, state: { faultyCount: null, presence: 'present', condition: 'working', updatedAt: new Date(now - REVIEW_AFTER_MS - 1).toISOString() } }),
+    facility('unknown', { quantity: 1, version: 1, state: { faultyCount: null, presence: 'unknown', condition: 'working', updatedAt: new Date(now).toISOString() } }),
+    facility('new', { quantity: 1, version: 1, state: { faultyCount: null, presence: 'unknown', condition: 'unknown', updatedAt: null } }),
+    facility('condition', { quantity: 1, version: 1, state: { faultyCount: null, presence: 'present', condition: 'unknown', updatedAt: new Date(now).toISOString() } }),
   ]
   expect(floorInformation(records, 'f1', now).needsCheck.map((record) => record.id)).toEqual(['old', 'unknown', 'new', 'condition'])
 })
 it('accepts a recent absence report and includes reports at the 24-hour boundary', () => {
-  const result = floorInformation([facility('absent', { state: { presence: 'absent', condition: 'unknown', updatedAt: new Date(now).toISOString() } }), facility('boundary', { state: { presence: 'present', condition: 'not-working', updatedAt: new Date(now - REVIEW_AFTER_MS).toISOString() } })], 'f1', now)
+  const result = floorInformation([facility('absent', { quantity: 1, version: 1, state: { faultyCount: null, presence: 'absent', condition: 'unknown', updatedAt: new Date(now).toISOString() } }), facility('boundary', { quantity: 1, version: 1, state: { faultyCount: null, presence: 'present', condition: 'not-working', updatedAt: new Date(now - REVIEW_AFTER_MS).toISOString() } })], 'f1', now)
   expect(result.recentlyChecked).toHaveLength(2)
 })
 it('changes the guardian with record freshness rather than collecting four types', () => {

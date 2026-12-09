@@ -6,9 +6,12 @@ import {
   facilitySchema,
   facilityTypeSchema,
   facilityUpdateSchema,
+  removalReceiptSchema,
   type Facility,
   type FacilityUpdate,
   type NewFacility,
+  type PickedLocation,
+  type RemovalReceipt,
   type StateChange,
 } from '../shared/types'
 
@@ -29,7 +32,17 @@ export class ApiError extends Error {
   }
 }
 
-const errorBodySchema = z.object({ error: z.string(), message: z.string() })
+/**
+ * Whether a failed save should be sent again unchanged, with the same request
+ * ID: no answer came, the server failed, or it asked to wait. It may have been
+ * saved already; the request ID makes sure it is saved once. Any other refusal
+ * (400, 404, 409, 412) saved nothing, and the student changes the request.
+ */
+export function canRetry(error: ApiError): boolean {
+  return error.kind === 'offline' || error.status === 429 || (error.status ?? 0) >= 500
+}
+
+const errorBodySchema =z.object({ error: z.string(), message: z.string() })
 
 /**
  * How long a save waits before it counts as Not saved. The free host sleeps
@@ -81,15 +94,21 @@ export function newRequestId(): string {
 /**
  * A save, sent as JSON with its request ID. Send the same ID again on Retry:
  * if the first try was saved but its answer was lost, the server returns that
- * save instead of saving twice.
+ * save instead of saving twice. A change to a saved facility also sends the
+ * version it was made from (If-Match); the server refuses it with status 412
+ * if someone else changed the facility since.
  */
-function sendJson(method: string, body: unknown, requestId: string): RequestInit {
+function sendJson(method: string, body: unknown, requestId: string, version?: number): RequestInit {
   return {
     method,
-    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': requestId },
+    headers: { 'Content-Type': 'application/json', ...saveHeaders(requestId, version) },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
   }
+}
+
+function saveHeaders(requestId: string, version?: number): Record<string, string> {
+  return { 'Idempotency-Key': requestId, ...(version === undefined ? {} : { 'If-Match': `"${version}"` }) }
 }
 
 const teamHeaders = (passphrase: string) => ({ 'X-Team-Passphrase': passphrase })
@@ -107,28 +126,46 @@ const responseFacilitySchema = facilitySchema.transform((facility): Facility => 
   return { ...facility, type }
 })
 
+const facilityPath = (facilityId: string) => `/api/facilities/${encodeURIComponent(facilityId)}`
 
 /**
  * The building's facilities and their current states. The app calls this again
  * about every 30 seconds (#147). It tells the API which types it understands,
  * and skips any other type, so a page and an API from different releases still
- * show the facilities both know (#246).
+ * show the facilities both know (#246). It also says it understands groups
+ * of more than one facility; a page from before groups is sent single ones.
  */
 export async function listFacilities(buildingId: string, signal?: AbortSignal): Promise<Facility[]> {
   const types = facilityTypeSchema.options.join(',')
-  const body = await request(`/api/buildings/${encodeURIComponent(buildingId)}/facilities?types=${types}`, { signal })
+  const body = await request(`/api/buildings/${encodeURIComponent(buildingId)}/facilities?types=${types}&includeGroups=true`, { signal })
   return z.array(responseFacilitySchema).parse(z.array(z.unknown()).parse(body).filter((item) => knownTypeSchema.safeParse(item).success))
 }
 
-/** Saves a new facility for everyone (#150). It comes back as Unknown. */
+/** Saves a new facility or group for everyone (#150), with what was found, in one request. */
 export async function addFacility(facility: NewFacility, requestId: string): Promise<Facility> {
   return responseFacilitySchema.parse(await request('/api/facilities', sendJson('POST', facility, requestId)))
 }
 
-/** Saves a student's state change (#146). Values not given stay as they are. */
-export async function updateFacilityState(facilityId: string, change: StateChange, requestId: string): Promise<Facility> {
-  const body = await request(`/api/facilities/${encodeURIComponent(facilityId)}/state`, sendJson('PATCH', change, requestId))
+/** Saves a student's report (#146), made from the given version of the facility. */
+export async function updateFacilityState(facilityId: string, version: number, change: StateChange, requestId: string): Promise<Facility> {
+  const body = await request(`${facilityPath(facilityId)}/state`, sendJson('PATCH', change, requestId, version))
   return responseFacilitySchema.parse(body)
+}
+
+/** Corrects where a facility is recorded, in its building (#261). Its state and report time stay as they are. */
+export async function moveFacility(facilityId: string, version: number, location: PickedLocation, requestId: string): Promise<Facility> {
+  const body = await request(`${facilityPath(facilityId)}/location`, sendJson('PATCH', location, requestId, version))
+  return responseFacilitySchema.parse(body)
+}
+
+/** Takes a whole group off the map for everyone, such as one added by mistake. The team can undo it (#148). */
+export async function removeFacility(facilityId: string, version: number, requestId: string): Promise<RemovalReceipt> {
+  const body = await request(facilityPath(facilityId), {
+    method: 'DELETE',
+    headers: saveHeaders(requestId, version),
+    signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
+  })
+  return removalReceiptSchema.parse(body)
 }
 
 /** The building's recent updates, newest first, for the team (#148). */

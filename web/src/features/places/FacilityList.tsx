@@ -4,7 +4,7 @@ import { Icon } from '../../shared/brand'
 import { facilityTypeIcons, markerState, markerStateLabels } from '../../map/floor3d/facilityState'
 import { CategoryReview } from './CategoryReview'
 import { useNow } from './useNow'
-import { updatedLabel } from './updateChoices'
+import { reportSummary, updatedLabel } from './updateChoices'
 import { categoryIsHighlighted, summarizeFacilities, summarizeRooms, type SummaryCategory } from './facilitySummary'
 
 type Props = {
@@ -24,8 +24,8 @@ function FacilityRows({ facilities, onSelect }: Pick<Props, 'facilities' | 'onSe
         <button type="button" onClick={() => onSelect(facility.id)}>
           <span className="room-facility-icon"><Icon name={facilityTypeIcons[facility.type]} size={21} /></span>
           <span className="room-facility-name">
-            <strong>{facility.name}</strong>
-            <span className={`room-facility-status is-${state}`}>{markerStateLabels[state]}</span>
+            <strong>{facility.name}{facility.quantity > 1 && ` ×${facility.quantity}`}</strong>
+            <span className={`room-facility-status is-${state}`}>{facility.quantity > 1 ? reportSummary(facility).headline : markerStateLabels[state]}</span>
             {facility.state.updatedAt && <small className="room-facility-updated">
               Updated {updatedLabel(facility.state.updatedAt, now)}
             </small>}

@@ -13,7 +13,7 @@ const building: BuildingData = {
 }
 const facilities: Facility[] = ['a', 'b', 'c'].map((id) => ({
   id, type: 'other', floorId: 'f1', roomId: null, point: [0, 0], name: 'Other facility', details: null,
-  state: { condition: 'unknown', presence: 'unknown', updatedAt: null },
+  quantity: 1, version: 1, state: { faultyCount: null, condition: 'unknown', presence: 'unknown', updatedAt: null },
 }))
 
 it('keeps room and facility Other choices distinct in IDs, counts and toggles', () => {

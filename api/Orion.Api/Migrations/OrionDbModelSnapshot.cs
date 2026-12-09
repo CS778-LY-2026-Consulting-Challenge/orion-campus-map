@@ -41,6 +41,9 @@ namespace Orion.Api.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<int?>("FaultyCount")
+                        .HasColumnType("integer");
+
                     b.Property<string>("FloorId")
                         .IsRequired()
                         .HasColumnType("text");
@@ -60,8 +63,14 @@ namespace Orion.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("Removed")
                         .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("RoomId")
                         .HasColumnType("text");
@@ -72,6 +81,9 @@ namespace Orion.Api.Migrations
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 
@@ -112,6 +124,9 @@ namespace Orion.Api.Migrations
                     b.Property<long?>("UndoesEventId")
                         .HasColumnType("bigint");
 
+                    b.Property<int>("Version")
+                        .HasColumnType("integer");
+
                     b.ComplexProperty(typeof(Dictionary<string, object>), "After", "Orion.Api.Facilities.FacilityEvent.After#FacilitySnapshot", b1 =>
                         {
                             b1.IsRequired();
@@ -120,12 +135,33 @@ namespace Orion.Api.Migrations
                                 .IsRequired()
                                 .HasColumnType("text");
 
+                            b1.Property<int?>("FaultyCount")
+                                .HasColumnType("integer");
+
+                            b1.Property<string>("FloorId")
+                                .HasColumnType("text");
+
+                            b1.Property<double?>("Lat")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("Lng")
+                                .HasColumnType("double precision");
+
                             b1.Property<string>("Presence")
                                 .IsRequired()
                                 .HasColumnType("text");
 
+                            b1.Property<int?>("Quantity")
+                                .HasColumnType("integer");
+
                             b1.Property<bool>("Removed")
                                 .HasColumnType("boolean");
+
+                            b1.Property<DateTime?>("RemovedAt")
+                                .HasColumnType("timestamp with time zone");
+
+                            b1.Property<string>("RoomId")
+                                .HasColumnType("text");
 
                             b1.Property<DateTime?>("UpdatedAt")
                                 .HasColumnType("timestamp with time zone");
@@ -139,12 +175,33 @@ namespace Orion.Api.Migrations
                                 .IsRequired()
                                 .HasColumnType("text");
 
+                            b1.Property<int?>("FaultyCount")
+                                .HasColumnType("integer");
+
+                            b1.Property<string>("FloorId")
+                                .HasColumnType("text");
+
+                            b1.Property<double?>("Lat")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("Lng")
+                                .HasColumnType("double precision");
+
                             b1.Property<string>("Presence")
                                 .IsRequired()
                                 .HasColumnType("text");
 
+                            b1.Property<int?>("Quantity")
+                                .HasColumnType("integer");
+
                             b1.Property<bool>("Removed")
                                 .HasColumnType("boolean");
+
+                            b1.Property<DateTime?>("RemovedAt")
+                                .HasColumnType("timestamp with time zone");
+
+                            b1.Property<string>("RoomId")
+                                .HasColumnType("text");
 
                             b1.Property<DateTime?>("UpdatedAt")
                                 .HasColumnType("timestamp with time zone");

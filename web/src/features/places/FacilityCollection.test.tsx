@@ -48,7 +48,7 @@ it('does not repeat a zero count or an empty list underneath the purple explorat
   expect(html).not.toContain('floor-summary-actions')
 })
 
-const facility: Facility = { id: 'one', type: 'microwave', name: 'Microwave', floorId: 'test-0', roomId: null, point: [0, 0], details: null, state: { condition: 'working', presence: 'present', updatedAt: null } }
+const facility: Facility = { id: 'one', type: 'microwave', name: 'Microwave', floorId: 'test-0', roomId: null, point: [0, 0], details: null, quantity: 1, version: 1, state: { faultyCount: null, condition: 'working', presence: 'present', updatedAt: null } }
 const room: Room = { id: 'study-room', floorId: 'test-0', code: null, name: 'Study room', kind: 'study', toiletType: null, shape: null, point: [0, 0], details: null }
 
 it('lists study spaces and toilets from the map data as rooms, after the recorded facilities', () => {
