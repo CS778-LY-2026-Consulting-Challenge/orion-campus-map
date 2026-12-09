@@ -107,9 +107,11 @@ type Run = { from: number; to: number; wall: boolean }
 /**
  * Reads one floor's walls and doors from its plan.
  * `rooms` are the floor's room outlines in metres (polygons of rings);
- * `toPixel` places a point in metres on the plan picture.
+ * `toPixel` places a point in metres on the plan picture;
+ * `mayBeSolid` says which rooms can be solid wall: spaces the data marks as
+ * not for use, never a lift, stairs or a room people go into.
  */
-export function planWalls(rooms: XY[][][][], raster: Raster, toPixel: (p: XY) => XY): FloorWalls {
+export function planWalls(rooms: XY[][][][], raster: Raster, toPixel: (p: XY) => XY, mayBeSolid: (room: XY[][][]) => boolean = () => true): FloorWalls {
   const read = new Set<string>()
   const cell = ([x, y]: XY) => `${Math.round(x / CELL)},${Math.round(y / CELL)}`
   const walls: Wall[] = []
@@ -168,21 +170,23 @@ export function planWalls(rooms: XY[][][][], raster: Raster, toPixel: (p: XY) =>
       return found.length ? [median(found.map((r) => r[0])), median(found.map((r) => r[1]))] : [0, 0]
     }
     const metres = (run: Run) => (run.to - run.from + 1) * STEP
-    const runs = tidy(toRuns(samples))
-    runs.forEach((run, i) => {
-      sampled += metres(run)
-      if (run.wall) {
-        walled += metres(run)
-        walls.push({ line: span(run), across: thickness(run) })
-      } else if (metres(run) >= DOOR[0] && metres(run) <= DOOR[1] && (runs[i - 1]?.wall || runs[i + 1]?.wall)) {
-        // A door is a door-sized gap with a wall on at least one side.
-        doors.push(span(run))
-      }
-    })
+    // Each stretch of the edge between parts other rooms read is read on its own.
+    for (const runs of tidy(toRuns(samples))) {
+      runs.forEach((run, i) => {
+        sampled += metres(run)
+        if (run.wall) {
+          walled += metres(run)
+          walls.push({ line: span(run), across: thickness(run) })
+        } else if (metres(run) >= DOOR[0] && metres(run) <= DOOR[1] && (runs[i - 1]?.wall || runs[i + 1]?.wall)) {
+          // A door is a door-sized gap with a wall on at least one side.
+          doors.push(span(run))
+        }
+      })
+    }
   }
 
   // Solid rooms stand whole; the rooms round them read the walls they share.
-  const solid = rooms.filter((room) => isSolid(room, raster, toPixel))
+  const solid = rooms.filter((room) => mayBeSolid(room) && isSolid(room, raster, toPixel))
   for (const room of rooms) {
     if (solid.includes(room)) continue
     // A room's own edges meet at its corners; only other rooms' edges count as read.
@@ -192,6 +196,35 @@ export function planWalls(rooms: XY[][][][], raster: Raster, toPixel: (p: XY) =>
   }
 
   return { walls, doors, solid, coverage: sampled > 0 ? walled / sampled : 0 }
+}
+
+/**
+ * The parts of a wall that run along one of a room's edges. A wall two rooms share is read
+ * along one room's edge, which can be longer than the other room's.
+ */
+export function alongRoom(wall: Wall, room: XY[][][]): Wall[] {
+  const [p, q] = wall.line
+  const parts: Wall[] = []
+  for (const polygon of room) for (const ring of polygon) for (let k = 1; k < ring.length; k++) {
+    const a = ring[k - 1]
+    const b = ring[k]
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (length < STEP) continue
+    const along: XY = [(b[0] - a[0]) / length, (b[1] - a[1]) / length]
+    // How far along the edge, and how far off its line, a point is.
+    const place = ([x, y]: XY) => [(x - a[0]) * along[0] + (y - a[1]) * along[1], (x - a[0]) * -along[1] + (y - a[1]) * along[0]]
+    const [tp, sp] = place(p)
+    const [tq, sq] = place(q)
+    if (Math.abs(sp) > CELL || Math.abs(sq) > CELL) continue
+    const from = Math.max(0, Math.min(tp, tq))
+    const to = Math.min(length, Math.max(tp, tq))
+    if (to - from < STEP) continue
+    // Drawn the other way round, the wall's sides swap.
+    const across: [number, number] = tp <= tq ? wall.across : [-wall.across[1], -wall.across[0]]
+    const at = (t: number): XY => [a[0] + along[0] * t, a[1] + along[1] * t]
+    parts.push({ line: [at(from), at(to)], across })
+  }
+  return parts
 }
 
 /** A wall's outline: at least `half` metres either side of its line, and `grow` metres more all round. */
@@ -221,9 +254,9 @@ function toRuns(samples: (boolean | null)[]): Run[][] {
   return parts.filter((p) => p.length)
 }
 
-/** Closes soft breaks, drops stray marks, and reads a dashed line as no wall. */
-function tidy(parts: Run[][]): Run[] {
-  return parts.flatMap((runs) => {
+/** Closes soft breaks, drops stray marks, and reads a dashed line as no wall, in each stretch. */
+function tidy(parts: Run[][]): Run[][] {
+  return parts.map((runs) => {
     const size = (r: Run) => (r.to - r.from + 1) * STEP
     // A short break between two walls is one wall.
     let merged: Run[] = []

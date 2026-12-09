@@ -19,7 +19,7 @@ import { atmosphereGoal, lookOf, settled, stepAtmosphere, still, type Atmosphere
 import { buildFacade } from './facade'
 import { drawStats } from './frames'
 import { furnishRoom, type Part } from './furniture'
-import { wallOutline, type FloorWalls, type Segment } from '../planWalls'
+import { alongRoom, wallOutline, type FloorWalls, type Segment } from '../planWalls'
 import { bands, colourOf, depthTwins, extrude, fade, flakeTexture, instanced, mergeAll, mesh, random, reflectionTexture, shapeOf, showTwins, std, tmp, toon, UNIT, type Twin } from './kit'
 import { Island } from './island'
 import { buildingBox, centreOf, islandBox, turn, turnAll, type IslandBox } from './layout'
@@ -120,19 +120,6 @@ function strip([a, b]: Segment, width: number): XY[][] {
 }
 
 const midpoint = ([a, b]: Segment): XY => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
-
-/** Whether a segment lies along one of a room's edges. */
-function onOutline(segment: Segment, room: RoomPlan) {
-  const [x, y] = midpoint(segment)
-  return room.polygons.some((poly) => poly.some((ring) => ring.some((b, k) => {
-    if (k === 0) return false
-    const a = ring[k - 1]
-    const dx = b[0] - a[0]
-    const dy = b[1] - a[1]
-    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)))
-    return Math.hypot(a[0] + dx * t - x, a[1] + dy * t - y) < 0.1
-  })))
-}
 
 /** How deep a door's sill reaches into the rooms either side, in metres. */
 const SILL = 0.5
@@ -331,6 +318,8 @@ export class Diorama {
     parts.interior.traverse((o) => {
       const m = o as THREE.Mesh
       if (m.geometry && !Object.values(UNIT).includes(m.geometry as never)) m.geometry.dispose()
+      // Furniture's instance buffers belong to the mesh, not its shared geometry.
+      if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose()
     })
     const rooms = this.options.scene.rooms.filter((r) => r.f === f)
     parts.interior = this.buildInterior(rooms, parts.interiorMats, plan)
@@ -582,9 +571,9 @@ export class Diorama {
       group.add(mesh(extrude(room.polygons, 0.3, TILE_TOP - 0.02), tile, false))
       // Its walls, and with the floor plan's walls, its doorways' sills, on the raised floor.
       const plan = this.planWalls.get(room.f)
-      const walls = plan ? plan.walls.filter((w) => onOutline(w.line, room)).map((w) => [wallOutline(w, WALL_T / 2, 0.02)]) : room.polygons.flatMap((poly) => bands(poly, WALL_T + 0.04))
+      const walls = plan ? plan.walls.flatMap((w) => alongRoom(w, room.polygons)).map((w) => [wallOutline(w, WALL_T / 2, 0.02)]) : room.polygons.flatMap((poly) => bands(poly, WALL_T + 0.04))
       if (walls.length) group.add(mesh(extrude(walls, WALL_H + 0.06, SLAB), wall))
-      const sills = plan ? plan.doors.filter((d) => onOutline(d, room)).map((d) => strip(d, SILL)) : []
+      const sills = plan ? plan.doors.flatMap((d) => alongRoom({ line: d, across: [0, 0] }, room.polygons)).map((d) => strip(d.line, SILL)) : []
       if (sills.length) group.add(mesh(extrude(sills, 0.03, TILE_TOP + 0.28), wall, false))
       this.floors[room.f].group.add(group)
       this.selection = { f: room.f, group, mats: [tile, wall] }
@@ -857,7 +846,7 @@ export class Diorama {
       }
     })
     // The depth-only twins are hidden until something fades; compile theirs too.
-    const twins = [...this.roofTwins, ...this.floors.flatMap((p) => p.twins)].map(({ twin }) => twin)
+    const twins = [...this.roofTwins, ...this.floors.flatMap((p) => [...p.twins, ...p.interiorTwins])].map(({ twin }) => twin)
     for (const t of twins) t.visible = true
     renderer.compile(this.scene, this.camera)
     for (const t of twins) t.visible = false

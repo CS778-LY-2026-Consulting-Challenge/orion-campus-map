@@ -173,7 +173,8 @@ export function furnishRoom(room: RoomPlan, doors: XY[] = []): Part[] {
         const [x, y] = toWorld(u + p.u, v + p.v)
         return { shape: p.shape, x, y, z: p.z, sx: p.su, sy: p.sv, sz: p.sz, rot: a, colour: p.colour }
       })
-      if (pieces.some((p) => doors.some(([dx, dy]) => Math.hypot(p.x - dx, p.y - dy) < DOOR_CLEAR))) continue
+      // Measured from each piece's nearest side, so a long table cannot reach into the doorway.
+      if (pieces.some((p) => doors.some(([dx, dy]) => Math.hypot(p.x - dx, p.y - dy) - Math.max(p.sx, p.sy) / 2 < DOOR_CLEAR))) continue
       placed++
       parts.push(...pieces)
     }

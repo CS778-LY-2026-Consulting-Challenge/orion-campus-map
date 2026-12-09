@@ -183,6 +183,11 @@ function toRouteGraph(graph: z.infer<typeof sourceGraph>, what: string): RouteGr
   const distance = graph.edgeMapping.properties.indexOf('distance')
   if (barrier < 0 || context < 0 || distance < 0) throw new MapDataError(`Map data for ${what} has no barrier, context or distance`)
   const outdoors = graph.edgeMapping.values[context].indexOf('OutsideOnVenue')
+  // A path without a length, or to a point that is not there, would send the search round for ever.
+  const points = graph.nodeData.length
+  const broken = graph.edgeData.find(([[from, to], props]) => from >= points || to >= points || props.length <= Math.max(context, distance) || !Number.isFinite(props[distance]) || props[distance] < 0)
+  if (broken) throw new MapDataError(`Map data for ${what} has a path that is not valid: ${JSON.stringify(broken)}`)
+  if (graph.nodeData.some((n) => n.length <= 3 + barrier)) throw new MapDataError(`Map data for ${what} has a point without its gate kind`)
   return {
     nodes: graph.nodeData.map((n) => ({ point: [n[1] / 1e7, n[0] / 1e7], level: n[2], barrier: graph.nodeMapping.values[barrier][n[3 + barrier]] ?? '' })),
     edges: graph.edgeData.map(([[from, to], props]) => ({ from, to, outside: props[context] === outdoors, metres: props[distance] / 1000 })),
@@ -206,8 +211,9 @@ export function loadEntrances(code: string, signal?: AbortSignal): Promise<Floor
     const what = `the routing graph of campus ${building.venueId}`
     const raw = check(graphList, await getJson(`${SYNC_URL}/graph?${SOLUTION}`), 'the routing graphs').find((g) => g.graphId === campus.graphId)
     const graph = toRouteGraph(check(sourceGraph, raw, what), what)
+    // The map never shows a childcare centre (#77), so no entrance is said to lead into one.
     const neighbours = check(z.array(sourceCampusBuilding), buildings, 'the building list')
-      .filter((b) => b.venueId === building.venueId)
+      .filter((b) => b.venueId === building.venueId && !CHILDCARE.test(b.buildingInfo.name))
       .map((b) => ({ code: b.administrativeId, name: buildingName(b.buildingInfo.name), shape: toShape(b.geometry) }))
     const levels = Object.keys(building.floors).map(Number)
     const entrances = findEntrances(graph, { code, shape: toShape(building.geometry), levels }, neighbours)

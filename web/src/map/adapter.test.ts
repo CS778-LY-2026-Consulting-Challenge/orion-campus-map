@@ -348,3 +348,25 @@ it('rejects a routing graph in the wrong shape', async () => {
 
   await expect(loadEntrances('900')).rejects.toThrow('Map data for the routing graph of campus venue-1 is not valid')
 })
+
+it('never names a childcare centre as where an entrance leads', async () => {
+  // Building 901 lies east of 900; a path leads from 900's east edge into it.
+  const nursery = { ...building, id: 'b-nursery', administrativeId: '901', buildingInfo: { name: 'B901 Early Childhood Centre' },
+    geometry: { type: 'Polygon', coordinates: square(174.7601, -36.85) }, anchor: at(174.76015, -36.84995) }
+  const graph = { ...routeGraph(), nodeData: [[-368499500, 1747601000, 0, 0, 1], [-368499500, 1747601200, 0, 0, 0], [-368499500, 1747601500, 0, 0, 0]], edgeData: [[[0, 1], [0, 0, 3000]], [[1, 2], [0, 0, 3000]]] }
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(Response.json(
+    url.includes('/venues') ? [{ ...planVenue(), graphId: 'graph-1' }] : url.includes('/graph') ? [graph] : [{ ...building, anchor: at(174.76005, -36.84995) }, nursery]))))
+  const { loadEntrances } = await fresh()
+
+  expect(await loadEntrances('900')).toEqual([])
+})
+
+it('rejects a routing graph with a path that has no length, or leads to a point that is not there', async () => {
+  for (const edgeData of [[[[0, 1], [0, 1]]], [[[0, 9], [0, 1, 3000]]], [[[0, 1], [0, 1, -5]]]]) {
+    vi.resetModules()
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(Response.json(
+      url.includes('/venues') ? [{ ...planVenue(), graphId: 'graph-1' }] : url.includes('/graph') ? [{ ...routeGraph(), edgeData }] : [{ ...building, anchor: at(174.76005, -36.84995) }]))))
+    const { loadEntrances } = await fresh()
+    await expect(loadEntrances('900')).rejects.toThrow('routing graph')
+  }
+})

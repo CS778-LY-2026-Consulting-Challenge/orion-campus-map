@@ -28,10 +28,16 @@ export async function loadPlanRaster(source: FloorPlanSource, level: string, poi
   canvas.height = rows * SIZE
   const context = canvas.getContext('2d', { willReadFrequently: true })!
   const tiles = Array.from({ length: columns * rows }, (_, i) => [x0 + (i % columns), y0 + Math.floor(i / columns)] as const)
+  // A tile that does not load stays blank: the floor's walls are then checked against
+  // less of its plan, and a floor that matches too little keeps its own walls.
   await Promise.all(tiles.map(async ([x, y]) => {
-    const image = await loadImage(source.tile(level, ZOOM, x, y), signal)
-    context.drawImage(image, (x - x0) * SIZE, (y - y0) * SIZE)
+    const image = await loadImage(source.tile(level, ZOOM, x, y), signal).catch((error: unknown) => {
+      if (signal.aborted) throw error
+      return null
+    })
+    if (image) context.drawImage(image, (x - x0) * SIZE, (y - y0) * SIZE)
   }))
+  signal.throwIfAborted()
   return {
     raster: context.getImageData(0, 0, canvas.width, canvas.height),
     toPixel: ([lng, lat]) => [(tileX(lng) - x0) * SIZE, (tileY(lat) - y0) * SIZE],

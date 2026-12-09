@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { XY } from './frame'
-import { planWalls, wallOutline, type Raster, type Segment, type Wall } from './planWalls'
+import { alongRoom, planWalls, wallOutline, type Raster, type Segment, type Wall } from './planWalls'
 
 // Made-up floor-plan pictures: white paper, with walls drawn in the plan's dark grey.
 // One pixel is 5 cm, so a point in metres is at (x / 0.05, y / 0.05).
@@ -149,6 +149,28 @@ describe('planWalls', () => {
     for (const w of walls.walls) expect(w.across[1] - w.across[0]).toBeLessThan(0.2)
   })
 
+  it('stands only a space that may be solid as solid wall, not a lift or plant room the plan shades', () => {
+    const plan = paper(8, 8)
+    fill(plan, 2, 2, 5, 5)
+    for (const [a, b] of [[[2, 2], [5, 2]], [[5, 2], [5, 5]], [[5, 5], [2, 5]], [[2, 5], [2, 2]]] as Segment[]) plan.draw(a, b)
+
+    expect(planWalls([[square(2, 2, 3)]], plan, toPixel, () => false).solid).toEqual([])
+    expect(planWalls([[[[[2, 2], [5, 2], [5, 2.6], [2, 2.6], [2, 2]]]]], plan, toPixel, () => false).solid).toEqual([])
+  })
+
+  it('finds a door only beside a wall on its own stretch of edge', () => {
+    // Room A's edge runs 0–6.2 m. Room B, read first, owns 2–5 m of it. A has wall 0–2 m and nothing 5–6.2 m.
+    const plan = paper(10, 8)
+    plan.draw([0.2, 4], [2, 4])
+    plan.draw([2, 4], [5, 4])
+    const a: XY[][] = [[[0.2, 4], [6.4, 4], [6.4, 7], [0.2, 7], [0.2, 4]]]
+    const b: XY[][] = [[[2, 1], [5, 1], [5, 4], [2, 4], [2, 1]]]
+
+    const walls = planWalls([[b], [a]], plan, toPixel)
+
+    expect(walls.doors.filter(([p, q]) => (p[0] + q[0]) / 2 > 5)).toEqual([])
+  })
+
   it('reads only the plan\'s dark grey lines as walls, not coloured or grey room fills', () => {
     const plan = paper(8, 8)
     for (let i = 0; i < plan.data.length; i += 4) plan.data.set([125, 153, 153, 255], i)
@@ -157,5 +179,34 @@ describe('planWalls', () => {
 
     expect(walls.walls).toEqual([])
     expect(walls.coverage).toBe(0)
+  })
+})
+
+describe('alongRoom', () => {
+  const room: XY[][][] = [[[[4, 0], [8, 0], [8, 4], [4, 4], [4, 0]]]]
+
+  it('keeps the part of a longer wall that runs along the room', () => {
+    const wall: Wall = { line: [[0, 0], [10, 0]], across: [-0.1, 0.3] }
+
+    const [part] = alongRoom(wall, room)
+
+    expect(part.line[0][0]).toBeCloseTo(4)
+    expect(part.line[1][0]).toBeCloseTo(8)
+    expect(part.line[0][1]).toBeCloseTo(0)
+  })
+
+  it('keeps a wall drawn the other way round on the same side', () => {
+    const wall: Wall = { line: [[10, 0], [0, 0]], across: [-0.1, 0.3] }
+
+    const [part] = alongRoom(wall, room)
+
+    const xs = wallOutline(part, 0).map((p) => p[1])
+    expect(Math.min(...xs)).toBeCloseTo(-0.3)
+    expect(Math.max(...xs)).toBeCloseTo(0.1)
+  })
+
+  it('leaves out a wall that does not touch the room', () => {
+    expect(alongRoom({ line: [[0, 1], [10, 1]], across: [0, 0] }, room)).toEqual([])
+    expect(alongRoom({ line: [[0, 0], [3, 0]], across: [0, 0] }, room)).toEqual([])
   })
 })
