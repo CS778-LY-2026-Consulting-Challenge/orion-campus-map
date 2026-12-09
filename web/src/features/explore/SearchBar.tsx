@@ -15,9 +15,10 @@ type Props = {
   pilotFailed: boolean
   /** Open a room's floor in 3D with the room selected. */
   onOpenRoom: (roomId: string) => void
+  onOpenBuilding: (code: string) => void
 }
 
-export function SearchBar({ ref, buildings, loading, onOpenMe, pilot, pilotFailed, onOpenRoom }: Props) {
+export function SearchBar({ ref, buildings, loading, onOpenMe, pilot, pilotFailed, onOpenRoom, onOpenBuilding }: Props) {
   const [query, setQuery] = useState('')
   const [focused, setFocused] = useState(false)
   const normalized = query.trim().toLocaleLowerCase()
@@ -32,22 +33,38 @@ export function SearchBar({ ref, buildings, loading, onOpenMe, pilot, pilotFaile
     setFocused(false)
     onOpenRoom(roomId)
   }
+  const openBuilding = (code: string) => {
+    setFocused(false)
+    onOpenBuilding(code)
+  }
 
   return (
     // Focus can move from the field to a room result without closing the results.
     <div className="app-search"
       onFocus={() => setFocused(true)}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && focused && normalized) {
+          event.preventDefault()
+          event.stopPropagation()
+          event.currentTarget.querySelector('input')?.focus()
+          setFocused(false)
+        }
+      }}
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false) }}>
       <div className="app-search-field">
         <img src={kiwiMascot} alt="" />
         <Icon name="search" size={19} className="app-search-symbol" />
         <input ref={ref} type="search" value={query} placeholder="Search the campus"
           aria-label="Search the campus"
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => { setQuery(event.target.value); setFocused(true) }}
           onKeyDown={(event) => {
-            // A whole room code opens that room straight away. The Enter must not
-            // also press the loading screen's back button, which takes the focus.
-            if (event.key === 'Enter' && rooms[0]?.exact) {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+            // A building code wins over the same digits used as a local room code.
+            const exactBuilding = matches.find(building => building.code.toLocaleLowerCase() === normalized)
+            if (exactBuilding || (!rooms[0]?.exact && matches[0])) {
+              event.preventDefault()
+              openBuilding((exactBuilding ?? matches[0]).code)
+            } else if (rooms[0]?.exact) {
               event.preventDefault()
               openRoom(rooms[0].room.id)
             }
@@ -85,12 +102,14 @@ export function SearchBar({ ref, buildings, loading, onOpenMe, pilot, pilotFaile
           {loading ? <p>Loading campus buildings…</p> : matches.length ? (
             <ul>{matches.map((building) => (
               <li key={building.code}>
-                <Icon name="building" size={18} />
-                <span>{building.name}<small>Building {building.code}</small></span>
+                <button type="button" className="app-search-place" onClick={() => openBuilding(building.code)}>
+                  <Icon name="building" size={18} />
+                  <span>{building.name}<small>Building {building.code}</small></span>
+                </button>
               </li>
             ))}</ul>
           ) : !showRooms && <p>No building matches “{query}”.</p>}
-          <small>Tap a building on the map to view its details. Room codes work in {pilot?.building.name ?? 'the pilot building'}.</small>
+          <small>Select a building to locate it and view its details. Room codes work in {pilot?.building.name ?? 'the pilot building'}.</small>
         </div>
       )}
     </div>

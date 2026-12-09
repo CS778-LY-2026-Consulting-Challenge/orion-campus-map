@@ -257,6 +257,7 @@ function App() {
             }}
             onAddFacility={(code) => { openBuilding3D(code); startAdding(null, 'pick', { scope: 'building', floorId: null }) }}
             onOpen3D={browseBuilding3D}
+            onSearchBuilding={(code) => { selectBuilding(code); mapRef.current?.focusBuilding(code) }}
             pilot={pilot} pilotFailed={pilotFailed}
             onOpenRoom={(roomId) => {
               clearExploreContext()

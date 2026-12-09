@@ -12,6 +12,7 @@ import './campus.css'
 import { BUILDING_CODES_FROM, type CampusView } from './view'
 import { addLandscapeDetails } from './landscape'
 import { buildingAtPoint } from './selection'
+import { focusCampusBuilding } from './focusBuilding'
 
 // OpenFreeMap: OpenStreetMap tiles with no key or usage limit, free for public
 // and commercial use with the credit it adds to the map (#77, S1-AC01).
@@ -35,19 +36,30 @@ type Props = {
   onOpenBuilding3D: (code: string) => void
 }
 
-export type CampusMapHandle = { getView: () => CampusView }
+export type CampusMapHandle = { getView: () => CampusView; focusBuilding: (code: string) => void }
 
 export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildingsWith3D, onSelectBuilding, onOpenBuilding3D }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<maplibregl.Map | null>(null)
+  const [focusRequest, setFocusRequest] = useState<{ code: string } | null>(null)
 
   useImperativeHandle(ref, () => ({
+    focusBuilding: (code) => setFocusRequest({ code }),
     getView: () => {
       if (!map) return view
       const { lng, lat } = map.getCenter()
       return { center: [lng, lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() }
     },
   }), [map, view])
+
+  useEffect(() => {
+    if (!map || !focusRequest) return
+    const building = buildings.find(building => building.code === focusRequest.code)
+    if (!building) return
+    // Measure after the selected card and the collapsed search results render.
+    const scheduled = requestAnimationFrame(() => focusCampusBuilding(map, building))
+    return () => cancelAnimationFrame(scheduled)
+  }, [map, focusRequest, buildings])
 
   useEffect(() => {
     if (!container.current) return

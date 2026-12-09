@@ -56,11 +56,12 @@ type Props = {
   pilot: BuildingData | null
   pilotFailed: boolean
   onOpenRoom: (roomId: string) => void
+  onSearchBuilding: (code: string) => void
   onBrowseFacilities: () => void
   onOpenBuildingPlace: (code: string, selection: NonNullable<MapSelection>, floorId: string, categoryKey: string) => void
 }
 
-export function AppShell({ children, buildings, loading, filter, onChangeFilter, selectedBuilding, has3D, canAdd, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onAddFacility, pilot, pilotFailed, onOpenRoom, onBrowseFacilities, onOpenBuildingPlace, guardianHidden, onToggleGuardian }: Props) {
+export function AppShell({ children, buildings, loading, filter, onChangeFilter, selectedBuilding, has3D, canAdd, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onAddFacility, pilot, pilotFailed, onOpenRoom, onSearchBuilding, onBrowseFacilities, onOpenBuildingPlace, guardianHidden, onToggleGuardian }: Props) {
   const [section, setSection] = useState<AppSection | 'ask' | 'help'>('explore')
   const [choosingBuilding, setChoosingBuilding] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -100,7 +101,7 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
       <DesktopSidebar active={section} onSelect={openSection} />
       <header ref={headerRef} className="app-explore-header" inert={placeholder !== null}>
         <SearchBar ref={searchRef} buildings={buildings} loading={loading} onOpenMe={() => openSection('me')}
-          pilot={pilot} pilotFailed={pilotFailed} onOpenRoom={onOpenRoom} />
+          pilot={pilot} pilotFailed={pilotFailed} onOpenRoom={onOpenRoom} onOpenBuilding={onSearchBuilding} />
         <div id="campus-filter-tags">
         <FacilityTypeChips filter={filter} onChange={onChangeFilter}
           onAsk={() => openSection('ask')} />
