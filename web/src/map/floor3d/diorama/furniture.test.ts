@@ -29,6 +29,31 @@ describe('furnishRoom', () => {
     expect(furnishRoom(room('lab', 1, 1))).toEqual([])
   })
 
+  it('keeps the space in front of each door clear', () => {
+    const r = room('study', 12, 8)
+    // A door in the wall right next to the furniture nearest that wall.
+    const nearest = furnishRoom(r).reduce((a, b) => (b.y < a.y ? b : a))
+    const door: XY = [nearest.x, 0]
+    expect(Math.hypot(nearest.x - door[0], nearest.y - door[1])).toBeLessThan(1.5)
+
+    const parts = furnishRoom(r, [door])
+    expect(parts.length).toBeGreaterThan(0)
+    // Measured from each piece's nearest side, not its middle: a long table must not reach in.
+    for (const p of parts) expect(Math.hypot(p.x - door[0], p.y - door[1]) - Math.max(p.sx, p.sy) / 2).toBeGreaterThanOrEqual(1.5)
+  })
+
+  it('keeps a long piece clear of a door even when its middle is far enough away', () => {
+    const r = room('lab', 12, 8)
+    const table = furnishRoom(r).reduce((a, b) => (Math.max(b.sx, b.sy) > Math.max(a.sx, a.sy) ? b : a))
+    // A door a metre past the end of the table's long side: its middle is further than 1.5 m away.
+    const reach = Math.max(table.sx, table.sy) / 2 + 1
+    const [ux, uy] = table.sx >= table.sy ? [Math.cos(table.rot), Math.sin(table.rot)] : [-Math.sin(table.rot), Math.cos(table.rot)]
+    const door: XY = [table.x + ux * reach, table.y + uy * reach]
+    expect(reach).toBeGreaterThan(1.5)
+
+    for (const p of furnishRoom(r, [door])) expect(Math.hypot(p.x - door[0], p.y - door[1]) - Math.max(p.sx, p.sy) / 2).toBeGreaterThanOrEqual(1.5)
+  })
+
   it('gives the same furniture every time', () => {
     expect(furnishRoom(room('food', 10, 10))).toEqual(furnishRoom(room('food', 10, 10)))
   })

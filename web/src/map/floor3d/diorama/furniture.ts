@@ -133,7 +133,11 @@ function longAxis(room: RoomPlan) {
 
 const inside = (room: RoomPlan, p: XY) => room.polygons.some((poly) => inPolygon(p, poly))
 
-export function furnishRoom(room: RoomPlan): Part[] {
+/** Metres kept clear around the middle of each doorway. */
+const DOOR_CLEAR = 1.5
+
+/** The room's furniture; `doors` are the middles of its doorways, kept clear. */
+export function furnishRoom(room: RoomPlan, doors: XY[] = []): Part[] {
   if (room.kind === 'lift') return liftCar(room)
   const layout = layoutFor(room)
   if (!layout) return []
@@ -165,11 +169,14 @@ export function furnishRoom(room: RoomPlan): Part[] {
       const v = startV + j * stepV
       const corners: XY[] = [[u - hu, v - hv], [u + hu, v - hv], [u + hu, v + hv], [u - hu, v + hv]].map(([cu, cv]) => toWorld(cu, cv))
       if (!corners.every((c) => inside(room, c))) continue
-      placed++
-      for (const p of module.pieces) {
+      const pieces = module.pieces.map((p): Part => {
         const [x, y] = toWorld(u + p.u, v + p.v)
-        parts.push({ shape: p.shape, x, y, z: p.z, sx: p.su, sy: p.sv, sz: p.sz, rot: a, colour: p.colour })
-      }
+        return { shape: p.shape, x, y, z: p.z, sx: p.su, sy: p.sv, sz: p.sz, rot: a, colour: p.colour }
+      })
+      // Measured from each piece's nearest side, so a long table cannot reach into the doorway.
+      if (pieces.some((p) => doors.some(([dx, dy]) => Math.hypot(p.x - dx, p.y - dy) - Math.max(p.sx, p.sy) / 2 < DOOR_CLEAR))) continue
+      placed++
+      parts.push(...pieces)
     }
   }
   return parts

@@ -8,6 +8,7 @@
 import { z } from 'zod'
 import type { Building, BuildingData, Floor, LngLat, Room, RoomKind, Shape, ToiletType } from '../shared/types'
 import { readSaved, save } from './saved'
+import { findEntrances, type RouteGraph } from './entrances'
 
 const SYNC_URL = 'https://api.mapsindoors.com/sync'
 const SOLUTION = 'solutionId=auckland&v=5'
@@ -140,6 +141,106 @@ function buildingListJson() {
   return once('building-list', () => getJson(`${SYNC_URL}/buildings?${SOLUTION}`))
 }
 
+function campusListJson() {
+  return once('campus-list', () => getJson(`${SYNC_URL}/venues?${SOLUTION}`))
+}
+
+// The University's floor-plan pictures: MapsIndoors map tiles, one set per
+// floor, drawn with the real walls and door openings. The 3D view reads the
+// walls from them; the pictures stay in memory like the rest of the map data.
+const sourcePlanCampus = z.object({
+  id: z.string(),
+  /** For example `https://…/{style}/l{floor}/z{z}/x{x}/y{y}.png`. */
+  tilesUrl: z.string().startsWith('https://').includes('{floor}'),
+  styles: z.array(z.object({ folder: z.string() })).min(1),
+})
+
+/** Where a building's floor-plan tiles are. */
+export type FloorPlanSource = {
+  /** Each floor's level in the tiles, by floor ID. */
+  levels: Map<string, string>
+  /** The address of one tile of the floor at `level`. */
+  tile: (level: string, z: number, x: number, y: number) => string
+}
+
+// The routing graph behind the University map's directions, one per campus:
+// points on the paths ([lat, lng] × 10⁷, the level, then mapped properties)
+// and the paths between them ([from, to], then mapped properties). It is about
+// 18 MB for the City Campus, so only what is found in it is saved.
+const mapping = z.object({ properties: z.array(z.string()), values: z.array(z.array(z.string())) })
+const sourceGraph = z.object({
+  graphId: z.string(),
+  nodeMapping: mapping,
+  edgeMapping: mapping,
+  nodeData: z.array(z.array(z.number()).min(3)),
+  edgeData: z.array(z.tuple([z.tuple([z.number().int().nonnegative(), z.number().int().nonnegative()]), z.array(z.number())])),
+})
+const graphList = z.array(z.object({ graphId: z.string() }).loose())
+
+function toRouteGraph(graph: z.infer<typeof sourceGraph>, what: string): RouteGraph {
+  const barrier = graph.nodeMapping.properties.indexOf('barrier')
+  const context = graph.edgeMapping.properties.indexOf('context')
+  const distance = graph.edgeMapping.properties.indexOf('distance')
+  if (barrier < 0 || context < 0 || distance < 0) throw new MapDataError(`Map data for ${what} has no barrier, context or distance`)
+  const outdoors = graph.edgeMapping.values[context].indexOf('OutsideOnVenue')
+  // A path without a length, or to a point that is not there, would send the search round for ever.
+  const points = graph.nodeData.length
+  const broken = graph.edgeData.find(([[from, to], props]) => from >= points || to >= points || props.length <= Math.max(context, distance) || !Number.isFinite(props[distance]) || props[distance] < 0)
+  if (broken) throw new MapDataError(`Map data for ${what} has a path that is not valid: ${JSON.stringify(broken)}`)
+  if (graph.nodeData.some((n) => n.length <= 3 + barrier)) throw new MapDataError(`Map data for ${what} has a point without its gate kind`)
+  return {
+    nodes: graph.nodeData.map((n) => ({ point: [n[1] / 1e7, n[0] / 1e7], level: n[2], barrier: graph.nodeMapping.values[barrier][n[3 + barrier]] ?? '' })),
+    edges: graph.edgeData.map(([[from, to], props]) => ({ from, to, outside: props[context] === outdoors, metres: props[distance] / 1000 })),
+  }
+}
+
+/** A building entrance on a floor: to the outside, or into another building. */
+export type FloorEntrance = { floorId: string; point: LngLat; to: { code: string; name: string } | null }
+const savedEntrances = z.array(z.object({ floorId: z.string(), point: lngLat, to: z.object({ code: z.string(), name: z.string() }).nullable() }))
+
+/** Finds a building's entrances and where they lead, for example `loadEntrances('315')`. */
+export function loadEntrances(code: string, signal?: AbortSignal): Promise<FloorEntrance[]> {
+  return until(once(`entrances:${code}`, async () => {
+    const key = `entrances:${code}:${SAVED}`
+    const saved = check(savedEntrances.nullable(), await readSaved(key), `the saved entrances of building ${code}`)
+    if (saved) return saved
+    const buildings = await buildingListJson()
+    const building = findBuilding(buildings, code)
+    const campuses = check(z.array(z.object({ id: z.string() }).loose()), await campusListJson(), 'the campus list')
+    const campus = check(z.object({ graphId: z.string() }).loose(), campuses.find((c) => c.id === building.venueId), `campus ${building.venueId}`)
+    const what = `the routing graph of campus ${building.venueId}`
+    const raw = check(graphList, await getJson(`${SYNC_URL}/graph?${SOLUTION}`), 'the routing graphs').find((g) => g.graphId === campus.graphId)
+    const graph = toRouteGraph(check(sourceGraph, raw, what), what)
+    // The map never shows a childcare centre (#77), so no entrance is said to lead into one.
+    const neighbours = check(z.array(sourceCampusBuilding), buildings, 'the building list')
+      .filter((b) => b.venueId === building.venueId && !CHILDCARE.test(b.buildingInfo.name))
+      .map((b) => ({ code: b.administrativeId, name: buildingName(b.buildingInfo.name), shape: toShape(b.geometry) }))
+    const levels = Object.keys(building.floors).map(Number)
+    const entrances = findEntrances(graph, { code, shape: toShape(building.geometry), levels }, neighbours)
+      .map((e): FloorEntrance => ({ floorId: `${code}-${building.floors[String(e.level)].name}`, point: e.point, to: e.to }))
+    void save(key, entrances)
+    return entrances
+  }), signal)
+}
+
+/** Finds the floor-plan tiles of a building's floors, for example `loadFloorPlanSource('315')`. */
+export function loadFloorPlanSource(code: string, signal?: AbortSignal): Promise<FloorPlanSource> {
+  return until(once(`floor-plan:${code}`, async () => {
+    // The building is usually saved on the device already, by loadBuilding.
+    const saved = check(z.object({ building: z.unknown() }).loose().nullable(), await readSaved(`building:${code}:${SAVED}`), `the saved copy of building ${code}`)
+    const building = findBuilding(saved ? [saved.building] : await buildingListJson(), code)
+    const campuses = check(z.array(z.object({ id: z.string() }).loose()), await campusListJson(), 'the campus list')
+    const raw = campuses.find((c) => c.id === building.venueId)
+    if (!raw) throw new MapDataError(`Building ${code}'s campus ${building.venueId} is not in the map data`)
+    const campus = check(sourcePlanCampus, raw, `the floor plans of campus ${building.venueId}`)
+    const style = campus.styles[0].folder
+    return {
+      levels: new Map(Object.entries(building.floors).map(([level, floor]) => [`${code}-${floor.name}`, level])),
+      tile: (level, z, x, y) => campus.tilesUrl.replace('{style}', style).replace('{floor}', level).replace('{z}', String(z)).replace('{x}', String(x)).replace('{y}', String(y)),
+    }
+  }), signal)
+}
+
 function ownLocations(rawLocations: unknown, code: string) {
   return check(locationList, rawLocations, 'the location list').filter((l) => l.properties.building === code)
 }
@@ -150,7 +251,7 @@ export function loadCampusMap(signal?: AbortSignal): Promise<CampusMapData> {
     const key = `campus-map:${SAVED}`
     const saved = check(z.object({ buildings: z.unknown(), campuses: z.unknown() }).nullable(), await readSaved(key), 'the saved copy of the campus map')
     if (saved) return toCampusMap(saved.buildings, saved.campuses)
-    const [buildings, campuses] = await Promise.all([buildingListJson(), getJson(`${SYNC_URL}/venues?${SOLUTION}`)])
+    const [buildings, campuses] = await Promise.all([buildingListJson(), campusListJson()])
     const data = toCampusMap(buildings, campuses)
     void save(key, { buildings, campuses })
     return data

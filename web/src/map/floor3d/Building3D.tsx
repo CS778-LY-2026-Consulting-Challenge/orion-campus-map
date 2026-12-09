@@ -31,6 +31,8 @@ import { BASE, floorForKey, floorPoses, type FloorPose } from './stack'
 import { minZoom } from './zoom'
 import { bindBuildingInteractions } from './buildingInteractions'
 import { useBuildingMap } from './useBuildingMap'
+import { usePlanWalls } from './usePlanWalls'
+import { useEntrances } from './useEntrances'
 import { useFloorAnimation } from './useFloorAnimation'
 import { BuildingMarkers } from './BuildingMarkers'
 import { BACKGROUND, INSIDE, TILE_TOP } from './buildingStyle'
@@ -111,6 +113,9 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   // The view opens on the whole building, with its floors together.
   const poses = useRef<FloorPose[]>(floorPoses(count, null, false, false))
   const { map, diorama, failed } = useBuildingMap(container, frame, scene, building.building)
+  // Kate Edger's walls follow the University's floor plans, with their doorways.
+  usePlanWalls(diorama, building.building.code, floors, scene, frame)
+  const entrances = useEntrances(building.building.code)
   useEffect(() => { if (failed) onError() }, [failed, onError])
   const ready = map !== null && readyMap === map
   useEffect(() => {
@@ -561,7 +566,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         focus={focus} inside={inside} selected={selected} highlighted={highlighted} matchedRooms={matchedRooms} filterActive={filterCount > 0}
         shownPick={shownPick} poses={poses} flat={flat} floorZoom={floorZoom} planZoom={planZoom}
         suppressPointerClick={suppressPointerClick} interactionLocked={interactionLocked}
-        pickingLocation={pickingLocation} pickLabel={pickLabel} select={select} />}
+        pickingLocation={pickingLocation} pickLabel={pickLabel} select={select} entrances={entrances} />}
 
       <p className="b3d-gestures">
         <span className="b3d-mouse-gestures">{flat ? 'Left drag to pan · Scroll to zoom' : 'Left drag to pan · Right drag to orbit · Scroll to zoom'}</span>

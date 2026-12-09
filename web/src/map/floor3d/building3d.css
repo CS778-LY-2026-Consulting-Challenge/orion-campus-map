@@ -53,6 +53,13 @@
   white-space: nowrap;
 }
 
+.b3d-label.is-entrance {
+  flex-direction: row;
+  gap: 5px;
+  padding-left: 8px;
+  color: var(--brand-plum);
+}
+
 .b3d-label strong {
   color: var(--ink);
   font-size: var(--label-name-size);

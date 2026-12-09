@@ -19,6 +19,7 @@ import { atmosphereGoal, lookOf, settled, stepAtmosphere, still, type Atmosphere
 import { buildFacade } from './facade'
 import { drawStats } from './frames'
 import { furnishRoom, type Part } from './furniture'
+import { alongRoom, wallOutline, type FloorWalls, type Segment } from '../planWalls'
 import { bands, colourOf, depthTwins, extrude, fade, flakeTexture, instanced, mergeAll, mesh, random, reflectionTexture, shapeOf, showTwins, std, tmp, toon, UNIT, type Twin } from './kit'
 import { Island } from './island'
 import { buildingBox, centreOf, islandBox, turn, turnAll, type IslandBox } from './layout'
@@ -102,7 +103,26 @@ type FloorParts = {
   /** Highlighted patches on the floor (see setPatches), and their material. */
   patch: THREE.MeshStandardMaterial
   patches: THREE.Mesh | null
+  /** Walls, door sills and furniture, built again when the floor's plan walls arrive (setPlanWalls). */
+  interior: THREE.Group
+  interiorTwins: Twin[]
+  interiorMats: InteriorMats
 }
+
+type InteriorMats = { wall: THREE.MeshStandardMaterial; wallTop: THREE.MeshStandardMaterial; box: THREE.MeshStandardMaterial; cyl: THREE.MeshStandardMaterial; leaf: THREE.MeshStandardMaterial }
+
+/** A strip `width` metres wide along a segment, as one polygon. */
+function strip([a, b]: Segment, width: number): XY[][] {
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+  const nx = (-(b[1] - a[1]) / length) * (width / 2)
+  const ny = ((b[0] - a[0]) / length) * (width / 2)
+  return [[[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny], [a[0] + nx, a[1] + ny]]]
+}
+
+const midpoint = ([a, b]: Segment): XY => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+
+/** How deep a door's sill reaches into the rooms either side, in metres. */
+const SILL = 0.5
 
 /** A highlighted area on one floor: a polygon (outer ring, then holes) in the building's plan. */
 export type Patch = { f: number; polygon: XY[][] }
@@ -155,6 +175,9 @@ export class Diorama {
   private matched = new Set<string>()
   private filtering = false
   private selection: { f: number; group: THREE.Group; mats: THREE.MeshStandardMaterial[] } | null = null
+  private selected: string | null = null
+  /** Each floor's walls read from its floor plan, once they arrive (setPlanWalls). */
+  private readonly planWalls = new Map<number, FloorWalls>()
   private last = performance.now()
   private time = 0
   /** How far the island has faded for the view inside a floor, eased in tick(). */
@@ -234,20 +257,6 @@ export class Diorama {
     const tiles = tileGeos.length ? mergeAll(tileGeos) : new THREE.BufferGeometry()
     if (tileGeos.length) group.add(mesh(tiles, tileMat, false))
 
-    // Low white walls with a darker top edge, so the plan reads from above.
-    const wallRings = rooms.flatMap((r) => r.polygons.flatMap((poly) => bands(poly, WALL_T)))
-    if (wallRings.length) {
-      group.add(mesh(extrude(wallRings, WALL_H - 0.06, SLAB), wall))
-      group.add(mesh(extrude(wallRings, 0.06, SLAB + WALL_H - 0.06), wallTop, false))
-    }
-
-    // Furniture by room kind.
-    const parts = rooms.flatMap(furnishRoom)
-    for (const [shape, mat] of [['box', furnitureBox], ['cyl', furnitureCyl], ['leaf', furnitureLeaf]] as const) {
-      const m = instanced(parts, shape, mat, TILE_TOP)
-      if (m) group.add(m)
-    }
-
     // The outside, in the building's style.
     const { glass, frame } = buildFacade(group, outline, this.style, f === this.options.count - 1, f === 0)
     // Glass draws after everything else that can be see-through, as it does over the solid
@@ -265,9 +274,61 @@ export class Diorama {
     const solid = [slab, tileMat, wall, wallTop, furnitureBox, furnitureCyl, furnitureLeaf, patch]
     const fading = new Set<THREE.Material>([...solid, ...frameMats, edge, this.roofMat])
     const twins = depthTwins(group, (m) => fading.has(m))
-    const parts2: FloorParts = { group, solid, frame: frameMats, glass, edge, tiles, twins, patch, patches: null }
+    // The interior gets its own twins, so it can be built again on its own.
+    const interiorMats = { wall, wallTop, box: furnitureBox, cyl: furnitureCyl, leaf: furnitureLeaf }
+    const interior = this.buildInterior(rooms, interiorMats, null)
+    group.add(interior)
+    const interiorTwins = depthTwins(interior, (m) => fading.has(m))
+    const parts2: FloorParts = { group, solid, frame: frameMats, glass, edge, tiles, twins, patch, patches: null, interior, interiorTwins, interiorMats }
     this.recolourFloor(f, parts2)
     return parts2
+  }
+
+  /**
+   * A floor's walls and furniture. With the floor's plan walls, walls stand where the University's
+   * floor plan draws them, and each doorway has a sill and is kept clear of furniture; without them,
+   * a low wall goes round every room.
+   */
+  private buildInterior(rooms: RoomPlan[], mats: InteriorMats, plan: FloorWalls | null) {
+    const group = new THREE.Group()
+    // Low white walls with a darker top edge, so the plan reads from above. Thick walls, ducts
+    // and shafts the data lists as rooms stand solid, as the plan fills them.
+    const walls = plan ? [...plan.walls.map((w) => [wallOutline(w, WALL_T / 2)]), ...plan.solid.flat()] : rooms.flatMap((r) => r.polygons.flatMap((poly) => bands(poly, WALL_T)))
+    if (walls.length) {
+      group.add(mesh(extrude(walls, WALL_H - 0.06, SLAB), mats.wall))
+      group.add(mesh(extrude(walls, 0.06, SLAB + WALL_H - 0.06), mats.wallTop, false))
+    }
+    // A sill across each doorway, in the walls' top colour, so a door reads from above.
+    if (plan?.doors.length) group.add(mesh(extrude(plan.doors.map((d) => strip(d, SILL)), 0.02, TILE_TOP), mats.wallTop, false))
+    // Furniture by room kind.
+    const doors = plan?.doors.map(midpoint) ?? []
+    const parts = rooms.filter((room) => !plan?.solid.includes(room.polygons)).flatMap((room) => furnishRoom(room, doors))
+    for (const [shape, mat] of [['box', mats.box], ['cyl', mats.cyl], ['leaf', mats.leaf]] as const) {
+      const m = instanced(parts, shape, mat, TILE_TOP)
+      if (m) group.add(m)
+    }
+    return group
+  }
+
+  /** Stands floor `f`'s walls where its floor plan draws them (usePlanWalls), with its doorways. */
+  setPlanWalls(f: number, plan: FloorWalls) {
+    const parts = this.floors[f]
+    this.planWalls.set(f, plan)
+    parts.group.remove(parts.interior)
+    parts.interior.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (m.geometry && !Object.values(UNIT).includes(m.geometry as never)) m.geometry.dispose()
+      // Furniture's instance buffers belong to the mesh, not its shared geometry.
+      if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose()
+    })
+    const rooms = this.options.scene.rooms.filter((r) => r.f === f)
+    parts.interior = this.buildInterior(rooms, parts.interiorMats, plan)
+    parts.group.add(parts.interior)
+    const fading = new Set<THREE.Material>(parts.solid)
+    parts.interiorTwins = depthTwins(parts.interior, (m) => fading.has(m))
+    showTwins(parts.interiorTwins)
+    if (this.selection?.f === f) this.setSelected(this.selected)
+    this.repaint()
   }
 
   private buildRoof() {
@@ -445,7 +506,10 @@ export class Diorama {
     this.roof.position.z = top.o + STOREY
     for (const m of this.roofMats) fade(m, roof)
     this.roof.visible = roof > 0.01
-    for (const parts of this.floors) showTwins(parts.twins)
+    for (const parts of this.floors) {
+      showTwins(parts.twins)
+      showTwins(parts.interiorTwins)
+    }
     showTwins(this.roofTwins)
     // The island stands under the ground floor; inside a floor it fades away so the floor is clear.
     this.island.group.position.z = poses[0].o
@@ -498,13 +562,19 @@ export class Diorama {
       for (const m of this.selection.mats) m.dispose()
       this.selection = null
     }
+    this.selected = id
     const room = id === null ? undefined : this.rooms.get(id)
     if (room) {
       const tile = std(PALETTE.selected, { roughness: 0.7 })
       const wall = std(PALETTE.selectedWall, { roughness: 0.6 })
       const group = new THREE.Group()
       group.add(mesh(extrude(room.polygons, 0.3, TILE_TOP - 0.02), tile, false))
-      group.add(mesh(extrude(room.polygons.flatMap((poly) => bands(poly, WALL_T + 0.04)), WALL_H + 0.06, SLAB), wall))
+      // Its walls, and with the floor plan's walls, its doorways' sills, on the raised floor.
+      const plan = this.planWalls.get(room.f)
+      const walls = plan ? plan.walls.flatMap((w) => alongRoom(w, room.polygons)).map((w) => [wallOutline(w, WALL_T / 2, 0.02)]) : room.polygons.flatMap((poly) => bands(poly, WALL_T + 0.04))
+      if (walls.length) group.add(mesh(extrude(walls, WALL_H + 0.06, SLAB), wall))
+      const sills = plan ? plan.doors.flatMap((d) => alongRoom({ line: d, across: [0, 0] }, room.polygons)).map((d) => strip(d.line, SILL)) : []
+      if (sills.length) group.add(mesh(extrude(sills, 0.03, TILE_TOP + 0.28), wall, false))
       this.floors[room.f].group.add(group)
       this.selection = { f: room.f, group, mats: [tile, wall] }
       for (const m of this.selection.mats) fade(m, this.poses[room.f]?.a ?? 1)
@@ -776,7 +846,7 @@ export class Diorama {
       }
     })
     // The depth-only twins are hidden until something fades; compile theirs too.
-    const twins = [...this.roofTwins, ...this.floors.flatMap((p) => p.twins)].map(({ twin }) => twin)
+    const twins = [...this.roofTwins, ...this.floors.flatMap((p) => [...p.twins, ...p.interiorTwins])].map(({ twin }) => twin)
     for (const t of twins) t.visible = true
     renderer.compile(this.scene, this.camera)
     for (const t of twins) t.visible = false
