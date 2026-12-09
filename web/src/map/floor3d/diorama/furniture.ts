@@ -135,7 +135,6 @@ const inside = (room: RoomPlan, p: XY) => room.polygons.some((poly) => inPolygon
 
 export function furnishRoom(room: RoomPlan): Part[] {
   if (room.kind === 'lift') return liftCar(room)
-  if (room.kind === 'stairs') return stairs(room)
   const layout = layoutFor(room)
   if (!layout) return []
   const { module, gap, max, clear = 0.25 } = layout
@@ -183,20 +182,4 @@ function liftCar(room: RoomPlan): Part[] {
     { shape: 'box', x: room.point[0], y: room.point[1], z: 1.2, sx: s, sy: s, sz: 2.4, rot: longAxis(room), colour: '#B9BEC6' },
     { shape: 'box', x: room.point[0], y: room.point[1], z: 2.45, sx: s + 0.1, sy: s + 0.1, sz: 0.1, rot: longAxis(room), colour: '#7D838C' },
   ]
-}
-
-/** A short flight of steps along the stairwell, rising to the next floor. */
-function stairs(room: RoomPlan): Part[] {
-  const a = longAxis(room)
-  const cos = Math.cos(a)
-  const sin = Math.sin(a)
-  const span = Math.max(1.5, Math.min(6, Math.sqrt(room.area) * 1.1))
-  const width = Math.max(0.9, Math.min(1.8, room.area / span / 2))
-  const n = 9
-  const run = span / n
-  return Array.from({ length: n }, (_, k): Part => {
-    const u = -span / 2 + run * (k + 0.5)
-    const h = 0.32 * (k + 1)
-    return { shape: 'box', x: room.point[0] + u * cos, y: room.point[1] + u * sin, z: h / 2, sx: run, sy: width, sz: h, rot: a, colour: '#E4DED4' }
-  })
 }
