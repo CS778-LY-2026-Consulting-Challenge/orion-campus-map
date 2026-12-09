@@ -64,20 +64,19 @@ describe('place detail cards', () => {
     expect(html).not.toContain('Last updated')
   })
 
-  it('shows the full building, floor, code and type fields in expanded cards', () => {
+  it('keeps expanded facts for rooms without duplicating the facility summary', () => {
     const facilityDetails = resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])!
     const roomDetails = resolvePlaceDetails({ kind: 'room', id: building.rooms[0].id }, building, [])!
     const facilityHtml = renderToStaticMarkup(<PlaceCardContent details={facilityDetails} building={building.building}
       typeLabel="Water" expanded />)
     const roomHtml = renderToStaticMarkup(<PlaceCardContent details={roomDetails} building={building.building}
       typeLabel="Study space" expanded />)
-    for (const html of [facilityHtml, roomHtml]) {
-      expect(html).toContain('Demo Hall (D01)')
-      expect(html).toContain('D01-001')
-      expect(html).toContain('<dt>Floor</dt><dd>0</dd>')
-      expect(html).toContain('<dt>Type</dt>')
-      expect(html).not.toContain('Condition and presence unknown')
-    }
+    expect(roomHtml).toContain('Demo Hall (D01)')
+    expect(roomHtml).toContain('<dt>Floor</dt><dd>0</dd>')
+    expect(roomHtml).toContain('<dt>Type</dt>')
+    expect(facilityHtml).toContain('Floor 0 · D01-001')
+    expect(facilityHtml).not.toContain('place-facts')
+    expect(facilityHtml).not.toContain('Facility details')
   })
 
   it('offers Report usage on a facility card that can be saved, with no confirm button', () => {
@@ -121,13 +120,14 @@ describe('place detail cards', () => {
   })
 })
 
-it('keeps reporting and both corrections visible without a More menu or an inline form', () => {
+it('keeps reporting and editing visible without duplicate add, delete or More entries', () => {
   const details = resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])!
   const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}}
-    onUpdateState={async () => {}} onEdit={() => {}} onRemove={async () => {}} />)
+    onUpdateState={async () => {}} onEdit={() => {}} onAddHere={() => {}} />)
   expect(html).toContain('Update &amp; help others</button>')
   expect(html).toContain('Edit information</button>')
-  expect(html).toContain('Delete record</button>')
+  expect(html).not.toContain('Delete record')
+  expect(html).not.toContain('Add a facility here')
   expect(html).not.toContain('>More<')
   expect(html).not.toContain('<form')
   expect(html).not.toContain('More details')
@@ -183,12 +183,12 @@ it('shows a group by its count, and how many of it the latest report found not w
 it('shows corrections directly on editable facilities, and not on rooms or read-only facilities', () => {
   const details = resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])!
   const roomDetails = resolvePlaceDetails({ kind: 'room', id: building.rooms[0].id }, building, [])!
-  const corrections = { onEdit: () => {}, onRemove: async () => {} }
+  const corrections = { onEdit: () => {} }
   const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} {...corrections} />)
   const roomHtml = renderToStaticMarkup(<PlaceDetailsSheet details={roomDetails} building={building.building} onClose={() => {}} {...corrections} />)
   const readOnlyHtml = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
   expect(html).toContain('Edit information</button>')
-  expect(html).toContain('Delete record</button>')
+  expect(html).not.toContain('Delete record')
   expect(roomHtml).not.toContain('Delete record')
   expect(readOnlyHtml).not.toContain('Delete record')
 })
@@ -198,6 +198,14 @@ const editProps = {
   onStartPicking: () => {}, onFinishPicking: () => {}, onCancelPicking: () => {},
   onLockChange: () => {}, onSave: async () => {}, onClose: () => {},
 }
+
+it('offers deletion in the edit sheet as a separate action that does not submit the draft', () => {
+  const editable = renderToStaticMarkup(<EditFacilitySheet {...editProps} onRemove={async () => {}} />)
+  const withoutRemoval = renderToStaticMarkup(<EditFacilitySheet {...editProps} />)
+  expect(editable).toMatch(/type="button"[^>]*>Delete record<\/button>/)
+  expect(editable).toContain('Save changes')
+  expect(withoutRemoval).not.toContain('Delete record')
+})
 
 it('offers the total and current location in one edit without asking for a report', () => {
   const html = renderToStaticMarkup(<EditFacilitySheet {...editProps} facility={{ ...facility, quantity: 8 }} />)

@@ -236,23 +236,24 @@ The facility detail sheet shows one report summary, a primary **Update & help ot
 PostgreSQL, through Entity Framework Core. The API applies its migrations (`api/Orion.Api/Migrations/`) when it starts, so a deploy updates the tables. There is no map data in the database (ADR 0001): buildings, floors and rooms come from the map adapter, and rows refer to them by ID.
 
 ```text
-Facilities                       FacilityEvents (rows are only ever added)
-──────────                       ──────────────
-Id          uuid PK  ◄────────── FacilityId     uuid FK, indexed
-BuildingId  text, indexed        Id             bigint PK, identity
-FloorId     text                 Kind           text: added | state | moved | edited | removed | undo
-RoomId      text, null           Actor          text: student | team
-Type        text                 UndoesEventId  bigint, null, unique
-Name        varchar(60)          RequestId      uuid, null, unique
-Details     varchar(200), null   RequestFingerprint  varchar(64), null
-Lng, Lat    double precision     At             timestamptz
-Quantity    integer, 1–999       Version        integer: the facility's version after it
-Condition   text                 Before_Condition, Before_Presence,
-Presence    text                   Before_FaultyCount, Before_UpdatedAt,
-WorkingCount integer, null       FaultyCount integer, null          Before_Removed, Before_RemovedAt,
-UpdatedAt   timestamptz, null      Before_FloorId, Before_RoomId,
-Removed     boolean                Before_Lng, Before_Lat, Before_Quantity
-RemovedAt   timestamptz, null    After_... (the same values)
+Facilities                         FacilityEvents (rows are only ever added)
+──────────                         ──────────────
+Id          uuid PK  ◄──────────   FacilityId     uuid FK, indexed
+BuildingId  text, indexed          Id             bigint PK, identity
+FloorId     text                   Kind           text: added | state | moved | edited | removed | undo
+RoomId      text, null             Actor          text: student | team
+Type        text                   UndoesEventId  bigint, null, unique
+Name        varchar(60)            RequestId      uuid, null, unique
+Details     varchar(200), null     RequestFingerprint  varchar(64), null
+Lng, Lat    double precision       At             timestamptz
+Quantity    integer, 1–999         Version        integer: the facility's version after it
+Condition   text                   Before_Condition, Before_Presence,
+Presence    text                     Before_FaultyCount, Before_WorkingCount,
+WorkingCount integer, null           Before_UpdatedAt, Before_Removed,
+FaultyCount integer, null            Before_RemovedAt, Before_FloorId,
+UpdatedAt   timestamptz, null        Before_RoomId, Before_Lng, Before_Lat,
+Removed     boolean                  Before_Quantity
+RemovedAt   timestamptz, null      After_... (the same values)
 Version     integer
 ```
 

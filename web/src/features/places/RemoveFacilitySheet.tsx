@@ -9,10 +9,11 @@ type Removal =
   | { phase: 'failed'; version: number; requestId: string; reason: string; retry: boolean }
 
 /** A separate confirmation replaces the details; deleting always names the whole group. */
-export function RemoveFacilitySheet({ facility, onRemove, onCancel, children }: {
+export function RemoveFacilitySheet({ facility, onRemove, onCancel, backLabel = 'Back to details', children }: {
   facility: Facility
   onRemove: (version: number, requestId: string) => Promise<void>
   onCancel: () => void
+  backLabel?: string
   children?: ReactNode
 }) {
   const [removal, setRemoval] = useState<Removal>({ phase: 'asking' })
@@ -41,7 +42,7 @@ export function RemoveFacilitySheet({ facility, onRemove, onCancel, children }: 
         if (event.key === 'Escape') { event.preventDefault(); if (!saving) onCancel() }
       }}>
       <header className="facility-task-heading">
-        <button type="button" className="facility-task-back" disabled={saving} onClick={onCancel} aria-label="Back to details"><Icon name="back" size={21} /></button>
+        <button type="button" className="facility-task-back" disabled={saving} onClick={onCancel} aria-label={backLabel}><Icon name="back" size={21} /></button>
         <div><h2 ref={heading} tabIndex={-1}>Delete this record?</h2><p>{what}</p></div>
       </header>
       <div className="place-sheet-scroll facility-delete-copy">

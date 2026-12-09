@@ -126,7 +126,12 @@ export function AddLocationSheet({ building, location, entry, facilities, onClos
             <legend>How many are here?</legend>
             <label className="add-count">
               <input type="number" inputMode="numeric" min={1} max={MAX_QUANTITY} step={1} required aria-label="Total number"
-                value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+                value={quantity} onChange={(event) => {
+                  const value = event.target.value
+                  setQuantity(value)
+                  if (usage === 'partial' && Number(value) <= 1) setUsage('unknown')
+                  setError(null)
+                }} />
               <span>in total, counted as one group</span>
             </label>
           </fieldset>

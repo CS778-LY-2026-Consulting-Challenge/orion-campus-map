@@ -43,9 +43,9 @@ export function PlaceCardContent({ details, building, typeLabel, expanded }: {
       {(item.details !== null || details.kind === 'room') && <p className="place-description">
         {item.details ?? 'No details recorded yet.'}
       </p>}
-      {expanded && (
-        <section className="place-facts" aria-label={details.kind === 'facility' ? 'Facility details' : 'About this room'}>
-          <h3>{details.kind === 'facility' ? 'Facility details' : 'About this room'}</h3>
+      {expanded && details.kind === 'room' && (
+        <section className="place-facts" aria-label="About this room">
+          <h3>About this room</h3>
           <dl>
             <div><dt>Building</dt><dd>{building.name} ({building.code})</dd></div>
             <div><dt>Floor</dt><dd>{floor.name}</dd></div>

@@ -278,8 +278,10 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   }, [selected, scene, facilities, floorOf, frame])
   const selectionKey = selected && selectedTarget ? `${selected.kind}:${selected.id}:${selectedTarget.f}:${selectedTarget.point.join(',')}` : null
   const [selectionRequest, setSelectionRequest] = useState(0)
+  const selectionManuallyMoved = useRef(false)
+  useEffect(() => { selectionManuallyMoved.current = false }, [selectionKey, selectionRequest])
   const frameSelection = useEffectEvent(() => {
-    if (!map || !selectedTarget) return
+    if (!map || !selectedTarget || selectionManuallyMoved.current) return
     const { f } = selectedTarget
     const base = flat ? planCam(f) : insideCam(f)
     moveTo({
@@ -296,7 +298,9 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     // Wait for the selected card, compact header and their ResizeObservers to settle.
     const reframe = () => {
       cancelAnimationFrame(scheduled)
+      if (selectionManuallyMoved.current) return
       scheduled = requestAnimationFrame(() => {
+        if (selectionManuallyMoved.current) return
         setFocus(selectedTarget.f)
         setInside(true)
         scheduled = requestAnimationFrame(() => frameSelection())
@@ -392,24 +396,39 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   useLayoutEffect(() => {
     const el = shell.current, header = bar.current, controls = side.current
     if (!el || !header || !controls) return
-    const panels = [...el.querySelectorAll<HTMLElement>(':scope > .place-sheet, .explore-results-panel, .place-sheet > .b3d-map-actions')]
+    const panels = new Set<HTMLElement>()
+    const setLength = (name: string, value: number) => {
+      const next = `${value}px`
+      if (el.style.getPropertyValue(name) !== next) el.style.setProperty(name, next)
+    }
     const measure = () => {
       const viewport = el.getBoundingClientRect()
       const headerBox = header.getBoundingClientRect()
       const rail = controls.getBoundingClientRect()
       const railAbove = getComputedStyle(controls).flexDirection === 'row'
       const bottom = Math.max(headerBox.bottom, railAbove ? rail.bottom : viewport.top)
-      el.style.setProperty('--b3d-overlay-top', `${Math.ceil(bottom - viewport.top) + 12}px`)
-      const blockedTop = Math.min(viewport.bottom, ...panels.map(panel => panel.getBoundingClientRect())
+      setLength('--b3d-overlay-top', Math.ceil(bottom - viewport.top) + 12)
+      const blockedTop = Math.min(viewport.bottom, ...[...panels].map(panel => panel.getBoundingClientRect())
         .filter(box => box.width > 0 && box.height > 0 && box.right >= viewport.right - 76).map(box => box.top))
-      el.style.setProperty('--b3d-rail-top', `${Math.ceil(headerBox.bottom - viewport.top) + 10}px`)
-      el.style.setProperty('--b3d-rail-bottom', `${Math.max(12, Math.ceil(viewport.bottom - blockedTop) + 10)}px`)
+      setLength('--b3d-rail-top', Math.ceil(headerBox.bottom - viewport.top) + 10)
+      setLength('--b3d-rail-bottom', Math.max(12, Math.ceil(viewport.bottom - blockedTop) + 10))
     }
     const observer = new ResizeObserver(measure)
-    for (const box of [el, header, controls, ...panels]) observer.observe(box)
+    for (const box of [el, header, controls]) observer.observe(box)
+    const updatePanels = () => {
+      const next = new Set(el.querySelectorAll<HTMLElement>(':scope > .place-sheet, .explore-results-panel, .place-sheet > .b3d-map-actions'))
+      let changed = false
+      for (const panel of panels) if (!next.has(panel)) { observer.unobserve(panel); panels.delete(panel); changed = true }
+      for (const panel of next) if (!panels.has(panel)) { panels.add(panel); observer.observe(panel); changed = true }
+      if (changed) measure()
+    }
+    // Cards can change within a child without rerendering Building3D.
+    const changes = new MutationObserver(updatePanels)
+    changes.observe(el, { childList: true, subtree: true })
+    updatePanels()
     measure()
-    return () => observer.disconnect()
-  })
+    return () => { changes.disconnect(); observer.disconnect() }
+  }, [])
 
   const fitCurrentView = useEffectEvent(() => {
     if (selected || pickingLocation) return
@@ -423,11 +442,12 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     map.on('resize', resize)
     return () => { cancelAnimationFrame(scheduled); map.off('resize', resize) }
   }, [map])
-    // The map's event handlers are added once and call the latest versions.
-  const actions = useRef({ enter, back, preview, select, selectRoom, pick, onClose })
+  // Custom one-finger dragging and wheel zoom do not emit MapLibre dragstart.
+  const onCameraGesture = () => { selectionManuallyMoved.current = true }
+  // The map's event handlers are added once and call the latest versions.
+  const actions = useRef({ enter, back, preview, select, selectRoom, pick, onClose, onCameraGesture })
   useLayoutEffect(() => {
-    actions.current = { enter, back, preview, select, selectRoom, pick, onClose }
-
+    actions.current = { enter, back, preview, select, selectRoom, pick, onClose, onCameraGesture }
   })
 
   useEffect(() => {

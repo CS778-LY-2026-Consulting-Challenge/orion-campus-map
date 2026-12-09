@@ -33,6 +33,7 @@ const BUILDINGS_IN_3D: ReadonlySet<string> = new Set([PILOT_BUILDING_CODE, '105'
  * 3D, so a building shown only in 3D never offers an addition that fails (#246).
  */
 const BUILDINGS_TAKING_ADDITIONS: ReadonlySet<string> = new Set([PILOT_BUILDING_CODE])
+type ExploreOrigin = { scope: 'building'; floorId: null } | { scope: 'floor'; floorId: string }
 
 function App() {
   const [campus, setCampus] = useState<CampusMapData | null>(null)
@@ -159,7 +160,9 @@ function App() {
   }, [open])
 
   const canAddHere = open !== null && BUILDINGS_TAKING_ADDITIONS.has(open)
-  const startAdding = (location: PickedLocation | null, entry: AddEntry) => {
+  const startAdding = (location: PickedLocation | null, entry: AddEntry, origin: ExploreOrigin | null = null) => {
+    if (origin) setExploreReturn(origin)
+    else clearExploreContext()
     setReturnRoom(null)
     setNotice(null)
     setEditing(null)
@@ -190,8 +193,17 @@ function App() {
 
   const exploreScroll = useRef(0)
   const [exploreCategoryKey, setExploreCategoryKey] = useState<string | null>(null)
-  const [exploreReturn, setExploreReturn] = useState<{ scope: 'building' | 'floor'; floorId: string | null } | null>(null)
+  const [exploreReturn, setExploreReturn] = useState<ExploreOrigin | null>(null)
   const [buildingOverviewRequest, setBuildingOverviewRequest] = useState(0)
+  const clearExploreContext = () => {
+    setExploreReturn(null)
+    setExploreCategoryKey(null)
+    exploreScroll.current = 0
+  }
+  const browseBuilding3D = (code: string) => {
+    clearExploreContext()
+    openBuilding3D(code)
+  }
   const returnToExplore = () => {
     setPlace(null)
     setReturnRoom(null)
@@ -213,6 +225,7 @@ function App() {
   }
 
   const openResult = (result: PlaceResult) => {
+    clearExploreContext()
     setReturnRoom(null)
     setCategoryHighlights([])
     const selection = result.roomId !== null ? { kind: 'room' as const, id: result.roomId } : { kind: 'facility' as const, id: result.facilityId ?? '' }
@@ -233,7 +246,7 @@ function App() {
               rememberWelcomeClosed()
               setShowWelcome(false)
             }}
-            onBrowseFacilities={() => { closeAdding(); openBuilding3D(PILOT_BUILDING_CODE) }}
+            onBrowseFacilities={() => { closeAdding(); browseBuilding3D(PILOT_BUILDING_CODE) }}
             onCloseBuilding={() => setSelectedBuildingCode(null)}
             onOpenBuildingPlace={(code, selection, _floorId, categoryKey) => {
               setExploreCategoryKey(categoryKey)
@@ -242,10 +255,11 @@ function App() {
               setFilterOpen(false)
               openExplorePlace(selection)
             }}
-            onAddFacility={(code) => { setExploreReturn({ scope: 'building', floorId: null }); openBuilding3D(code); startAdding(null, 'pick') }}
-            onOpen3D={openBuilding3D}
+            onAddFacility={(code) => { openBuilding3D(code); startAdding(null, 'pick', { scope: 'building', floorId: null }) }}
+            onOpen3D={browseBuilding3D}
             pilot={pilot} pilotFailed={pilotFailed}
             onOpenRoom={(roomId) => {
+              clearExploreContext()
               pendingRoom.current = roomId
               openBuilding3D(PILOT_BUILDING_CODE)
             }}>
@@ -262,7 +276,7 @@ function App() {
                 selectedCode={selectedBuildingCode}
                 buildingsWith3D={BUILDINGS_IN_3D}
                 onSelectBuilding={selectBuilding}
-                onOpenBuilding3D={openBuilding3D}
+                onOpenBuilding3D={browseBuilding3D}
               />
             )}
           </AppShell>
@@ -283,6 +297,8 @@ function App() {
             facilityTaskOpen={isEditing || showingDetails}
             overviewObscured={adding || isEditing || showingDetails || filterOpen}
             onShowOverview={() => {
+              clearExploreContext()
+              setCategoryHighlights([])
               closeAdding()
               setEditing(null)
               setPlace(null)
@@ -295,7 +311,10 @@ function App() {
               // a new location: that floor change belongs to the same draft.
               setEditing((current) => current?.picking && selection === null ? current : null)
               setReturnRoom(categoryHighlights.length && place?.selection.kind === 'room' ? place.selection : null)
-              if (selection !== null) setCategoryHighlights([])
+              if (selection !== null) {
+                clearExploreContext()
+                setCategoryHighlights([])
+              } else if (!adding && !editing?.picking) setExploreReturn(null)
               setPlace(selection === null ? null : { selection, showDetails: true })
             }}
             pickingLocation={adding || (isEditing && editing?.picking === true)}
@@ -322,6 +341,7 @@ function App() {
             filterCount={filterCount}
             filterOpen={filterOpen && !showingDetails && !adding}
             onFilter={() => {
+              clearExploreContext()
               setCategoryHighlights([])
               setReturnRoom(null)
               // The button opens and closes the filter; it also brings it back over a place card.
@@ -338,13 +358,13 @@ function App() {
               building={building} facilities={facilities}
               status={shared.status} onRetry={shared.retry} onHighlight={setCategoryHighlights} onOpen={(selection, _floorId, categoryKey) => { setExploreCategoryKey(categoryKey); setExploreReturn({ scope: 'building', floorId: null }); openExplorePlace(selection) }}
               resultScrollRef={exploreScroll} categoryKey={exploreCategoryKey} onCategoryChange={key => { exploreScroll.current = 0; setExploreCategoryKey(key) }}
-              onAdd={canAddHere ? () => { setExploreReturn({ scope: 'building', floorId: null }); enterBuilding(); startAdding(null, 'pick') } : undefined} onExplore={enterBuilding} onClose={dismiss}>{mapActions}</BuildingOverviewSheet>}
+              onAdd={canAddHere ? () => { enterBuilding(); startAdding(null, 'pick', { scope: 'building', floorId: null }) } : undefined} onExplore={enterBuilding} onClose={dismiss}>{mapActions}</BuildingOverviewSheet>}
             renderFloorSummary={(floor, enterFloor, dismiss, mapActions) => <FloorOverviewSheet guardianHidden={hideGuardian} onToggleGuardian={toggleGuardian} key={floor.id}
               floor={floor} rooms={building.rooms} facilities={facilities}
               status={shared.status} onRetry={shared.retry}
               onOpen={(selection, _floorId, categoryKey) => { enterFloor(); setExploreCategoryKey(categoryKey); setExploreReturn({ scope: 'floor', floorId: floor.id }); openExplorePlace(selection) }}
               resultScrollRef={exploreScroll} categoryKey={exploreCategoryKey} onCategoryChange={key => { exploreScroll.current = 0; setExploreCategoryKey(key) }}
-              onAdd={canAddHere ? () => { setExploreReturn({ scope: 'floor', floorId: floor.id }); enterFloor(); startAdding(null, 'pick') } : undefined}
+              onAdd={canAddHere ? () => { enterFloor(); startAdding(null, 'pick', { scope: 'floor', floorId: floor.id }) } : undefined}
               onHighlight={setCategoryHighlights} onClose={dismiss}
               >{mapActions}</FloorOverviewSheet>}
             renderPlaceDetails={(mapActions) => editing && editingFacility ? (
@@ -363,6 +383,15 @@ function App() {
                   setEditing(null)
                   setNotice(values.quantity !== editingFacility.quantity ? 'Total corrected. Please report usage again.' : 'Information updated. Thanks!')
                   setPlace({ selection: { kind: 'facility', id: editingFacility.id }, showDetails: true })
+                }}
+                onRemove={async (version, requestId) => {
+                  await shared.remove(editingFacility.id, version, requestId)
+                  clearExploreContext()
+                  setCategoryHighlights([])
+                  setReturnRoom(null)
+                  setPlace(null)
+                  setEditing(null)
+                  setNotice('Removed. The map and lists no longer show it. The team can undo a mistaken removal.')
                 }}>
                 {mapActions}
               </EditFacilitySheet>
@@ -370,15 +399,17 @@ function App() {
               <AddLocationSheet building={building} location={picked} entry={addEntry} facilities={facilities}
                 onTypeChange={setAddType} onLockChange={setAddLocked} onPick={setPicked} onClose={() => { closeAdding(); if (exploreReturn) returnToExplore() }}
                 onViewFacility={(id) => {
+                  clearExploreContext()
                   closeAdding()
                   setPlace({ selection: { kind: 'facility', id }, showDetails: true })
                 }}
                 onSaved={(facility) => {
-                shared.acceptAddition(facility)
-                closeAdding()
-                celebrate('added')
-                setPlace({ selection: { kind: 'facility', id: facility.id }, showDetails: true })
-              }}>
+                  clearExploreContext()
+                  shared.acceptAddition(facility)
+                  closeAdding()
+                  celebrate('added')
+                  setPlace({ selection: { kind: 'facility', id: facility.id }, showDetails: true })
+                }}>
                 {mapActions}
               </AddLocationSheet>
             ) : details && place?.showDetails ? (
@@ -393,9 +424,9 @@ function App() {
                   setReturnRoom(null)
                 } : undefined}
                 onClose={exploreReturn ? returnToExplore : () => setPlace({ ...place, showDetails: false })}
-                onAddHere={canAddHere ? () => {
-                  const item = details.item
-                  startAdding({ floorId: item.floorId, roomId: details.kind === 'room' ? item.id : details.room?.id ?? null, point: item.point }, 'form')
+                onAddHere={details.kind === 'room' && canAddHere ? () => {
+                  const room = details.item
+                  startAdding({ floorId: room.floorId, roomId: room.id, point: room.point }, 'form')
                 } : undefined}
                 onUpdateState={details.kind === 'facility'
                   ? async (change, version, requestId) => {
@@ -407,10 +438,6 @@ function App() {
                   setFilterOpen(false)
                   setPlace({ ...place, showDetails: false })
                   setEditing({ facilityId: details.item.id, location: null, locked: false, picking: false })
-                } : undefined}
-                onRemove={details.kind === 'facility' && canAddHere ? async (version, requestId) => {
-                  await shared.remove(details.item.id, version, requestId)
-                  setNotice('Removed. The map and lists no longer show it. The team can undo a mistaken removal.')
                 } : undefined}>
                 {mapActions}
               </PlaceDetailsSheet>

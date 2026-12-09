@@ -113,7 +113,7 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
       {!placeholder && selectedBuilding && (
         <BuildingPanel guardianHidden={guardianHidden} onToggleGuardian={onToggleGuardian} key={selectedBuilding.code} building={selectedBuilding} has3D={has3D}
           buildingData={pilot?.building.code === selectedBuilding.code ? pilot : null}
-          onClose={onCloseBuilding}
+          onClose={() => { searchRef.current?.focus({ preventScroll: true }); onCloseBuilding() }}
           onOpenPlace={(selection, floorId, categoryKey) => onOpenBuildingPlace(selectedBuilding.code, selection, floorId, categoryKey)}
           onAddFacility={canAdd ? () => { setChoosingBuilding(false); onAddFacility(selectedBuilding.code) } : undefined}
           onOpen3D={() => { setChoosingBuilding(false); onOpen3D(selectedBuilding.code) }} />

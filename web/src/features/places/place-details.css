@@ -282,7 +282,7 @@
 .place-room-type { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--ink); }
 .place-room-type span { flex-basis: 100%; color: var(--ink-muted); font-size: 12px; }
 
-/* A facility has one compact summary and three visible actions. */
+/* A facility has one compact summary, reporting and an editing entry. */
 .place-sheet.facility-detail-sheet { height: auto; max-height: none; }
 .facility-detail-sheet .place-sheet-scroll { flex: none; min-height: auto; overflow: visible; }
 .facility-detail-sheet .place-location-text > strong { display: none; }
@@ -319,7 +319,9 @@
 .facility-report-button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; padding: 10px 16px; border: 0; border-radius: 12px; background: var(--primary); color: var(--on-primary); font-weight: 800 !important; }
 .facility-secondary-actions { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; }
 .facility-secondary-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--tap-min); padding: 6px 0; border: 0; background: transparent; color: var(--ink-muted); font-size: 12px; font-weight: 700; }
-.facility-secondary-actions .facility-delete-link { color: var(--state-not-working-ink); }
+.facility-edit-removal { display: grid; justify-items: start; margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--divider); }
+.facility-edit-removal button { min-height: var(--tap-min); padding: 6px 0; border: 0; background: transparent; color: var(--state-not-working-ink); font-size: 13px; font-weight: 700; }
+.facility-edit-removal small { color: var(--ink-muted); font-size: 12px; }
 
 /* Report and deletion replace the detail sheet instead of growing or stacking it. */
 .place-sheet.facility-task-sheet { max-height: min(580px, calc(var(--facility-viewport-height, 100dvh) - var(--facility-viewport-gap, 140px))); padding: 20px; }

@@ -2,7 +2,7 @@
 // Each marker shows one state as a badge, with an icon and a word as well as a
 // colour. The details card still shows condition and presence separately.
 import type { IconName } from '../../shared/brand'
-import type { FacilityState, FacilityType } from '../../shared/types'
+import type { Facility, FacilityState, FacilityType } from '../../shared/types'
 
 export type MarkerState = 'working' | 'partial' | 'faulty' | 'not-working' | 'unknown' | 'absent'
 
@@ -52,8 +52,8 @@ export const markerStateMeanings: Record<MarkerState, string> = {
 export const MARKER_STATES: MarkerState[] = ['working', 'partial', 'faulty', 'not-working', 'unknown', 'absent']
 
 /** How many facilities show each state, in key order, leaving out states with none. */
-export function stateCounts(states: FacilityState[]): { state: MarkerState; count: number }[] {
+export function stateCounts(facilities: Pick<Facility, 'state' | 'quantity'>[]): { state: MarkerState; count: number }[] {
   return MARKER_STATES
-    .map((state) => ({ state, count: states.filter((s) => markerState(s) === state).length }))
+    .map((state) => ({ state, count: facilities.filter((facility) => markerState(facility.state, facility.quantity) === state).length }))
     .filter(({ count }) => count > 0)
 }

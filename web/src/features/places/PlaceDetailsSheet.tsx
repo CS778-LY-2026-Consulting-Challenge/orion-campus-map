@@ -8,7 +8,6 @@ import type { PlaceDetails } from './placeDetails'
 import type { SaveReport } from './updateChoices'
 import { FacilityCollection, type FacilityCollectionData } from './FacilityCollection'
 import { StateUpdate } from './StateUpdate'
-import { RemoveFacilitySheet } from './RemoveFacilitySheet'
 import './place-details.css'
 
 type Props = {
@@ -18,9 +17,8 @@ type Props = {
   /** Saves a report on a facility for everyone, made from the version shown; left out where the facility cannot be saved. */
   onUpdateState?: SaveReport
   onAddHere?: () => void
-  /** Moving or removing a facility (#261); left out where the facility cannot be saved. */
+  /** Correcting a facility record; left out where the facility cannot be saved. */
   onEdit?: () => void
-  onRemove?: (version: number, requestId: string) => Promise<void>
   facilityCollection?: FacilityCollectionData
   onSelectFacility?: (id: string) => void
   highlightedFacilityIds?: string[]
@@ -30,13 +28,12 @@ type Props = {
   children?: ReactNode
 }
 
-export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, onAddHere, onEdit, onRemove, facilityCollection,
+export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, onAddHere, onEdit, facilityCollection,
   onSelectFacility, onHighlightFacilities, highlightedFacilityIds = [], onBack, backLabel = 'Back to facilities', children }: Props) {
   const [expanded, setExpanded] = useState(false)
-  const [screen, setScreen] = useState<'details' | 'report' | 'remove'>('details')
+  const [screen, setScreen] = useState<'details' | 'report'>('details')
   const [saved, setSaved] = useState(false)
   const reportButton = useRef<HTMLButtonElement>(null)
-  const deleteButton = useRef<HTMLButtonElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const previousFocus = useRef<HTMLElement | null>(null)
 
@@ -52,15 +49,12 @@ export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, o
 
   const returnToDetails = () => {
     setScreen('details')
-    requestAnimationFrame(() => (screen === 'remove' ? deleteButton : reportButton).current?.focus())
+    requestAnimationFrame(() => reportButton.current?.focus())
   }
 
   if (details.kind === 'facility' && screen === 'report' && onUpdateState) return (
     <StateUpdate facility={details.item} onSave={onUpdateState} onCancel={returnToDetails}
       onSaved={() => { setSaved(true); returnToDetails() }}>{children}</StateUpdate>
-  )
-  if (details.kind === 'facility' && screen === 'remove' && onRemove) return (
-    <RemoveFacilitySheet facility={details.item} onRemove={onRemove} onCancel={returnToDetails}>{children}</RemoveFacilitySheet>
   )
 
   const close = () => {
@@ -96,9 +90,8 @@ export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, o
         <p className="facility-saved" role="status">{saved && 'Thanks! Your update helps the next person.'}</p>
         {onUpdateState && <button ref={reportButton} type="button" className="facility-report-button"
           onClick={() => { setSaved(false); setScreen('report') }}><Icon name="contribute" size={21} />Update &amp; help others</button>}
-        {(onEdit || onRemove) && <div className="facility-secondary-actions">
-          {onEdit && <button type="button" onClick={onEdit}><Icon name="present" size={17} />Edit information</button>}
-          {onRemove && <button ref={deleteButton} type="button" className="facility-delete-link" onClick={() => setScreen('remove')}>Delete record</button>}
+        {onEdit && <div className="facility-secondary-actions">
+          <button type="button" onClick={onEdit}><Icon name="present" size={17} />Edit information</button>
         </div>}
       </footer> : <footer className="place-sheet-actions">
         {onAddHere && <button type="button" className="place-add-here" onClick={onAddHere}><Icon name="add" size={17} />Add a facility here</button>}

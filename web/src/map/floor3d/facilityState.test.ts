@@ -26,12 +26,20 @@ describe('markerState', () => {
 
 describe('stateCounts', () => {
   it('counts the facilities in each state, in key order, leaving out states with none', () => {
-    expect(stateCounts([state('unknown', 'unknown'), state('working', 'present'), state('working', 'absent'), state('working', 'unknown')])).toEqual([
+    expect(stateCounts([state('unknown', 'unknown'), state('working', 'present'), state('working', 'absent'), state('working', 'unknown')].map(state => ({ state, quantity: 1 })))).toEqual([
       { state: 'working', count: 2 },
       { state: 'unknown', count: 1 },
       { state: 'absent', count: 1 },
     ])
     expect(stateCounts([])).toEqual([])
+  })
+
+  it('uses group quantities so faulty-only observations match their map markers', () => {
+    expect(stateCounts([
+      { quantity: 8, state: { ...state('not-working', 'present'), faultyCount: 2 } },
+      { quantity: 8, state: { ...state('not-working', 'present'), faultyCount: 8 } },
+      { quantity: 8, state: { ...state('partial', 'present'), faultyCount: 2, workingCount: 6 } },
+    ])).toEqual([{ state: 'partial', count: 1 }, { state: 'faulty', count: 1 }, { state: 'not-working', count: 1 }])
   })
 })
 

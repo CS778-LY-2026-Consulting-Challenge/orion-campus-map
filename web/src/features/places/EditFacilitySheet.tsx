@@ -4,6 +4,7 @@ import { Icon } from '../../shared/brand'
 import { facilityEditSchema, MAX_QUANTITY, type BuildingData, type Facility, type FacilityEdit, type PickedLocation } from '../../shared/types'
 import { useSheetViewport } from './useSheetViewport'
 import { describeLocation } from '../add/location'
+import { RemoveFacilitySheet } from './RemoveFacilitySheet'
 
 type Submission = { values: FacilityEdit; version: number; requestId: string }
 type Props = {
@@ -16,19 +17,22 @@ type Props = {
   onCancelPicking: (previous: PickedLocation | null) => void
   onLockChange: (locked: boolean) => void
   onSave: (values: FacilityEdit, version: number, requestId: string) => Promise<void>
+  onRemove?: (version: number, requestId: string) => Promise<void>
   onClose: () => void
   children?: ReactNode
 }
 
 /** One draft and one save for the total and location; returning from the map keeps the total. */
 export function EditFacilitySheet({ building, facility, location, picking, onStartPicking, onFinishPicking, onCancelPicking,
-  onLockChange, onSave, onClose, children }: Props) {
+  onLockChange, onSave, onRemove, onClose, children }: Props) {
   const sheet = useSheetViewport()
   const [quantity, setQuantity] = useState(String(facility.quantity))
   const [seenVersion, setSeenVersion] = useState<number | null>(facility.version)
   const [pending, setPending] = useState<Submission | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [confirmingRemoval, setConfirmingRemoval] = useState(false)
+  const deleteButton = useRef<HTMLButtonElement>(null)
   const previousLocation = useRef<PickedLocation | null>(null)
   const cancelPicking = () => onCancelPicking(previousLocation.current)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -66,6 +70,12 @@ export function EditFacilitySheet({ building, facility, location, picking, onSta
     }
   }
 
+  if (confirmingRemoval && onRemove) return <RemoveFacilitySheet facility={facility} onRemove={onRemove}
+    backLabel="Back to editing" onCancel={() => {
+      setConfirmingRemoval(false)
+      requestAnimationFrame(() => deleteButton.current?.focus())
+    }}>{children}</RemoveFacilitySheet>
+
   return (
     <section ref={sheet} className={`place-sheet facility-task-sheet${picking ? ' facility-edit-picking' : ''}`} aria-label="Edit information"
       onKeyDown={(event) => {
@@ -93,6 +103,10 @@ export function EditFacilitySheet({ building, facility, location, picking, onSta
           {changedQuantity && <p className="facility-edit-warning">Changing the total resets the current usage to not checked. Earlier reports stay in the history.</p>}
           {error && <p role="alert" className="facility-task-error">{error}</p>}
           <p className="state-update-status" role="status">{saving && 'Saving changes…'}</p>
+          {onRemove && <div className="facility-edit-removal">
+            <button ref={deleteButton} type="button" disabled={locked} onClick={() => setConfirmingRemoval(true)}>Delete record</button>
+            <small>Remove this entire record from the map.</small>
+          </div>}
         </div>
         <footer className="facility-task-actions"><button type="submit" disabled={saving}>{saving ? 'Saving…' : pending ? 'Retry saving' : 'Save changes'}</button></footer>
       </form>}
