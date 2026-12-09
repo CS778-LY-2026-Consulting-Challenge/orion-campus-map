@@ -58,12 +58,12 @@ it('converts one building and its rooms to the shared types, with IDs built from
   expect(data.floors.map((f) => [f.id, f.name, f.order])).toEqual([['900-0', '0', 0], ['900-1', '1', 1]])
   expect(data.rooms).toEqual([
     {
-      id: '900-1/900-101', floorId: '900-1', code: '900-101', name: 'Seminar Room', kind: 'teaching',
+      id: '900-1/900-101', floorId: '900-1', code: '900-101', name: 'Seminar Room', kind: 'teaching', toiletType: null,
       shape: [square(174.76, -36.85)], point: [174.76005, -36.84995], details: 'Opens 8am to 9pm',
     },
-    expect.objectContaining({ id: '900-0/source-r-2', floorId: '900-0', code: null, kind: 'stairs', details: null }),
+    expect.objectContaining({ id: '900-0/source-r-2', floorId: '900-0', code: null, kind: 'stairs', toiletType: null, details: null }),
     // Student hubs mix study with other uses, so they are not designated study spaces.
-    expect.objectContaining({ id: '900-1/900-102', kind: 'service' }),
+    expect.objectContaining({ id: '900-1/900-102', kind: 'service', toiletType: null }),
   ])
 })
 
@@ -282,4 +282,17 @@ it('lets a caller stop waiting without cancelling the shared download', async ()
   controller.abort()
   await expect(stopped).rejects.toThrow()
   expect((await loadBuilding('900')).rooms).toHaveLength(3)
+})
+
+
+it.each(['Female', 'Male', 'Unisex', 'Gender Diverse', 'Accessible', 'Shower', 'Squat'])(
+  'preserves the official %s subtype for icons and details', (type) => {
+    const data = toBuildingData(findBuilding([building], '900'), [location('wc', { type, name: 'WC' })], '900')
+    expect(data.rooms[0]).toMatchObject({ kind: 'toilet', toiletType: type })
+  },
+)
+
+it('does not infer a toilet subtype from a room name', () => {
+  const data = toBuildingData(findBuilding([building], '900'), [location('unknown', { type: 'Unknown', name: 'Male WC' })], '900')
+  expect(data.rooms[0]).toMatchObject({ kind: 'other', toiletType: null })
 })

@@ -75,7 +75,7 @@ function Picker({ building, facilities, choice, headingRef, onApply, onClose }: 
   const [draft, setDraft] = useState(choice)
   const total = useMemo(() => filterPlaces(building, facilities, draft).length, [building, facilities, draft])
   const perOption = useMemo(() => new Map(ALL_FILTER_OPTIONS.map((option) =>
-    [option.key, filterPlaces(building, facilities, option.toggle({ ...NO_FILTER, onlyWorking: draft.onlyWorking })).length])),
+    [option.id, filterPlaces(building, facilities, option.toggle({ ...NO_FILTER, onlyWorking: draft.onlyWorking })).length])),
   [building, facilities, draft.onlyWorking])
   const none = chosenCount(draft) === 0
 
@@ -88,12 +88,12 @@ function Picker({ building, facilities, choice, headingRef, onApply, onClose }: 
           <fieldset key={group.key} className="filter-types">
             <legend>{group.title}</legend>
             {group.options.map((option) => (
-              <label key={option.key} className="filter-type" data-type={option.key}>
+              <label key={option.id} className="filter-type" data-type={option.icon} data-option-id={option.id}>
                 <input type="checkbox" checked={option.chosen(draft)} onChange={() => setDraft(option.toggle(draft))} />
-                <span className="filter-type-icon" aria-hidden="true"><Icon name={option.key} size={22} /></span>
+                <span className="filter-type-icon" aria-hidden="true"><Icon name={option.icon} size={22} /></span>
                 <span className="filter-type-text">
                   <strong>{option.label}</strong>
-                  <small>{perOption.get(option.key)} {perOption.get(option.key) === 1 ? 'place' : 'places'} in the building</small>
+                  <small>{perOption.get(option.id)} {perOption.get(option.id) === 1 ? 'place' : 'places'} in the building</small>
                 </span>
               </label>
             ))}
@@ -137,9 +137,9 @@ function Results({ building, choice, results, headingRef, onChange, onEdit, onOp
       <Heading title={title} headingRef={headingRef} onClose={onClose} />
       <div className="filter-chips" role="group" aria-label="Chosen rooms and facilities">
         {chosenOptions.map((option) => (
-          <button key={option.key} type="button" className="filter-chip" aria-label={`Remove ${option.label}`}
+          <button key={option.id} type="button" className="filter-chip" aria-label={`Remove ${option.label}`}
             onClick={() => onChange(option.toggle(choice))}>
-            <Icon name={option.key} size={16} />{option.label}<Icon name="close" size={14} />
+            <Icon name={option.icon} size={16} />{option.label}<Icon name="close" size={14} />
           </button>
         ))}
         {choice.onlyWorking && <span className="filter-chip is-static">Working only</span>}

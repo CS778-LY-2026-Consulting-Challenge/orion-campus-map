@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { Facility, Room } from '../../shared/types'
 import { Icon } from '../../shared/brand'
 import { facilityTypeIcons, markerState, markerStateLabels } from '../../map/floor3d/facilityState'
@@ -78,12 +79,21 @@ export function FacilityList({ facilities, onSelect, onHighlight, highlightedIds
   </section>
 }
 
-/** Open study spaces and public toilets from the map data. They are rooms, not facilities, and need no facility API. */
+/** Room categories from the map data, independent of the facility API. */
 export function MapRoomList({ rooms, highlightedIds = [], onHighlight }: { rooms: Room[]; highlightedIds?: string[]; onHighlight: (ids: string[]) => void }) {
+  const [expanded, setExpanded] = useState(false)
   const categories = summarizeRooms(rooms)
+  const common = categories.filter(({ key }) => key === 'study' || key === 'toilet')
+  const moreCount = categories.length - common.length
   if (categories.length === 0) return null
   return <section className="room-facilities map-rooms" aria-label="Rooms on the University map">
     <h3>Rooms on the University map</h3>
-    <CategoryRows categories={categories} rooms={rooms} highlightedIds={highlightedIds} onHighlight={onHighlight} />
+    <CategoryRows categories={expanded ? categories : common} rooms={rooms} highlightedIds={highlightedIds} onHighlight={onHighlight} />
+    {moreCount > 0 && <button type="button" className="map-room-more" aria-expanded={expanded}
+      onClick={() => setExpanded(!expanded)}>
+      <Icon name={expanded ? 'up' : 'down'} size={16} />
+      {expanded ? 'Show fewer room types' : 'More room types'}
+      {!expanded && <span>{moreCount}</span>}
+    </button>}
   </section>
 }

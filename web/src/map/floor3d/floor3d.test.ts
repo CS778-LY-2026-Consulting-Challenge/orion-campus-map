@@ -12,7 +12,7 @@ const at = (x: number, y: number): [number, number] => [LNG + x / PER_LNG, LAT +
 const rect = (x: number, y: number, w: number, h: number): Shape => [[[at(x, y), at(x + w, y), at(x + w, y + h), at(x, y + h), at(x, y)]]]
 
 const room = (id: string, floorId: string, shape: Shape | null, point: [number, number], extra: Partial<Room> = {}): Room => ({
-  id, floorId, code: id.split('/')[1], name: 'Room', kind: 'teaching', shape, point, details: null, ...extra,
+  id, floorId, code: id.split('/')[1], name: 'Room', kind: 'teaching', toiletType: null, shape, point, details: null, ...extra,
 })
 
 const data: BuildingData = {
@@ -26,7 +26,7 @@ const data: BuildingData = {
     room('900-1/900-101', '900-1', rect(0, 0, 20, 20), at(10, 10)),
     room('900-1/900-102', '900-1', rect(5, 5, 4, 4), at(7, 7)),
     room('900-2/900-201', '900-2', rect(0, 0, 40, 20), at(20, 10)),
-    room('900-2/900-202', '900-2', null, at(30, 5), { kind: 'lift', code: '900-202' }),
+    room('900-2/900-202', '900-2', null, at(30, 5), { kind: 'lift', toiletType: null, code: '900-202' }),
   ],
 }
 
@@ -108,9 +108,9 @@ describe('buildScene', () => {
 describe('roomLabel', () => {
   it('shows the room code, with a short word for toilets, lifts and stairs', () => {
     expect(roomLabel(data.rooms[0])).toBe('900-101')
-    expect(roomLabel({ ...data.rooms[0], kind: 'toilet' })).toBe('900-101 · WC')
-    expect(roomLabel({ ...data.rooms[0], kind: 'lift' })).toBe('900-101 · Lift')
-    expect(roomLabel({ ...data.rooms[0], kind: 'stairs', code: null })).toBe('Stairs')
+    expect(roomLabel({ ...data.rooms[0], kind: 'toilet', toiletType: null })).toBe('900-101 · WC')
+    expect(roomLabel({ ...data.rooms[0], kind: 'lift', toiletType: null })).toBe('900-101 · Lift')
+    expect(roomLabel({ ...data.rooms[0], kind: 'stairs', toiletType: null, code: null })).toBe('Stairs')
     expect(roomLabel({ ...data.rooms[0], code: null })).toBeNull()
   })
 })

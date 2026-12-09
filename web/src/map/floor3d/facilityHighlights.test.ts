@@ -9,7 +9,7 @@ const rectangle = (x: number, y: number, size: number): Shape => [[[point(x, y),
 const data: BuildingData = {
   building: { id: 'test', code: 'test', name: 'Test building', shape: rectangle(0, 0, 20), entranceFloorId: 'lower' },
   floors: ['lower', 'upper'].map((id, order) => ({ id, buildingId: 'test', name: String(order), order, shape: rectangle(0, 0, 20) })),
-  rooms: ['lower', 'upper'].map((floorId) => ({ id: `${floorId}-room`, floorId, name: 'Room', code: null, kind: 'other', shape: rectangle(1, 1, 4), point: point(3, 3), details: null })),
+  rooms: ['lower', 'upper'].map((floorId) => ({ id: `${floorId}-room`, floorId, name: 'Room', code: null, kind: 'other', toiletType: null, shape: rectangle(1, 1, 4), point: point(3, 3), details: null })),
 }
 const frame = makeFrame(data.building.shape)
 const scene = buildScene(data, frame)

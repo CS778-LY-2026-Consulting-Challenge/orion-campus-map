@@ -3,7 +3,7 @@ import type { BuildingData, Room } from '../../shared/types'
 import { searchRooms } from './roomSearch'
 
 const room = (floorId: string, code: string | null, name = 'Room'): Room =>
-  ({ id: `${floorId}/${code ?? name}`, floorId, code, name, kind: 'teaching', shape: null, point: [174.7, -36.8], details: null })
+  ({ id: `${floorId}/${code ?? name}`, floorId, code, name, kind: 'teaching', toiletType: null, shape: null, point: [174.7, -36.8], details: null })
 
 const data: BuildingData = {
   building: { id: 'b', code: '900', name: 'Test Hall', entranceFloorId: '900-1', shape: [] },

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Room } from '../../shared/types'
 import { floorOverview } from './floorOverview'
-const room = (kind: Room['kind'], name = 'Test room'): Room => ({ id: name, name, kind, floorId: 'test-0', code: null, shape: null, point: [0, 0], details: null })
+const room = (kind: Room['kind'], name = 'Test room'): Room => ({ id: name, name, kind, toiletType: null, floorId: 'test-0', code: null, shape: null, point: [0, 0], details: null })
 it('describes only the uses mapped on the selected floor', () => {
   expect(floorOverview([room('teaching'), room('office')])).toBe('Mapped here: teaching rooms, offices.')
   expect(floorOverview([room('food')])).not.toContain('study')

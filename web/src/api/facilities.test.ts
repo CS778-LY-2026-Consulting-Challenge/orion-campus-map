@@ -136,10 +136,10 @@ it('undoes an update', async () => {
 })
 
 it('saves and reads an Other facility with its custom name', async () => {
-  const other = { ...facility, type: 'other', name: 'Printer' } as const
+  const other = { ...facility, type: 'other', name: 'Printer supplies cupboard' } as const
   const fetch = stubFetch(Response.json(other, { status: 201 }))
   const input: NewFacility = { ...other, point: [...facility.point] }
-  await expect(addFacility(input, REQUEST_ID)).resolves.toMatchObject({ type: 'other', name: 'Printer' })
+  await expect(addFacility(input, REQUEST_ID)).resolves.toMatchObject({ type: 'other', name: 'Printer supplies cupboard' })
   expect(JSON.parse(fetch.mock.calls[0][1].body).type).toBe('other')
 })
 
@@ -157,4 +157,22 @@ it('retries a failed addition with the same request ID and unchanged input', asy
   expect(retry.headers).toEqual(first.headers)
   expect(retry.body).toBe(first.body)
   expect(retry.method).toBe(first.method)
+})
+
+
+it('normalizes legacy default printer and vending names at the API boundary', async () => {
+  stubFetch(Response.json([
+    { ...facility, type: 'other', name: 'Printer' },
+    { ...facility, type: 'other', name: ' Vending machine ' },
+    { ...facility, type: 'other', name: 'Printer supplies cupboard' },
+    { ...facility, type: 'water', name: 'Printer' },
+  ]))
+  const results = await listFacilities('T1')
+  expect(results.map(({ type }) => type)).toEqual(['printer', 'vending', 'other', 'water'])
+})
+
+it('preserves the normalized category after a legacy API state update', async () => {
+  stubFetch(Response.json({ ...facility, type: 'other', name: 'Printer' }))
+  await expect(updateFacilityState(facility.id, { condition: 'working' }, REQUEST_ID))
+    .resolves.toMatchObject({ type: 'printer' })
 })

@@ -66,8 +66,7 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
   const headerRef = useRef<HTMLElement>(null)
   const placeholder = section === 'explore' ? null : placeholderCopy[section]
 
-  // The filter chips wrap on a narrow desktop window, so the building panel's
-  // place below them is measured rather than fixed.
+  // Keep the building panel below the search and single-row category strip.
   useEffect(() => {
     const shell = shellRef.current
     const header = headerRef.current

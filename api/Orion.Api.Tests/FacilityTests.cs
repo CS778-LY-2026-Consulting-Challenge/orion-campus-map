@@ -77,13 +77,13 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
             floorId = "315-1",
             roomId = (string?)null,
             point = new[] { 174.77, -36.85 },
-            name = "  Printer  ",
+            name = "  Binding machine  ",
             details = (string?)null
         });
 
         Assert.Equal("other", Text(added, "type"));
         var listed = Assert.Single(await List());
-        Assert.Equal("Printer", Text(listed, "name"));
+        Assert.Equal("Binding machine", Text(listed, "name"));
         Assert.Equal("unknown", Text(listed.GetProperty("state"), "condition"));
         Assert.Equal("unknown", Text(listed.GetProperty("state"), "presence"));
     }
@@ -99,6 +99,16 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         await Add(new { type, floorId = "315-1", roomId = (string?)null, point = new[] { 174.77, -36.85 }, name, details = (string?)null });
 
         Assert.Equal(type, Text(Assert.Single(await List()), "type"));
+    }
+
+    [Theory]
+    [InlineData("Printer", "printer")]
+    [InlineData(" Vending machine ", "vending")]
+    [InlineData("Printer supplies cupboard", "other")]
+    public async Task Former_default_names_use_dedicated_types(string name, string expected)
+    {
+        await Add(new { type = "other", floorId = "315-1", roomId = (string?)null, point = new[] { 174.77, -36.85 }, name, details = (string?)null });
+        Assert.Equal(expected, Text(Assert.Single(await List()), "type"));
     }
 
     [Fact]

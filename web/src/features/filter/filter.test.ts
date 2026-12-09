@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { BuildingData, Facility, Room } from '../../shared/types'
-import { isRestricted } from '../../shared/placeEligibility'
+import { isRestricted, MAP_ROOM_KINDS } from '../../shared/placeEligibility'
 import { chosenCount, countByFloor, filterPlaces, matchedFacilityIds, matchedRoomIds, placeName, toggled, type FilterChoice } from './filter'
 
 const room = (id: string, floorId: string, extra: Partial<Room> = {}): Room => ({
-  id: `${floorId}/${id}`, floorId, code: id, name: 'Room', kind: 'teaching', shape: null, point: [174.7, -36.8], details: null, ...extra,
+  id: `${floorId}/${id}`, floorId, code: id, name: 'Room', kind: 'teaching', toiletType: null, shape: null, point: [174.7, -36.8], details: null, ...extra,
 })
 
 const building: BuildingData = {
@@ -14,10 +14,10 @@ const building: BuildingData = {
     { id: 'f1', buildingId: 'b', name: '1', order: 1, shape: [] },
   ],
   rooms: [
-    room('D01-101', 'f1', { name: 'Kitchen', kind: 'food' }),
-    room('D01-102', 'f1', { name: 'Study commons', kind: 'study' }),
-    room('D01-103', 'f1', { name: 'Postgrad study', kind: 'study', details: 'Restricted: postgraduate only' }),
-    room('D01-001', 'f0', { name: 'WC', kind: 'toilet' }),
+    room('D01-101', 'f1', { name: 'Kitchen', kind: 'food', toiletType: null }),
+    room('D01-102', 'f1', { name: 'Study commons', kind: 'study', toiletType: null }),
+    room('D01-103', 'f1', { name: 'Postgrad study', kind: 'study', toiletType: null, details: 'Restricted: postgraduate only' }),
+    room('D01-001', 'f0', { name: 'WC', kind: 'toilet', toiletType: null }),
   ],
 }
 
@@ -113,7 +113,23 @@ describe('room helpers', () => {
   })
 
   it('names a room by its kind when the source has no real name', () => {
-    expect(placeName(room('X', 'f1', { name: 'Unclassified Facilities', kind: 'other' }))).toBe('Room')
-    expect(placeName(room('X', 'f1', { name: 'Te Kāuta Student Kitchen', kind: 'food' }))).toBe('Te Kāuta Student Kitchen')
+    expect(placeName(room('X', 'f1', { name: 'Unclassified Facilities', kind: 'other', toiletType: null }))).toBe('Room')
+    expect(placeName(room('X', 'f1', { name: 'Te Kāuta Student Kitchen', kind: 'food', toiletType: null }))).toBe('Te Kāuta Student Kitchen')
   })
+})
+
+
+it('filters every map room category and passes its IDs to map highlighting', () => {
+  const rooms = MAP_ROOM_KINDS.map((kind) => room(kind, 'f1', { kind, name: kind }))
+  const data = { ...building, rooms }
+  for (const kind of MAP_ROOM_KINDS) {
+    const results = filterPlaces(data, [], { ...none, roomKinds: [kind], onlyWorking: true })
+    expect(matchedRoomIds(results)).toEqual([`f1/${kind}`])
+    expect(countByFloor(results)).toEqual({ f1: 1 })
+  }
+})
+
+it('does not classify prayer or disability resource rooms as open study spaces', () => {
+  const rooms = ['Prayer room', 'Disability resource room'].map((name) => room(name, 'f1', { kind: 'study', toiletType: null, name }))
+  expect(filterPlaces({ ...building, rooms }, [], { ...none, roomKinds: ['study'] })).toEqual([])
 })

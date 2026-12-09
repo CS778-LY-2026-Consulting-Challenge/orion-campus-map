@@ -47,6 +47,8 @@ export type RoomKind =
   | 'stairs'
   | 'other'
 
+export type ToiletType = 'Female' | 'Male' | 'Unisex' | 'Accessible' | 'Gender Diverse' | 'Shower' | 'Squat'
+
 export type Room = {
   /**
    * Floor ID and room code, for example '315-4/315-420'. Built from codes, not
@@ -60,6 +62,8 @@ export type Room = {
   code: string | null
   name: string
   kind: RoomKind
+  /** Official map subtype; null when the source does not designate one. */
+  toiletType: ToiletType | null
   /** Null when the source has only a point; the map then shows a marker (S1-AC04). */
   shape: Shape | null
   /** Where the label, marker and tap target go. */

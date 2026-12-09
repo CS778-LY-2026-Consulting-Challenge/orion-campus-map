@@ -70,6 +70,18 @@ public static class FacilityEndpoints
 
         var buildingId = shownFloors.FirstOrDefault(b => b.Value.Contains(request.FloorId)).Key;
         var name = request.Name?.Trim() ?? "";
+        if (request.Type == "other")
+        {
+            request = request with
+            {
+                Type = name.ToLowerInvariant() switch
+                {
+                    "printer" => "printer",
+                    "vending machine" => "vending",
+                    _ => "other"
+                }
+            };
+        }
         var details = string.IsNullOrWhiteSpace(request.Details) ? null : request.Details.Trim();
         var problem =
             !Types.Contains(request.Type) ? "Choose one of the facility types." :

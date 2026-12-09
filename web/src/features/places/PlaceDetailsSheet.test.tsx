@@ -9,7 +9,7 @@ import { StateUpdate } from './StateUpdate'
 const building: BuildingData = {
   building: { id: 'demo', code: 'D01', name: 'Demo Hall', entranceFloorId: 'demo-0', shape: [] },
   floors: [{ id: 'demo-0', buildingId: 'demo', name: '0', order: 0, shape: [] }],
-  rooms: [{ id: 'demo-0/D01-001', floorId: 'demo-0', code: 'D01-001', name: 'Study room', kind: 'study', shape: null, point: [174.7, -36.8], details: 'Quiet study area.' }],
+  rooms: [{ id: 'demo-0/D01-001', floorId: 'demo-0', code: 'D01-001', name: 'Study room', kind: 'study', toiletType: null, shape: null, point: [174.7, -36.8], details: 'Quiet study area.' }],
 }
 
 const facility: Facility = {

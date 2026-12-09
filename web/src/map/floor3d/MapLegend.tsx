@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { TOILET_PRESENTATION } from '../../shared/roomPresentation'
 import { Icon } from '../../shared/brand'
 import { StateBadge } from './StateKey'
 import { MARKER_STATES, markerStateLabels, markerStateMeanings } from './facilityState'
@@ -38,6 +39,15 @@ export function MapLegend() {
     <section id={id} className="b3d-legend-panel" aria-label="Map legend" hidden={!open}>
       <header><strong>Map legend</strong><button type="button" aria-label="Close map legend"
         onClick={() => { setOpen(false); trigger.current?.focus() }}><Icon name="close" size={16} /></button></header>
+      <h4>Rooms on the map</h4>
+      <ul className="b3d-room-legend">{Object.entries(TOILET_PRESENTATION).map(([type, { label, icon }]) => <li key={type}>
+        <Icon name={icon} size={22} /><div><strong>{label}</strong></div>
+      </li>)}
+        <li><Icon name="lift" size={22} /><div><strong>Lift</strong></div></li>
+        <li><Icon name="stairs" size={22} /><div><strong>Stairs</strong></div></li>
+      </ul>
+      <p>Focus or hover over a room icon for its type and room code. Select it for details.</p>
+      <h4>Reported facility condition</h4>
       <ul>{MARKER_STATES.map((state) => <li key={state}>
         <StateBadge state={state} /><div><strong>{markerStateLabels[state]}</strong><span>{markerStateMeanings[state]}</span></div>
       </li>)}</ul>

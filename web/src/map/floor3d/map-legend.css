@@ -43,3 +43,9 @@
   .b3d-legend-trigger { box-shadow: var(--shadow-float); }
   .b3d-legend-panel { right: 0; bottom: calc(100% + 10px); }
 }
+
+.b3d-legend-panel { max-height: min(70vh, 620px); overflow-y: auto; }
+.b3d-legend-panel h4 { margin: 16px 0 8px; font-size: 12px; }
+.b3d-legend-panel p { font-size: 11px; line-height: 1.5; color: var(--ink-muted); }
+.b3d-legend-panel .b3d-room-legend { gap: 10px; }
+.b3d-room-legend > li > svg { flex: none; color: #234e80; }
