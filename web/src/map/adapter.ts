@@ -6,7 +6,7 @@
 // anonymous requests the public map page makes (#80, #79). The data stays in
 // memory; nothing is stored or copied into the repository.
 import { z } from 'zod'
-import type { Building, BuildingData, Floor, LngLat, Room, RoomKind, Shape } from '../shared/types'
+import type { Building, BuildingData, Floor, LngLat, Room, RoomKind, Shape, ToiletType } from '../shared/types'
 import { readSaved, save } from './saved'
 
 const SYNC_URL = 'https://api.mapsindoors.com/sync'
@@ -248,6 +248,7 @@ export function toBuildingData(building: z.infer<typeof sourceBuilding>, rawLoca
       code: first.properties.externalId,
       name: first.properties.name,
       kind: roomKind(first.properties.type),
+      toiletType: TOILET_TYPES[first.properties.type] ?? null,
       // Rooms with only a point show as markers (S1-AC04).
       shape: shapes.length > 0 ? shapes : null,
       point: first.properties.anchor.coordinates,
@@ -287,6 +288,11 @@ function toShape(geometry: z.infer<typeof area>): Shape {
 // Only designated study spaces are 'study'. Student hubs and libraries mix
 // study with other uses, and disability services and parent spaces are never
 // study spaces (#92), so they are services.
+const TOILET_TYPES: Partial<Record<string, ToiletType>> = {
+  Female: 'Female', Male: 'Male', Unisex: 'Unisex', Accessible: 'Accessible',
+  'Gender Diverse': 'Gender Diverse', Shower: 'Shower', Squat: 'Squat',
+}
+
 const KINDS: Record<string, RoomKind> = {
   'Study spaces': 'study',
   'Teaching spaces': 'teaching', 'Lecture theatres': 'teaching',

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { roomWayfinding } from '../../shared/roomPresentation'
 import { Icon } from '../../shared/brand'
 import { facilityTypeLabels, roomKindLabels } from '../../shared/placeLabels'
 import type { Building, StateChange } from '../../shared/types'
@@ -39,7 +40,7 @@ export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, o
   }, [])
 
   const { item } = details
-  const typeLabel = details.kind === 'facility' ? facilityTypeLabels[details.item.type] : roomKindLabels[details.item.kind]
+  const typeLabel = details.kind === 'facility' ? facilityTypeLabels[details.item.type] : (roomWayfinding(details.item)?.label ?? roomKindLabels[details.item.kind])
 
   const close = () => {
     previousFocus.current?.focus()

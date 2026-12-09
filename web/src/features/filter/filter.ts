@@ -5,12 +5,12 @@
 // Each result says which it has, and places that have all of them come first.
 // The same results drive the list, the count on the button and the floor
 // counts (decided in #94).
-import { isRestricted } from '../../shared/placeEligibility'
+import { isRestricted, isListedMapRoom, MAP_ROOM_KINDS } from '../../shared/placeEligibility'
 import { roomKindLabels } from '../../shared/placeLabels'
 import { facilityTypeSchema, type BuildingData, type Facility, type FacilityState, type FacilityType, type Room, type RoomKind } from '../../shared/types'
 
 /** The room kinds the filter offers, in the order it shows them. */
-export const FILTER_ROOM_KINDS = ['study', 'toilet'] as const satisfies readonly RoomKind[]
+export const FILTER_ROOM_KINDS = MAP_ROOM_KINDS
 export type FilterRoomKind = (typeof FILTER_ROOM_KINDS)[number]
 
 /** The facility types the filter offers, in the order it shows them: every Added facility type. */
@@ -107,7 +107,7 @@ export function filterPlaces(building: BuildingData, facilities: Facility[], cho
   }
 
   for (const room of building.rooms) {
-    if (!isFilterRoomKind(room.kind) || !roomKinds.includes(room.kind) || !floorOrder.has(room.floorId) || isRestricted(room)) continue
+    if (!isFilterRoomKind(room.kind) || !roomKinds.includes(room.kind) || !floorOrder.has(room.floorId) || !isListedMapRoom(room)) continue
     roomPlace(room).roomKind = room.kind
   }
 

@@ -97,6 +97,17 @@ const teamHeaders = (passphrase: string) => ({ 'X-Team-Passphrase': passphrase }
 /** A list item whose type this app knows. Any other item must still match `facilitySchema`. */
 const knownTypeSchema = z.object({ type: facilityTypeSchema })
 
+// Older APIs stored these default names as Other before dedicated types existed.
+// Normalize once at the API boundary so lists, filters and map markers agree.
+const responseFacilitySchema = facilitySchema.transform((facility): Facility => {
+  if (facility.type !== 'other') return facility
+  const name = facility.name.trim().toLowerCase()
+  const type = name === 'printer' ? 'printer'
+    : name === 'vending machine' ? 'vending' : 'other'
+  return { ...facility, type }
+})
+
+
 /**
  * The building's facilities and their current states. The app calls this again
  * about every 30 seconds (#147). It tells the API which types it understands,
@@ -106,18 +117,18 @@ const knownTypeSchema = z.object({ type: facilityTypeSchema })
 export async function listFacilities(buildingId: string, signal?: AbortSignal): Promise<Facility[]> {
   const types = facilityTypeSchema.options.join(',')
   const body = await request(`/api/buildings/${encodeURIComponent(buildingId)}/facilities?types=${types}`, { signal })
-  return z.array(facilitySchema).parse(z.array(z.unknown()).parse(body).filter((item) => knownTypeSchema.safeParse(item).success))
+  return z.array(responseFacilitySchema).parse(z.array(z.unknown()).parse(body).filter((item) => knownTypeSchema.safeParse(item).success))
 }
 
 /** Saves a new facility for everyone (#150). It comes back as Unknown. */
 export async function addFacility(facility: NewFacility, requestId: string): Promise<Facility> {
-  return facilitySchema.parse(await request('/api/facilities', sendJson('POST', facility, requestId)))
+  return responseFacilitySchema.parse(await request('/api/facilities', sendJson('POST', facility, requestId)))
 }
 
 /** Saves a student's state change (#146). Values not given stay as they are. */
 export async function updateFacilityState(facilityId: string, change: StateChange, requestId: string): Promise<Facility> {
   const body = await request(`/api/facilities/${encodeURIComponent(facilityId)}/state`, sendJson('PATCH', change, requestId))
-  return facilitySchema.parse(body)
+  return responseFacilitySchema.parse(body)
 }
 
 /** The building's recent updates, newest first, for the team (#148). */

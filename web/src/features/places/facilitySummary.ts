@@ -1,5 +1,5 @@
 import type { IconName } from '../../shared/brand'
-import { isOpenStudySpace, isRestricted } from '../../shared/placeEligibility'
+import { isListedMapRoom, MAP_ROOM_KINDS } from '../../shared/placeEligibility'
 import { facilityTypeLabels, roomKindLabels } from '../../shared/placeLabels'
 import { facilityTypeSchema, type Facility, type Room } from '../../shared/types'
 import { facilityTypeIcons, markerState, markerStateLabels } from '../../map/floor3d/facilityState'
@@ -37,15 +37,9 @@ export function summarizeFacilities(facilities: Facility[]) {
   return { categories, total: facilities.length }
 }
 
-/** The rooms students look for, as the filter offers them: open study spaces and toilets the public can use. */
-const MAP_ROOMS = [
-  { kind: 'study', listed: isOpenStudySpace },
-  { kind: 'toilet', listed: (room: Room) => room.kind === 'toilet' && !isRestricted(room) },
-] as const
-
 export function summarizeRooms(rooms: Room[]): SummaryCategory[] {
-  return MAP_ROOMS.map(({ kind, listed }): SummaryCategory => {
-    const matching = rooms.filter(listed)
+  return MAP_ROOM_KINDS.map((kind): SummaryCategory => {
+    const matching = rooms.filter((room) => room.kind === kind && isListedMapRoom(room))
     return {
       key: kind, group: 'room', label: roomKindLabels[kind], icon: kind,
       ids: matching.map((room) => room.id), members: [], count: matching.length, summary: 'From the University map',

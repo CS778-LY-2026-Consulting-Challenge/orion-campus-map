@@ -54,6 +54,7 @@ export type RoomPlan = {
   name: string | null
   code: string | null
   kind: RoomKind
+  toiletType: Room['toiletType']
 }
 
 /** The map layers each floor is drawn with: opaque parts, the outline band, and the glass skin. */
@@ -82,7 +83,7 @@ export function buildScene(data: BuildingData, frame: Frame): Scene {
     if (f === undefined) throw new Error(`Room ${room.id} is on floor ${room.floorId}, which is not in the building data`)
     const point = frame.toLocal(room.point)
     const polygons = room.shape ? toPlan(room.shape) : [[square(point, POINT_ROOM)]]
-    return { id: room.id, hasGeometry: room.shape !== null, f, polygons, point, area: polygonsArea(polygons), label: roomLabel(room), name: roomName(room), code: room.code, kind: room.kind }
+    return { id: room.id, hasGeometry: room.shape !== null, f, polygons, point, area: polygonsArea(polygons), label: roomLabel(room), name: roomName(room), code: room.code, kind: room.kind, toiletType: room.toiletType }
   })
 
   const feature = (rings: XY[][], props: Props): Feature<Polygon, Props> => ({

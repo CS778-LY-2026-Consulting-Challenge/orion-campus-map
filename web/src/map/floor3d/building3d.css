@@ -636,3 +636,53 @@
 @media not (orientation: portrait) {
   .b3d:has(> .b3d-add-entry) .b3d-scene { bottom: calc(max(30px, env(safe-area-inset-bottom)) + 64px); }
 }
+
+/* Stable icon footprints keep labels readable without moving nearby markers. */
+.b3d-room-icon {
+  position: absolute; left: 0; top: 0; display: grid; place-items: center;
+  width: 44px; height: 44px; padding: 0; border: 1.5px solid #bacce5;
+  border-radius: 14px; background: #f1f6ff; color: #234e80;
+  box-shadow: 0 2px 6px #30264020; pointer-events: auto; cursor: pointer;
+}
+.b3d-room-icon.is-shower { background: #e8f7f6; color: #176763; border-color: #a7d5d0; }
+.b3d-room-icon.is-circulation { background: #f2edfb; color: #61418b; border-color: #cfc0e3; }
+.b3d-room-icon.is-match { outline: 3px solid var(--brand-plum); outline-offset: 2px; }
+.b3d-room-icon.is-selected { outline: 3px solid var(--primary); outline-offset: 2px; }
+.b3d-room-icon:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+.b3d-room-icon:hover, .b3d-room-icon:focus-visible, .b3d-room-icon.is-selected { z-index: 5; }
+.b3d-room-tooltip {
+  position: absolute; bottom: calc(100% + 9px); left: 50%; transform: translateX(-50%);
+  display: none; width: max-content; max-width: 220px; padding: 7px 10px; border-radius: 9px;
+  background: var(--surface-raised); color: var(--ink); border: 1px solid var(--divider);
+  box-shadow: var(--shadow-float); pointer-events: none; text-align: center; font: 600 12px var(--font-body);
+}
+.b3d-room-tooltip small { display: block; margin-top: 3px; color: var(--ink-muted); font-size: 11px; }
+.b3d-room-icon:hover .b3d-room-tooltip, .b3d-room-icon:focus-visible .b3d-room-tooltip { display: block; }
+.b3d-markers.is-picking .b3d-room-icon { pointer-events: none; }
+
+/* Quiet by default: colour and text belong to deliberate selection. */
+.b3d-room-icon,
+.b3d-room-icon.is-shower,
+.b3d-room-icon.is-circulation {
+  width: 26px; height: 26px; border-radius: 8px;
+  border: 1px solid #d4d4d8; background: #fffffff0; color: #686471;
+  box-shadow: 0 1px 3px #30264012;
+}
+.b3d-room-icon::after { content: ''; position: absolute; inset: -9px; }
+.b3d-room-icon.is-match { color: var(--brand-plum); background: #fff6cf; outline-width: 2px; }
+.b3d-room-icon.is-selected { color: var(--primary); background: #e8f7ef; outline-width: 2px; }
+.b3d-room-icon:hover, .b3d-room-icon:focus-visible { color: var(--primary); }
+.b3d-markers .b3d-facility:not(.is-highlighted, .is-selected) {
+  width: 26px; min-width: 26px; height: 26px; min-height: 26px; padding: 4px;
+  border: 1px solid #d4d4d8; border-radius: 8px; background: #fffffff0; color: #686471;
+  box-shadow: 0 1px 3px #30264012;
+}
+.b3d-facility:not(.is-highlighted, .is-selected) .b3d-facility-name,
+.b3d-facility:not(.is-highlighted, .is-selected) .b3d-facility-state { display: none; }
+.b3d-facility:not(.is-highlighted, .is-selected) .b3d-facility-type { display: block; }
+.b3d-facility:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.b3d-label:not(.is-selected, .is-match) { box-shadow: none; background: #ffffffcc; border-color: transparent; }
+.b3d-label:not(.is-selected, .is-match) strong { font-size: 11px; color: #686471; }
+.b3d-label:not(.is-selected, .is-match) small { display: none; }
+
+.b3d-facility:hover .b3d-room-tooltip, .b3d-facility:focus-visible .b3d-room-tooltip { display: block; }

@@ -15,3 +15,10 @@ export function isOpenStudySpace(room: Room): boolean {
   return room.kind === 'study' && !isRestricted(room)
     && !/prayer|community|disab|resource room/i.test(`${room.name} ${room.details ?? ''}`)
 }
+
+/** Room categories offered by both the overview and the map filter. */
+export const MAP_ROOM_KINDS = ['study', 'toilet', 'teaching', 'lab', 'food', 'service', 'office', 'lift', 'stairs', 'other'] as const satisfies readonly Room['kind'][]
+
+export function isListedMapRoom(room: Room): boolean {
+  return room.kind === 'study' ? isOpenStudySpace(room) : !isRestricted(room)
+}

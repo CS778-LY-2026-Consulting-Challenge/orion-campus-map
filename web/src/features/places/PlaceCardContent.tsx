@@ -1,3 +1,4 @@
+import { roomWayfinding } from '../../shared/roomPresentation'
 import { useNow } from './useNow'
 import { Icon } from '../../shared/brand'
 import type { Building } from '../../shared/types'
@@ -17,6 +18,7 @@ export function PlaceCardContent({ details, building, typeLabel, expanded }: {
 }) {
   const now = useNow()
   const { item, floor } = details
+  const wayfinding = details.kind === 'room' ? roomWayfinding(details.item) : null
   const room = details.kind === 'room' ? details.item : details.room
   const state = details.kind === 'facility' ? details.item.state : null
   const review = details.kind === 'facility' ? facilityReviewReason(details.item, now) : null
@@ -35,6 +37,7 @@ export function PlaceCardContent({ details, building, typeLabel, expanded }: {
           <span>Floor {floor.name} · {roomCode}</span>
         </span>
       </p>
+      {wayfinding && <p className="place-room-type"><Icon name={wayfinding.icon} size={22} /><strong>{typeLabel}</strong><span>From the University map</span></p>}
       {details.kind === 'facility' && <><p className="place-report-heading">Latest report</p>{!expanded && unreported && <p className="place-status-summary">Condition and presence unknown</p>}
       <div className="place-states">
         <StatusLabel label="Condition" value={condition} />
