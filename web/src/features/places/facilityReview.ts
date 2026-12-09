@@ -1,5 +1,4 @@
 import type { Facility } from '../../shared/types'
-import { isDemo } from './demoFacilities'
 
 export const REVIEW_AFTER_MS = 24 * 60 * 60 * 1000
 export type ReviewReason = 'overdue' | 'unknown'
@@ -16,7 +15,6 @@ export function facilityReviewGroups(facilities: Facility[], now: number) {
   const overdue: Facility[] = []
   const unknown: Facility[] = []
   for (const facility of facilities) {
-    if (isDemo(facility)) continue
     const reason = facilityReviewReason(facility, now)
     if (reason === 'overdue') overdue.push(facility)
     else if (reason === 'unknown') unknown.push(facility)

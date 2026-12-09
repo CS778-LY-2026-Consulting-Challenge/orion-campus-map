@@ -168,7 +168,6 @@ function Results({ building, choice, results, headingRef, onChange, onEdit, onOp
                       <span key={m.type} className={`filter-tag${m.state ? ` is-${m.state}` : ''}`}>
                         <Icon name={m.type} size={14} />{facilityTypeLabels[m.type]}
                         {m.state && <><Icon name={stateIcons[m.state]} size={13} /><span className="filter-tag-state">{stateWords[m.state]}</span></>}
-                        {m.demo && <span className="filter-tag-demo">(demo)</span>}
                       </span>
                     ))}
                   </span>

@@ -220,11 +220,11 @@ To run everything locally, see the README. The API tests create a database of th
 | #150 Add form | `addFacility(input, requestId)`, with the location from #168's `onPickLocation` | Check the fields with `newFacilitySchema` before sending, so the form shows messages without a round trip. The new facility appears on the next refresh; to show it at once, give `useSharedFacilities` an `add` function like its `updateState`. |
 | #148, #151 Team screen | `listRecentUpdates` and `undoUpdate` | After an undo, load the list again. Show the 409 message as it is. Suggested: keep the passphrase in memory only, not in `localStorage`, so it is not left on a borrowed phone. |
 | #157 3D refresh after updates | The `facilities` prop of `Building3D` | The list now changes after every save and refresh, so markers and the key redraw from it. |
-| #133 Seed data | `POST /api/facilities`, run by the team | Then delete `demoFacilities.ts` and its use in `App.tsx`. |
+| #133 Seed data | The app's add form, used by the team on site | The made-up demo facilities are removed, so the app shows saved facilities only. |
 
 ## Not built yet
 
-- **Seed data (#133).** Until it is loaded, the app also shows made-up demo facilities. They are not saved and cannot be updated.
+- **Seed data (#133).** The team adds the first facilities on site. Until then, buildings show no recorded facilities.
 - **Official facilities from the map data,** the `kind: official | added` split, outdoor facilities and the `other` type are in the ADR 0002 proposal (#228), not in this build.
 - **Checking an added facility's place on the server** (#238, raised on #236). The API does not yet check that the point lies on the chosen floor, that the room exists, or that a `study` facility is in a room that may be listed as a study space. These checks need the floor shapes and room kinds, which only the browser reads from the map data (ADR 0001). Until the server can read them too, the add form (#150) must apply the study-space rule, and the team's undo removes mistakes.
 - **Rate limits are in memory,** so they hold for one API instance only. Several instances would need a shared store.

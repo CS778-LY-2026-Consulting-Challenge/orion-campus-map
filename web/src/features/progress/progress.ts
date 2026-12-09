@@ -1,10 +1,9 @@
 import type { Facility } from '../../shared/types'
-import { isDemo } from '../places/demoFacilities'
 import { facilityReviewReason } from '../places/facilityReview'
 
 /** Freshness of recorded facilities, never a claim that a floor is fully mapped. */
 export function floorInformation(facilities: Facility[], floorId: string, now: number) {
-  const recorded = facilities.filter((facility) => facility.floorId === floorId && !isDemo(facility))
+  const recorded = facilities.filter((facility) => facility.floorId === floorId)
   const recentlyChecked: Facility[] = []
   const needsCheck: Facility[] = []
   for (const facility of recorded) {

@@ -49,12 +49,12 @@ describe('filterPlaces', () => {
     expect(kitchen.hasAll).toBe(true)
     expect(kitchen.roomKind).toBeNull()
     expect(kitchen.facilities).toEqual([
-      { type: 'microwave', facilityIds: ['mw-1'], state: 'working', demo: false },
-      { type: 'water', facilityIds: ['water-1'], state: 'unknown', demo: false },
+      { type: 'microwave', facilityIds: ['mw-1'], state: 'working' },
+      { type: 'water', facilityIds: ['water-1'], state: 'unknown' },
     ])
     expect(corridor).toMatchObject({ roomId: null, facilityId: 'water-2', hasAll: false })
     // Absent shows as Not there, whatever the last condition was.
-    expect(study.facilities).toEqual([{ type: 'microwave', facilityIds: ['mw-2'], state: 'absent', demo: false }])
+    expect(study.facilities).toEqual([{ type: 'microwave', facilityIds: ['mw-2'], state: 'absent' }])
   })
 
   it('lists study rooms and toilets by their kind in the map data, but never restricted rooms', () => {
@@ -80,7 +80,7 @@ describe('filterPlaces', () => {
   it('keeps only facilities marked Working when asked, and still lists rooms, which have no reported state', () => {
     const results = filterPlaces(building, facilities, { roomKinds: ['toilet'], facilityTypes: ['microwave', 'water'], onlyWorking: true })
     expect(results.map((r) => r.name)).toEqual(['WC', 'Kitchen'])
-    expect(results[1].facilities).toEqual([{ type: 'microwave', facilityIds: ['mw-1'], state: 'working', demo: false }])
+    expect(results[1].facilities).toEqual([{ type: 'microwave', facilityIds: ['mw-1'], state: 'working' }])
   })
 
   it('counts results per floor and collects the facilities and rooms to highlight', () => {
@@ -88,18 +88,6 @@ describe('filterPlaces', () => {
     expect(countByFloor(results)).toEqual({ f0: 1, f1: 2 })
     expect(matchedFacilityIds(results).sort()).toEqual(['water-1', 'water-2'])
     expect(matchedRoomIds(results).sort()).toEqual(['f0/D01-001', 'f1/D01-101'])
-  })
-
-  it('includes demo facilities, so the MVP demo can show filter results until real data replaces them', () => {
-    const demo = facility('demo-water-f1/D01-102', { type: 'water', roomId: 'f1/D01-102' })
-    const results = filterPlaces(building, [demo], { ...none, facilityTypes: ['water'] })
-    expect(matchedFacilityIds(results)).toEqual(['demo-water-f1/D01-102'])
-    expect(results[0].facilities[0].demo).toBe(true)
-  })
-
-  it('does not mark a match from a real facility as a demo', () => {
-    const results = filterPlaces(building, facilities, { ...none, facilityTypes: ['microwave', 'water'] })
-    expect(results.flatMap((r) => r.facilities.map((m) => m.demo))).not.toContain(true)
   })
 })
 

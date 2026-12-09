@@ -6,7 +6,6 @@
 // The same results drive the list, the count on the button and the floor
 // counts (decided in #94).
 import { isRestricted } from '../../shared/placeEligibility'
-import { isDemo } from '../places/demoFacilities'
 import { roomKindLabels } from '../../shared/placeLabels'
 import { facilityTypeSchema, type BuildingData, type Facility, type FacilityState, type FacilityType, type Room, type RoomKind } from '../../shared/types'
 
@@ -32,11 +31,7 @@ export function shownState(state: FacilityState): ShownState {
 }
 
 /** One chosen facility type a place has. */
-export type FacilityMatch = {
-  type: FacilityType; facilityIds: string[]; state: ShownState
-  /** Every facility behind the match is a made-up demo record, so the result says so. */
-  demo: boolean
-}
+export type FacilityMatch = { type: FacilityType; facilityIds: string[]; state: ShownState }
 
 export type PlaceResult = {
   key: string
@@ -120,7 +115,7 @@ export function filterPlaces(building: BuildingData, facilities: Facility[], cho
     .map(({ byType, ...place }): PlaceResult => {
       const matches = facilityTypes.flatMap((type): FacilityMatch[] => {
         const list = byType.get(type)
-        return list ? [{ type, facilityIds: list.map((f) => f.id), state: bestState(list), demo: list.every(isDemo) }] : []
+        return list ? [{ type, facilityIds: list.map((f) => f.id), state: bestState(list) }] : []
       })
       return { ...place, facilities: matches, hasAll: matches.length + (place.roomKind ? 1 : 0) === wanted }
     })
