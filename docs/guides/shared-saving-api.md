@@ -36,9 +36,9 @@ Moving to AWS later only means changing the connection string and the API addres
 ### Deploying
 
 - **Web app:** `.github/workflows/pages.yml` deploys `main` to GitHub Pages after every merge that changes `web/`.
-- **API:** Render deploys `main` on every commit (Auto-Deploy: **On Commit**). It builds the `Dockerfile`, and the API applies its migrations when it starts. Until 9 December this was set to "After CI Checks Pass", and Render never deployed after the merge of #236, so the live API fell behind the web app (#256).
+- **API:** `.github/workflows/deploy-api.yml` deploys `main` to Render after every merge that changes `api/Orion.Api/`. It calls the service's deploy hook (the repository secret `RENDER_DEPLOY_HOOK`), then waits until `/api/health` reports the new commit; a deploy that does not happen shows as a failed run in the Actions tab. Render builds the `Dockerfile`, and the API applies its migrations when it starts. Render's own Auto-Deploy is **Off**: its GitHub App is not installed on this repository, so it never heard about new commits, and the live API fell behind the web app from the merge of #236 until 9 December (#256).
 - **Check that they match:** `GET /api/health` returns the deployed commit, such as `{"status":"ok","commit":"9ec9ede…"}`. Compare it with the newest commit on `main` that changed `api/`. Render's Deploys list shows each deploy and what started it.
-- **Deploy by hand:** in the Render dashboard, open the `orion-campus-map` service and choose **Manual Deploy → Deploy latest commit**. Zachary-8023 owns the Render service; ask them for access.
+- **Deploy by hand:** run **Deploy the API to Render** from the Actions tab with **Run workflow** on `main` (a **Re-run** is skipped, because it would deploy the older commit it started with), or in the Render dashboard open the `orion-campus-map` service and choose **Manual Deploy → Deploy latest commit**. Zachary-8023 owns the Render service and its deploy hook; ask them for access. The deploy hook is a secret: anyone with it can redeploy the API.
 
 ## Rules that hold for every request
 
