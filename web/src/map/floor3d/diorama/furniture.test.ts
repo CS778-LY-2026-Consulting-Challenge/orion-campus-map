@@ -22,9 +22,10 @@ describe('furnishRoom', () => {
     expect(asStudy.length).toBeGreaterThan(asService.length)
   })
 
-  it('puts a car in a lift, steps in a stairwell, and nothing in a room too small for its furniture', () => {
+  it('puts a car in a lift, and nothing in a stairwell or a room too small for its furniture', () => {
     expect(furnishRoom(room('lift', 2, 2))).toHaveLength(2)
-    expect(furnishRoom(room('stairs', 3, 6)).length).toBeGreaterThan(5)
+    // No modelled steps: the data has no flight, so steps would show a direction and shape that may be wrong. The stairs marker shows the stairwell.
+    expect(furnishRoom(room('stairs', 3, 6))).toEqual([])
     expect(furnishRoom(room('lab', 1, 1))).toEqual([])
   })
 
