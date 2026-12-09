@@ -96,6 +96,8 @@ The building's facilities and their current states (#147). Removed facilities ar
 - `types` lists the types the page understands; any other type is left out, so an older page is never sent a type it would reject (#246).
 - `includeGroups=true` says the page understands groups. Without it, only records with `quantity` 1 are listed, so a page from before groups never shows eight microwaves as one.
 - `state.faultyCount` is how many were found not working: `0` when all work, `1` to `quantity` when some do not, `null` when nobody counted. For a group, `not-working` means some were found not working, not all; the rest are not known to work.
+- `includePartial=true` opts into the `partial` condition. Older pages without it are not sent partial records, which their schemas cannot read.
+- `state.workingCount` records checked working units for a `partial` report; it is 1 to quantity minus 1, and working plus faulty must not exceed the quantity. Any remainder is unchecked. All-working reports set it to the quantity; older all-working rows may leave it null and mean the whole group. Previous snapshots preserve their original counts.
 - `state.updatedAt` is when the latest report was made, `null` until someone reports one. A move does not change it.
 
 ### `POST /api/facilities`
@@ -128,12 +130,15 @@ The API does not check that the point lies inside the building, or that the room
 
 ### `PATCH /api/facilities/{id}/state`
 
-A student's report (#146), with `If-Match`. It replaces the latest report and the server sets `updatedAt`. It returns the saved facility. There are three reports:
+A student's report (#146), with `If-Match`. It replaces the latest report and the server sets `updatedAt`. It returns the saved facility. Reports distinguish confirmed availability from untested units:
 
 | Card answer | Sends |
 |---|---|
 | All working | `{ "condition": "working", "presence": "present", "faultyCount": 0 }` |
-| Some not working (2) | `{ "condition": "not-working", "presence": "present", "faultyCount": 2 }` |
+| Partly available: 6 work, 2 checked faulty | `{ "condition": "partial", "presence": "present", "workingCount": 6, "faultyCount": 2 }` |
+| Partly available: 6 work, rest unchecked | `{ "condition": "partial", "presence": "present", "workingCount": 6, "faultyCount": 0 }` |
+| None working (8 total) | `{ "condition": "not-working", "presence": "present", "faultyCount": 8 }` |
+| Only found some faulty (2) | `{ "condition": "not-working", "presence": "present", "faultyCount": 2 }` |
 | None of them are here | `{ "condition": "unknown", "presence": "absent", "faultyCount": null }` |
 
 Anything else gets 400, as does a `faultyCount` above the quantity. The quantity cannot be changed here. Closing the card sends nothing, so nobody's report is replaced with Unknown. Not there is a report, not a removal: the facility stays listed.
@@ -147,6 +152,12 @@ Corrects where a facility is recorded, within its building (#261), with `If-Matc
 ```
 
 The values follow the same rules as an addition's, and the floor must be one the map shows in the facility's own building. Moving into a corridor sends `roomId: null`. Saving the place it already has records nothing and returns the facility unchanged.
+
+### `PATCH /api/facilities/{id}` — edit information
+
+Corrects the recorded `quantity` (integer 1–999) and location (`floorId`, nullable `roomId`, and `point`) together in one transaction. Uses the same `If-Match`, `Idempotency-Key`, shown-floor checks and rate limit as other writes. No change makes no event; a saved correction adds an `edited` event and raises the version. The ID and history stay the same, and team undo restores the previous total, location and report.
+
+If the total changes, the current condition and presence become `unknown`, with `faultyCount` and `updatedAt` null: a report about one facility cannot assert that eight work. This applies when reducing the total too. Historical reports stay intact. If only the location changes, the report and its time are preserved. The response is the saved facility.
 
 ### `DELETE /api/facilities/{id}`
 
@@ -175,7 +186,7 @@ The building's 50 newest updates, newest first (#148). Needs the `X-Team-Passphr
 }]
 ```
 
-`kind` is `added`, `state`, `moved`, `removed` or `undo`. `previous` is `null` for an addition. `next` is `null` when the update removed the facility: a removal, or an undone addition. No page reads this list yet, so it is not split by kind for older pages.
+`kind` is `added`, `state`, `moved`, `edited`, `removed` or `undo`. `previous` is `null` for an addition. `next` is `null` when the update removed the facility: a removal, or an undone addition. No page reads this list yet, so it is not split by kind for older pages.
 
 ### `POST /api/updates/{id}/undo` (team)
 
@@ -200,9 +211,10 @@ All in `web/src/api/facilities.ts`. They check each response with the shared sch
 |---|---|---|
 | `listFacilities(buildingId, signal?)` | `GET /api/buildings/{id}/facilities` | `useSharedFacilities` (#147) |
 | `addFacility(input, requestId)` | `POST /api/facilities` | the add card (#150) |
-| `updateFacilityState(id, version, change, requestId)` | `PATCH /api/facilities/{id}/state` | facility card, Update usage (#146) |
-| `moveFacility(id, version, location, requestId)` | `PATCH /api/facilities/{id}/location` | facility card, More → Move (#261) |
-| `removeFacility(id, version, requestId)` | `DELETE /api/facilities/{id}` | facility card, More → Remove (#261) |
+| `updateFacilityState(id, version, change, requestId)` | `PATCH /api/facilities/{id}/state` | facility card, Report usage (#146) |
+| `moveFacility(id, version, location, requestId)` | `PATCH /api/facilities/{id}/location` | compatibility endpoint for older pages |
+| `editFacility(id, version, values, requestId)` | `PATCH /api/facilities/{id}` | facility card, Edit information |
+| `removeFacility(id, version, requestId)` | `DELETE /api/facilities/{id}` | facility card, Delete record (#261) |
 | `listRecentUpdates(buildingId, passphrase)` | `GET /api/updates` | team screen (#148) |
 | `undoUpdate(updateId, passphrase)` | `POST /api/updates/{id}/undo` | team screen (#148, #151) |
 
@@ -215,6 +227,8 @@ A failure throws `ApiError`:
 
 Make a new `requestId` with `newRequestId()` from `web/src/api/facilities.ts` when the student submits (not `crypto.randomUUID()`, which a phone testing the dev server over plain HTTP does not have), keep it while the save is Not saved, and pass the same one on Retry. `saveReport` in `web/src/features/places/updateChoices.ts` does this for the card. Send the version the student saw when they opened the card, not the latest one, so a change made meanwhile is refused rather than overwritten.
 
+The facility detail sheet shows one report summary, a primary **Update & help others** button with a contribution icon, and direct **Edit information** and **Delete record** actions. Edit information holds the total and location in one draft; picking a location returns to that draft before Save changes. Reporting and deletion each replace the detail sheet with one task sheet; Back returns to the details. A report needs an explicit Submit, shows a working-count input only for partial availability, plus an optional confirmation that the remaining units were checked faulty. A faulty-only report remains available without claiming the rest work, and returns to the updated details on success. Reporting displays the total without editing it; corrections to the total happen only in Edit information.
+
 `useSharedFacilities(buildingId)` in `web/src/features/places/sharedFacilities.ts` holds the open building's list. Call its `updateState`, `move` and `remove` to save, so the map and the card show the change at once. Nothing older replaces what is shown: a refresh that started before a save finished is dropped, and a facility with a lower version than the one shown is kept as shown, so a state, a place or a removal never goes back.
 
 ## Database
@@ -226,7 +240,7 @@ Facilities                       FacilityEvents (rows are only ever added)
 ──────────                       ──────────────
 Id          uuid PK  ◄────────── FacilityId     uuid FK, indexed
 BuildingId  text, indexed        Id             bigint PK, identity
-FloorId     text                 Kind           text: added | state | moved | removed | undo
+FloorId     text                 Kind           text: added | state | moved | edited | removed | undo
 RoomId      text, null           Actor          text: student | team
 Type        text                 UndoesEventId  bigint, null, unique
 Name        varchar(60)          RequestId      uuid, null, unique
@@ -235,7 +249,7 @@ Lng, Lat    double precision     At             timestamptz
 Quantity    integer, 1–999       Version        integer: the facility's version after it
 Condition   text                 Before_Condition, Before_Presence,
 Presence    text                   Before_FaultyCount, Before_UpdatedAt,
-FaultyCount integer, null          Before_Removed, Before_RemovedAt,
+WorkingCount integer, null       FaultyCount integer, null          Before_Removed, Before_RemovedAt,
 UpdatedAt   timestamptz, null      Before_FloorId, Before_RoomId,
 Removed     boolean                Before_Lng, Before_Lat, Before_Quantity
 RemovedAt   timestamptz, null    After_... (the same values)
@@ -245,7 +259,7 @@ Version     integer
 - **`Facilities` holds the current state.** Reading the list needs no history. `Removed` and `RemovedAt` mark a removed facility or an undone addition; the row stays, so its history stays whole.
 - **`FacilityEvents` is the history.** Every addition, change and undo adds one row in the same transaction as the change to `Facilities`. `Before` and `After` record the state either side of the change, including the count, the time, whether the facility was removed and where it was, so an undo copies `Before` back exactly, and a retried save is answered from `After`.
 - **Older events keep their meaning.** Events saved before moves hold no position, and an undo of one leaves the position as it is. Events saved before groups hold no quantity or count; an undo of one treats the facility as one, with none faulty if it was working and no count otherwise.
-- **Rows saved before groups** became groups of one (`quantity` 1, `faultyCount` 0 if working, otherwise `null`: no count is made up). Each row's version, and each event's, counts its events so far.
+- **Rows saved before groups** became groups of one (`quantity` 1, `faultyCount` 0 if working, otherwise `null`: no count is made up). Each row's version, and each event's, counts its events so far. The additive `AddConfirmedWorkingCounts` migration adds nullable current/before/after working counts without inventing checked working units for old faulty reports.
 - **`UndoesEventId` is unique,** so the database itself stops one update being undone twice.
 - **`RequestId` is unique,** so one save is recorded once, however often it is retried. It is the app's `Idempotency-Key`. `RequestFingerprint` is a SHA-256 of what that save asked for, so a repeat is answered from it only when it asks for the same thing.
 - **Each change locks the facility's row** (`SELECT ... FOR UPDATE`), then checks the request ID, then the version, so two changes to one facility never interleave and a change made from an old version is refused.

@@ -33,7 +33,7 @@ it("loads a building's facilities, saying which types and that groups the app un
   const fetch = stubFetch(Response.json([facility]))
 
   await expect(listFacilities('T1')).resolves.toEqual([facility])
-  expect(fetch).toHaveBeenCalledWith('/api/buildings/T1/facilities?types=microwave,printer,vending,water,other&includeGroups=true', expect.anything())
+  expect(fetch).toHaveBeenCalledWith('/api/buildings/T1/facilities?types=microwave,printer,vending,water,other&includeGroups=true&includePartial=true', expect.anything())
 })
 
 it('skips a facility of a type the app does not know, so an older or newer API cannot break the whole list', async () => {
@@ -212,4 +212,18 @@ it('removes a whole group with its version and request ID, and reads the receipt
   expect(url).toBe(`/api/facilities/${facility.id}`)
   expect(init.method).toBe('DELETE')
   expect(init.headers).toEqual({ 'Idempotency-Key': REQUEST_ID, 'If-Match': '"3"' })
+})
+
+it('saves the corrected total and location in one versioned, idempotent request', async () => {
+  const corrected = { ...facility, quantity: 1, version: 4, state: { condition: 'unknown', presence: 'unknown', faultyCount: null, updatedAt: null } }
+  const fetch = stubFetch(Response.json(corrected))
+  const { editFacility } = await import('./facilities')
+  const edit = { quantity: 1, floorId: 'T1-2', roomId: null, point: [174.77, -36.85] as [number, number] }
+  await expect(editFacility(facility.id, 3, edit, REQUEST_ID)).resolves.toEqual(corrected)
+  const [url, init] = fetch.mock.calls[0]
+  expect(url).toBe(`/api/facilities/${facility.id}`)
+  expect(init.method).toBe('PATCH')
+  expect(JSON.parse(init.body)).toEqual(edit)
+  expect(init.headers['If-Match']).toBe('"3"')
+  expect(init.headers['Idempotency-Key']).toBe(REQUEST_ID)
 })

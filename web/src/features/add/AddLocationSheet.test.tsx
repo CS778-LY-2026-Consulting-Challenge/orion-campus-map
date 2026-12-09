@@ -58,4 +58,17 @@ describe('records already at this spot', () => {
     expect(relatedRecords([corridor], location, 'microwave', 'Microwave')).toEqual([corridor])
     expect(relatedRecords([corridor], { ...location, point: [174.701, -36.8] }, 'microwave', 'Microwave')).toEqual([])
   })
+
+  it.each([
+    ['printer', 'Printer'], ['vending', 'Vending machine'],
+  ] as const)('finds %s duplicates when entered under Other', (type, name) => {
+    const record = { ...existing, type, name }
+    expect(relatedRecords([record], record, 'other', `  ${name.toUpperCase()}  `)).toEqual([record])
+  })
+
+  it('keeps different Other names separate', () => {
+    const record: Facility = { ...existing, type: 'other', name: 'Charging station' }
+    expect(relatedRecords([record], record, 'other', ' charging STATION ')).toEqual([record])
+    expect(relatedRecords([record], record, 'other', 'Binding machine')).toEqual([])
+  })
 })

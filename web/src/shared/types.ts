@@ -90,7 +90,7 @@ export type FacilityType = z.infer<typeof facilityTypeSchema>
 
 export const facilityStateSchema = z.object({
   /** Can it be used. For a group, not-working means some were found not working, not all. */
-  condition: z.enum(['unknown', 'working', 'not-working']),
+  condition: z.enum(['unknown', 'working', 'partial', 'not-working']),
   /** Is it there. Floor progress (#177) counts present or absent as known. */
   presence: z.enum(['unknown', 'present', 'absent']),
   /**
@@ -98,6 +98,8 @@ export const facilityStateSchema = z.object({
    * some do not, null when nobody counted. The rest are not known to work.
    */
   faultyCount: z.number().int().min(0).nullable(),
+  /** Checked working units in a partial report. Missing on older APIs and snapshots. */
+  workingCount: z.number().int().min(1).nullable().optional(),
   /** UTC time of the latest report, as an ISO string; null when nobody has reported. A move leaves it as it is. */
   updatedAt: z.iso.datetime().nullable(),
   /** Reserved for Sprint 3; nothing shows these in Sprint 2. */
@@ -117,7 +119,7 @@ export const facilitySchema = z.object({
   name: z.string(),
   /** Short factual description. Accessibility claims only from official or team-checked data (#77). */
   details: z.string().nullable(),
-  /** How many alike facilities this record holds, such as eight microwaves in one kitchen. Fixed once added. */
+  /** How many alike facilities this record holds, such as eight microwaves in one kitchen. Correctable in Edit information. */
   quantity: z.number().int().min(1),
   /**
    * Goes up with every saved change. A change sends the version it was made
@@ -126,7 +128,10 @@ export const facilitySchema = z.object({
    */
   version: z.number().int().min(1),
   state: facilityStateSchema,
-})
+}).refine(({ quantity, state }) => state.condition !== 'partial' || (
+  state.presence === 'present' && state.workingCount != null && state.faultyCount !== null
+  && state.workingCount < quantity && state.workingCount + state.faultyCount <= quantity
+), { message: 'Partial availability needs checked counts that fit the total.', path: ['state'] })
 export type Facility = z.infer<typeof facilitySchema>
 
 // ------------------------------------------------------- saving (#104, #105)
@@ -139,6 +144,7 @@ export const MAX_QUANTITY = 999
 export const initialStateSchema = z.discriminatedUnion('condition', [
   z.object({ condition: z.literal('unknown'), faultyCount: z.null() }),
   z.object({ condition: z.literal('working'), faultyCount: z.literal(0) }),
+  z.object({ condition: z.literal('partial'), faultyCount: z.number().int().min(0), workingCount: z.number().int().min(1) }),
   z.object({ condition: z.literal('not-working'), faultyCount: z.number().int().min(1) }),
 ])
 export type InitialState = z.infer<typeof initialStateSchema>
@@ -158,7 +164,7 @@ export const newFacilitySchema = z.object({
   details: z.string().trim().max(200).nullable(),
   quantity: z.number().int().min(1).max(MAX_QUANTITY),
   initialState: initialStateSchema,
-}).refine((facility) => (facility.initialState.faultyCount ?? 0) <= facility.quantity, {
+}).refine((facility) => (facility.initialState.faultyCount ?? 0) + (facility.initialState.condition === 'partial' ? facility.initialState.workingCount : 0) <= facility.quantity && (facility.initialState.condition !== 'partial' || facility.initialState.workingCount < facility.quantity), {
   message: 'More cannot be not working than there are.',
   path: ['initialState', 'faultyCount'],
 })
@@ -170,10 +176,15 @@ export type NewFacility = z.infer<typeof newFacilitySchema>
  */
 export const stateChangeSchema = z.discriminatedUnion('condition', [
   z.object({ condition: z.literal('working'), presence: z.literal('present'), faultyCount: z.literal(0) }),
+  z.object({ condition: z.literal('partial'), presence: z.literal('present'), faultyCount: z.number().int().min(0), workingCount: z.number().int().min(1) }),
   z.object({ condition: z.literal('not-working'), presence: z.literal('present'), faultyCount: z.number().int().min(1) }),
   z.object({ condition: z.literal('unknown'), presence: z.literal('absent'), faultyCount: z.null() }),
 ])
 export type StateChange = z.infer<typeof stateChangeSchema>
+
+/** Total and location are corrected in one save; a changed total needs a fresh report. */
+export const facilityEditSchema = z.object({ quantity: newFacilitySchema.shape.quantity, floorId: z.string(), roomId: z.string().nullable(), point: lngLatSchema })
+export type FacilityEdit = z.infer<typeof facilityEditSchema>
 
 /** The server's answer to a removal. */
 export const removalReceiptSchema = z.object({
@@ -184,7 +195,7 @@ export const removalReceiptSchema = z.object({
 })
 export type RemovalReceipt = z.infer<typeof removalReceiptSchema>
 
-const stateValuesSchema = facilityStateSchema.pick({ condition: true, presence: true, faultyCount: true })
+const stateValuesSchema = facilityStateSchema.pick({ condition: true, presence: true, faultyCount: true, workingCount: true })
 
 /** One saved update, as the team sees it in the recent-updates list (#148). */
 export const facilityUpdateSchema = z.object({
@@ -192,7 +203,7 @@ export const facilityUpdateSchema = z.object({
   facilityId: z.string(),
   facilityName: z.string(),
   /** An undo restores the values from before the update it undoes. */
-  kind: z.enum(['added', 'state', 'moved', 'removed', 'undo']),
+  kind: z.enum(['added', 'state', 'moved', 'edited', 'removed', 'undo']),
   /** Null for a newly added facility. */
   previous: stateValuesSchema.nullable(),
   /** Null when a facility is removed, or its addition undone, which takes it off the map for everyone. */

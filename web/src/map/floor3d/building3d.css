@@ -686,3 +686,40 @@
 .b3d-label:not(.is-selected, .is-match) small { display: none; }
 
 .b3d-facility:hover .b3d-room-tooltip, .b3d-facility:focus-visible .b3d-room-tooltip { display: block; }
+
+.b3d-badge.is-partial, .b3d-badge.is-faulty { background: var(--state-uncertain); color: var(--state-uncertain-ink); }
+
+
+.b3d-full-navigation { display: contents; }
+.b3d-compact-navigation { display: none; }
+
+@media (max-width: 760px) {
+  .b3d.is-compact .b3d-full-navigation { display: none; }
+  .b3d.is-compact .b3d-compact-navigation {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+  }
+  .b3d.is-compact .b3d-bar { padding: 4px 8px; }
+  .b3d-floor-disclosure {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    min-height: var(--tap-min);
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--brand-plum);
+    cursor: pointer;
+  }
+  .b3d-floor-disclosure > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .b3d-floor-disclosure strong { white-space: nowrap; }
+  .b3d-floor-disclosure > svg { margin-left: auto; flex: none; }
+  .b3d.is-compact:not(.floors-expanded) .b3d-side { display: none; }
+  .b3d.has-facility-task .b3d-scene,
+  .b3d.has-facility-task .b3d-gestures { display: none; }
+}

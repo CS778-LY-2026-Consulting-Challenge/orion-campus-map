@@ -21,7 +21,7 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
     static object NewWater(string floorId = "315-1", string? roomId = null, string name = "Drinking water") =>
         new { type = "water", floorId, roomId, point = new[] { 174.77, -36.85 }, name, details = (string?)null };
 
-    static object NewMicrowaves(int quantity, string condition = "unknown", int? faultyCount = null) => new
+    static object NewMicrowaves(int quantity, string condition = "unknown", int? faultyCount = null, int? workingCount = null) => new
     {
         type = "microwave",
         floorId = "315-1",
@@ -30,7 +30,7 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         name = "Microwave",
         details = (string?)null,
         quantity,
-        initialState = new { condition, faultyCount },
+        initialState = new { condition, faultyCount, workingCount },
     };
 
     static readonly object Working = new { condition = "working", presence = "present", faultyCount = 0 };
@@ -50,7 +50,7 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
     async Task<JsonElement[]> List(string? types = AllTypes, bool includeGroups = true) =>
         (await client.GetFromJsonAsync<JsonElement[]>(
             "/api/buildings/315/facilities" + (types is null ? "" : $"?types={types}")
-            + (includeGroups ? (types is null ? "?" : "&") + "includeGroups=true" : "")))!;
+            + (includeGroups ? (types is null ? "?" : "&") + "includeGroups=true" : "") + (includeGroups ? "&includePartial=true" : "")))!;
 
     async Task<JsonElement> Listed(string id) => (await List()).Single(f => Text(f, "id") == id);
 
@@ -742,4 +742,160 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         Assert.Equal(HttpStatusCode.Unauthorized, (await Undo(updateId, "wrong")).StatusCode);
         Assert.Single(await List());
     }
+    static object EditValues(int quantity, string floorId = "315-1", string? roomId = "315-1/315-101") =>
+        new { quantity, floorId, roomId, point = new[] { 174.77, -36.85 } };
+
+    Task<HttpResponseMessage> Edit(string id, object values, int? version = null, Guid? requestId = null) =>
+        Send(HttpMethod.Patch, $"/api/facilities/{id}", values, id, version, requestId);
+
+    [Theory]
+    [InlineData(1, 8, 0)]
+    [InlineData(8, 1, 2)]
+    public async Task Correcting_the_total_invalidates_the_report_and_undo_restores_it(int oldTotal, int newTotal, int faulty)
+    {
+        var added = await Add(NewMicrowaves(oldTotal, faulty == 0 ? "working" : "not-working", faulty));
+        var id = Text(added, "id");
+        var previousTime = Text(State(added), "updatedAt");
+
+        var response = await Edit(id, EditValues(newTotal, "315-2", null));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var changed = await Listed(id);
+        Assert.Equal(newTotal, Number(changed, "quantity"));
+        Assert.Equal("315-2", Text(changed, "floorId"));
+        Assert.Equal("unknown", Text(State(changed), "condition"));
+        Assert.Equal("unknown", Text(State(changed), "presence"));
+        Assert.Null(Faulty(changed));
+        Assert.Equal(JsonValueKind.Null, State(changed).GetProperty("updatedAt").ValueKind);
+        Assert.Equal(2, Number(changed, "version"));
+        var events = await Updates();
+        Assert.Equal(2, events.Length);
+        Assert.Equal("edited", Text(events[0], "kind"));
+        Assert.Equal(HttpStatusCode.NoContent, (await Undo(Text(events[0], "id"))).StatusCode);
+        var restored = await Listed(id);
+        Assert.Equal(oldTotal, Number(restored, "quantity"));
+        Assert.Equal("315-1", Text(restored, "floorId"));
+        Assert.Equal(faulty, Faulty(restored));
+        Assert.Equal(previousTime, Text(State(restored), "updatedAt"));
+        Assert.Equal(3, Number(restored, "version"));
+    }
+
+    [Fact]
+    public async Task Editing_only_the_location_preserves_the_report_and_an_unchanged_edit_records_nothing()
+    {
+        var added = await Add(NewMicrowaves(8, "not-working", 2));
+        var id = Text(added, "id");
+        Assert.Equal(HttpStatusCode.OK, (await Edit(id, EditValues(8))).StatusCode);
+        Assert.Single(await Updates());
+        Assert.Equal(HttpStatusCode.OK, (await Edit(id, EditValues(8, "315-2", null))).StatusCode);
+        var changed = await Listed(id);
+        Assert.Equal(2, Faulty(changed));
+        Assert.Equal(Text(State(added), "updatedAt"), Text(State(changed), "updatedAt"));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1000)]
+    public async Task Invalid_edit_totals_are_refused_without_changing_the_location(int quantity)
+    {
+        var id = Text(await Add(NewMicrowaves(8)), "id");
+        Assert.Equal(HttpStatusCode.BadRequest, (await Edit(id, EditValues(quantity, "315-2", null))).StatusCode);
+        Assert.Equal("315-1", Text(await Listed(id), "floorId"));
+        Assert.Single(await Updates());
+    }
+
+    [Fact]
+    public async Task Edits_require_a_version_and_reject_stale_versions_invalid_locations_and_removed_records()
+    {
+        var id = Text(await Add(NewMicrowaves(8)), "id");
+        Assert.Equal(HttpStatusCode.PreconditionRequired, (await client.PatchAsJsonAsync($"/api/facilities/{id}", EditValues(1))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Edit(id, EditValues(1, "999-1", null))).StatusCode);
+        await Report(id, Working);
+        Assert.Equal(HttpStatusCode.PreconditionFailed, (await Edit(id, EditValues(1), version: 1)).StatusCode);
+        Assert.Equal(8, Number(await Listed(id), "quantity"));
+        await Remove(id);
+        Assert.Equal(HttpStatusCode.NotFound, (await Edit(id, EditValues(1), version: 3)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_retried_edit_replays_its_original_answer_after_a_new_report_and_rejects_a_changed_body()
+    {
+        var id = Text(await Add(NewMicrowaves(1, "working", 0)), "id");
+        var key = Guid.NewGuid();
+        var first = await Edit(id, EditValues(8), version: 1, requestId: key);
+        await Report(id, NotWorking(2));
+        var retry = await Edit(id, EditValues(8), version: 1, requestId: key);
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        Assert.Equal(await first.Content.ReadAsStringAsync(), await retry.Content.ReadAsStringAsync());
+        Assert.Equal(3, (await Updates()).Length);
+        Assert.Equal(2, Faulty(await Listed(id)));
+        Assert.Equal(HttpStatusCode.Conflict, (await Edit(id, EditValues(7), version: 1, requestId: key)).StatusCode);
+    }
+
+    static object PartlyWorking(int working, int faulty = 0) => new
+    {
+        condition = "partial",
+        presence = "present",
+        workingCount = working,
+        faultyCount = faulty,
+    };
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task Partial_reports_keep_confirmed_working_and_faulty_counts_without_guessing_the_rest(int faulty)
+    {
+        var id = Text(await Add(NewMicrowaves(8)), "id");
+        var key = Guid.NewGuid();
+        var first = await Report(id, PartlyWorking(6, faulty), version: 1, requestId: key);
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        var saved = await Listed(id);
+        Assert.Equal("partial", Text(State(saved), "condition"));
+        Assert.Equal(6, Number(State(saved), "workingCount"));
+        Assert.Equal(faulty, Faulty(saved));
+        await Report(id, Working);
+        var retry = await Report(id, PartlyWorking(6, faulty), version: 1, requestId: key);
+        Assert.Equal(await first.Content.ReadAsStringAsync(), await retry.Content.ReadAsStringAsync());
+        Assert.Equal(3, (await Updates()).Length);
+        Assert.Equal(HttpStatusCode.Conflict, (await Report(id, PartlyWorking(5, faulty), version: 1, requestId: key)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(0, 2)]
+    [InlineData(-1, 2)]
+    [InlineData(8, 0)]
+    [InlineData(6, 3)]
+    [InlineData(6, -1)]
+    public async Task Partial_counts_must_be_positive_within_the_group_and_never_exceed_the_total(int working, int faulty)
+    {
+        var id = Text(await Add(NewMicrowaves(8)), "id");
+        Assert.Equal(HttpStatusCode.BadRequest, (await Report(id, PartlyWorking(working, faulty))).StatusCode);
+        Assert.Single(await Updates());
+    }
+
+    [Fact]
+    public async Task A_partial_addition_and_its_history_survive_move_undo_and_count_corrections()
+    {
+        var id = Text(await Add(NewMicrowaves(8, "partial", 2, 6)), "id");
+        Assert.Equal(6, Number(State(await Listed(id)), "workingCount"));
+        await Move(id, Location("315-2", null, 174.78, -36.86));
+        Assert.Equal(6, Number(State(await Listed(id)), "workingCount"));
+        await Edit(id, EditValues(1));
+        Assert.Equal(JsonValueKind.Null, State(await Listed(id)).GetProperty("workingCount").ValueKind);
+        Assert.Equal(HttpStatusCode.NoContent, (await Undo(Text((await Updates())[0], "id"))).StatusCode);
+        var restored = await Listed(id);
+        Assert.Equal(8, Number(restored, "quantity"));
+        Assert.Equal(6, Number(State(restored), "workingCount"));
+        Assert.Equal(2, Faulty(restored));
+    }
+
+    [Fact]
+    public async Task Older_pages_that_do_not_understand_partial_states_are_not_sent_them()
+    {
+        await Add(NewMicrowaves(8, "partial", 2, 6));
+        Assert.Single(await List());
+        var older = await client.GetFromJsonAsync<JsonElement[]>("/api/buildings/315/facilities?types=microwave&includeGroups=true");
+        Assert.Empty(older!);
+    }
+
 }

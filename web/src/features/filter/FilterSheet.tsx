@@ -12,10 +12,10 @@ import '../places/place-details.css'
 import './filter.css'
 
 const stateWords: Record<ShownState, string> = {
-  working: 'Working', 'not-working': 'Not working', unknown: 'Unknown', absent: 'Not there',
+  working: 'Working', partial: 'Partly available', 'not-working': 'Not working', unknown: 'Unknown', absent: 'Not there',
 }
 const stateIcons: Record<ShownState, IconName> = {
-  working: 'working', 'not-working': 'notWorking', unknown: 'unknown', absent: 'absent',
+  working: 'working', partial: 'partial', 'not-working': 'notWorking', unknown: 'unknown', absent: 'absent',
 }
 
 type Props = {
@@ -101,8 +101,8 @@ function Picker({ building, facilities, choice, headingRef, onApply, onClose }: 
         ))}
         <label className="filter-switch">
           <span className="filter-type-text">
-            <strong>Only facilities marked Working</strong>
-            <small>Hides Not working, Unknown and Not there. Rooms always show.</small>
+            <strong>Has working devices</strong>
+            <small>Includes partly available groups. Rooms always show.</small>
           </span>
           <input type="checkbox" role="switch" checked={draft.onlyWorking}
             onChange={() => setDraft({ ...draft, onlyWorking: !draft.onlyWorking })} />
@@ -142,12 +142,12 @@ function Results({ building, choice, results, headingRef, onChange, onEdit, onOp
             <Icon name={option.icon} size={16} />{option.label}<Icon name="close" size={14} />
           </button>
         ))}
-        {choice.onlyWorking && <span className="filter-chip is-static">Working only</span>}
+        {choice.onlyWorking && <span className="filter-chip is-static">Has working devices</span>}
         <button type="button" className="filter-chip is-edit" onClick={onEdit}><Icon name="filter" size={16} />Edit</button>
       </div>
       <div className="place-sheet-scroll" role="region" aria-label="Places that matched" tabIndex={0}>
         {results.length === 0 ? (
-          <p className="filter-empty">No places with {chosen} in {building.building.name}{choice.onlyWorking ? ' are marked Working' : ''}. Try other choices{choice.onlyWorking ? ', or show all states' : ''}.</p>
+          <p className="filter-empty">No places with {chosen} in {building.building.name}{choice.onlyWorking ? ' have confirmed working devices' : ''}. Try other choices{choice.onlyWorking ? ', or show all states' : ''}.</p>
         ) : (
           <ul className="filter-results">
             {results.map((place) => (

@@ -18,7 +18,8 @@ import { NO_FILTER, chosenCount, filterPlaces, type FilterChoice, type PlaceResu
 import { FilterSheet } from './features/filter/FilterSheet'
 import { useAddFacilityFlow } from './features/add/useAddFacilityFlow'
 import { AddLocationSheet, type AddEntry } from './features/add/AddLocationSheet'
-import { MoveFacilitySheet } from './features/places/MoveFacilitySheet'
+import { ContributionCelebration } from './features/contributions/ContributionCelebration'
+import { EditFacilitySheet } from './features/places/EditFacilitySheet'
 import type { BuildingData, MapSelection, PickedLocation } from './shared/types'
 
 // The pilot building, Kate Edger Information Commons (#79): the MVP's 3D
@@ -63,16 +64,24 @@ function App() {
   const showingDetails = details !== null && place?.showDetails === true
   // A short thanks after a facility is added, moved or removed.
   const [notice, setNotice] = useState<string | null>(null)
+  const [celebration, setCelebration] = useState<{ id: number; kind: 'added' | 'updated' } | null>(null)
+  const celebrationId = useRef(0)
+  const finishCelebration = useCallback(() => setCelebration(null), [])
+  const celebrate = (kind: 'added' | 'updated') => {
+    celebrationId.current += 1
+    setCelebration({ id: celebrationId.current, kind })
+    setNotice(null)
+  }
   useEffect(() => {
     if (notice === null) return
     const timer = window.setTimeout(() => setNotice(null), 4500)
     return () => window.clearTimeout(timer)
   }, [notice])
-  // A facility being moved (#261): a tap on the floor picks its new spot.
-  const [moving, setMoving] = useState<{ facilityId: string; location: PickedLocation | null; locked: boolean } | null>(null)
-  // Gone if someone else removed it meanwhile; moving then stops.
-  const movingFacility = moving && facilities.find((facility) => facility.id === moving.facilityId)
-  const isMoving = Boolean(movingFacility)
+  // An edit keeps its quantity draft while the map can pick a corrected location.
+  const [editing, setEditing] = useState<{ facilityId: string; location: PickedLocation | null; locked: boolean; picking: boolean } | null>(null)
+  // Gone if someone else removed it meanwhile; editing then stops.
+  const editingFacility = editing && facilities.find((facility) => facility.id === editing.facilityId)
+  const isEditing = Boolean(editingFacility)
   // The filter (#160): rooms and facility types, chosen on the campus map or in 3D.
   const [filter, setFilter] = useState<FilterChoice>(NO_FILTER)
   const filterCount = chosenCount(filter)
@@ -152,7 +161,7 @@ function App() {
   const startAdding = (location: PickedLocation | null, entry: AddEntry) => {
     setReturnRoom(null)
     setNotice(null)
-    setMoving(null)
+    setEditing(null)
     setCategoryHighlights([])
     startAddFlow(location, entry)
     setFilterOpen(false)
@@ -164,13 +173,14 @@ function App() {
     setCategoryHighlights([])
     setRequestedFloorId(null)
     setOpen(null)
+    setCelebration(null)
     setBuilding(null)
     setBuildingError(false)
     setEntryStage('preparing')
     setPlace(null)
     setFilterOpen(false)
     closeAdding()
-    setMoving(null)
+    setEditing(null)
   }
 
   const openResult = (result: PlaceResult) => {
@@ -237,26 +247,30 @@ function App() {
             facilities={facilities}
             selected={selected}
             requestedFloorId={requestedFloorId}
-            overviewObscured={adding || isMoving || showingDetails || filterOpen}
+            facilityTaskOpen={isEditing || (showingDetails && details?.kind === 'facility')}
+            overviewObscured={adding || isEditing || showingDetails || filterOpen}
             onShowOverview={() => {
               closeAdding()
-              setMoving(null)
+              setEditing(null)
               setPlace(null)
               setReturnRoom(null)
               setFilterOpen(false)
             }}
             highlightedFacilityIds={highlightedFacilityIds}
             onSelect={(selection) => {
+              // Floor navigation clears the old editor, except while choosing
+              // a new location: that floor change belongs to the same draft.
+              setEditing((current) => current?.picking && selection === null ? current : null)
               setReturnRoom(categoryHighlights.length && place?.selection.kind === 'room' ? place.selection : null)
               setPlace(selection === null ? null : { selection, showDetails: true })
             }}
-            pickingLocation={adding || isMoving}
-            pickedLocation={moving && isMoving ? moving.location : picked}
-            pickLabel={isMoving ? 'New position' : undefined}
-            interactionLocked={addLocked || (isMoving && moving?.locked === true)}
+            pickingLocation={adding || (isEditing && editing?.picking === true)}
+            pickedLocation={editing && isEditing ? editing.picking ? editing.location : null : picked}
+            pickLabel={isEditing ? 'New position' : undefined}
+            interactionLocked={addLocked || (isEditing && editing?.locked === true)}
             onPickLocation={(location) => {
-              if (isMoving) {
-                setMoving((current) => current && !current.locked ? { ...current, location } : current)
+              if (isEditing) {
+                setEditing((current) => current && current.picking && !current.locked ? { ...current, location } : current)
                 return
               }
               if (addLocked) return
@@ -264,7 +278,7 @@ function App() {
                 if (canAddHere) startAdding(location, 'pick')
               } else setPicked(location)
             }}
-            addOpen={adding || isMoving}
+            addOpen={adding || isEditing}
             onAddFacility={canAddHere ? () => startAdding(null, 'pick') : undefined}
             onReady={revealBuilding}
             onError={showBuildingError}
@@ -283,7 +297,7 @@ function App() {
               }
               setFilterOpen(true)
               closeAdding()
-              setMoving(null)
+              setEditing(null)
               setPlace((p) => p && { ...p, showDetails: false })
             }}
             renderFloorInfo={(floorId) => (
@@ -304,22 +318,25 @@ function App() {
               onSelect={(id) => { enterFloor(); setPlace({ selection: { kind: 'facility', id }, showDetails: true }) }}
               onHighlight={(ids) => { enterFloor(); setCategoryHighlights(ids) }} onClose={dismiss}
               >{mapActions}</FloorOverviewSheet>}
-            renderPlaceDetails={(mapActions) => moving && movingFacility ? (
-              <MoveFacilitySheet key={movingFacility.id} building={building} facility={movingFacility} location={moving.location}
-                onLockChange={(locked) => setMoving((current) => current && { ...current, locked })}
+            renderPlaceDetails={(mapActions) => editing && editingFacility ? (
+              <EditFacilitySheet key={editingFacility.id} building={building} facility={editingFacility} location={editing.location} picking={editing.picking}
+                onStartPicking={() => setEditing((current) => current && { ...current, picking: true })}
+                onFinishPicking={() => setEditing((current) => current && { ...current, picking: false })}
+                onCancelPicking={(location) => setEditing((current) => current && { ...current, picking: false, location })}
+                onLockChange={(locked) => setEditing((current) => current && { ...current, locked })}
                 onClose={() => {
                   // Cancelling goes back to the facility's card, as it was.
-                  setMoving(null)
-                  setPlace({ selection: { kind: 'facility', id: movingFacility.id }, showDetails: true })
+                  setEditing(null)
+                  setPlace({ selection: { kind: 'facility', id: editingFacility.id }, showDetails: true })
                 }}
-                onSave={async (location, version, requestId) => {
-                  await shared.move(movingFacility.id, version, location, requestId)
-                  setMoving(null)
-                  setNotice('Moved for everyone. Thanks!')
-                  setPlace({ selection: { kind: 'facility', id: movingFacility.id }, showDetails: true })
+                onSave={async (values, version, requestId) => {
+                  await shared.edit(editingFacility.id, version, values, requestId)
+                  setEditing(null)
+                  setNotice(values.quantity !== editingFacility.quantity ? 'Total corrected. Please report usage again.' : 'Information updated. Thanks!')
+                  setPlace({ selection: { kind: 'facility', id: editingFacility.id }, showDetails: true })
                 }}>
                 {mapActions}
-              </MoveFacilitySheet>
+              </EditFacilitySheet>
             ) : adding ? (
               <AddLocationSheet building={building} location={picked} entry={addEntry} facilities={facilities}
                 onTypeChange={setAddType} onLockChange={setAddLocked} onPick={setPicked} onClose={closeAdding}
@@ -330,7 +347,7 @@ function App() {
                 onSaved={(facility) => {
                 shared.acceptAddition(facility)
                 closeAdding()
-                setNotice('Thanks for helping! Your facility was saved.')
+                celebrate('added')
                 setPlace({ selection: { kind: 'facility', id: facility.id }, showDetails: true })
               }}>
                 {mapActions}
@@ -351,12 +368,15 @@ function App() {
                   startAdding({ floorId: item.floorId, roomId: details.kind === 'room' ? item.id : details.room?.id ?? null, point: item.point }, 'form')
                 } : undefined}
                 onUpdateState={details.kind === 'facility'
-                  ? (change, version, requestId) => shared.updateState(details.item.id, version, change, requestId)
+                  ? async (change, version, requestId) => {
+                    await shared.updateState(details.item.id, version, change, requestId)
+                    celebrate('updated')
+                  }
                   : undefined}
-                onMove={details.kind === 'facility' && canAddHere ? () => {
+                onEdit={details.kind === 'facility' && canAddHere ? () => {
                   setFilterOpen(false)
                   setPlace({ ...place, showDetails: false })
-                  setMoving({ facilityId: details.item.id, location: null, locked: false })
+                  setEditing({ facilityId: details.item.id, location: null, locked: false, picking: false })
                 } : undefined}
                 onRemove={details.kind === 'facility' && canAddHere ? async (version, requestId) => {
                   await shared.remove(details.item.id, version, requestId)
@@ -373,6 +393,7 @@ function App() {
           />
         </div>
       )}
+      {celebration && open !== null && <ContributionCelebration key={celebration.id} kind={celebration.kind} onDone={finishCelebration} />}
       {notice && open !== null && <p className="add-success" role="status">{notice}</p>}
       {open !== null && entryStage !== 'visible' && (
         <BuildingTransition failed={buildingError} revealing={entryStage === 'revealing'} onBack={close3D} />

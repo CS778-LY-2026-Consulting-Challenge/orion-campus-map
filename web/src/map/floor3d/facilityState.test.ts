@@ -39,3 +39,9 @@ it('explains every state in the key, and Unknown says there are no reports rathe
   for (const s of MARKER_STATES) expect(markerStateMeanings[s]).toBeTruthy()
   expect(markerStateMeanings.unknown).toBe('No reports yet')
 })
+
+it('uses separate markers for confirmed partial availability and faulty-only observations', () => {
+  expect(markerState({ ...state('partial', 'present'), workingCount: 6, faultyCount: 2 }, 8)).toBe('partial')
+  expect(markerState({ ...state('not-working', 'present'), faultyCount: 2 }, 8)).toBe('faulty')
+  expect(markerState({ ...state('not-working', 'present'), faultyCount: 8 }, 8)).toBe('not-working')
+})

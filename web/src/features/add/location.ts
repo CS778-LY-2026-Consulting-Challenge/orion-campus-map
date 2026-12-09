@@ -1,5 +1,6 @@
 // How a picked location reads in the add sheet (#168).
 import type { BuildingData, Facility, FacilityType, PickedLocation } from '../../shared/types'
+import { canonicalFacilityType } from '../../shared/facilityType'
 import { placeName } from '../filter/filter'
 
 /** "Floor 2 · Study commons (315-231)", or open floor when no room is under the pin. */
@@ -12,9 +13,10 @@ export function describeLocation(building: BuildingData, { floorId, roomId }: Pi
 
 /** Records of the same kind already at this spot: same type (and name, for Other), floor, and room, or within 4 metres outside rooms. */
 export function relatedRecords(facilities: Facility[], location: PickedLocation, type: FacilityType, name: string) {
+  const canonical = canonicalFacilityType(type, name)
   return facilities.filter((item) =>
-    item.type === type
-    && (type !== 'other' || item.name.trim().toLowerCase() === name.trim().toLowerCase())
+    item.type === canonical
+    && (canonical !== 'other' || item.name.trim().toLowerCase() === name.trim().toLowerCase())
     && item.floorId === location.floorId
     && (location.roomId !== null
       ? item.roomId === location.roomId

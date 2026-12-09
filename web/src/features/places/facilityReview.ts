@@ -7,6 +7,7 @@ export type ReviewReason = 'overdue' | 'unknown'
 export function facilityReviewReason(facility: Facility, now: number): ReviewReason | null {
   const { updatedAt, presence, condition } = facility.state
   if (updatedAt !== null && now - Date.parse(updatedAt) > REVIEW_AFTER_MS) return 'overdue'
+  if (condition === 'partial' && (facility.state.workingCount ?? 0) + (facility.state.faultyCount ?? 0) < facility.quantity) return 'unknown'
   if (updatedAt === null || presence === 'unknown' || (presence === 'present' && condition === 'unknown')) return 'unknown'
   return null
 }

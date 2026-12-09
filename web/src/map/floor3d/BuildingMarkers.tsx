@@ -69,7 +69,7 @@ export function BuildingMarkers({ map, frame, scene, floors, facilities, focus, 
       .map((x): Marker => ({
         key: `f:${x.id}`, f: floorIndex.get(x.floorId)!, xy: frame.toLocal(x.point), lift: 2.2, text: x.quantity > 1 ? `${x.name} ×${x.quantity}` : x.name, area: Infinity,
         pinned: selected?.kind === 'facility' && selected.id === x.id,
-        highlighted: highlighted.has(x.id), facility: { id: x.id, type: x.type, state: markerState(x.state) },
+        highlighted: highlighted.has(x.id), facility: { id: x.id, type: x.type, state: markerState(x.state, x.quantity) },
       }))
     // Explicit intent takes priority; quiet wayfinding icons precede background names.
     const rank = (marker: Marker) => marker.pick ? 6 : marker.pinned ? 5 : marker.matched || marker.highlighted ? 4 : marker.wayfinding ? 3 : marker.facility ? 2 : 1

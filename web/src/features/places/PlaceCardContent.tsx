@@ -1,11 +1,11 @@
 import { roomWayfinding } from '../../shared/roomPresentation'
 import { useNow } from './useNow'
 import { Icon } from '../../shared/brand'
-import type { Building, Facility } from '../../shared/types'
+import type { Building } from '../../shared/types'
 import type { PlaceDetails } from './placeDetails'
 import { reportSummary, updatedLabel } from './updateChoices'
+import { markerState, markerStateIcons } from '../../map/floor3d/facilityState'
 import { facilityReviewReason } from './facilityReview'
-import { StatusLabel } from './StatusLabel'
 
 export function PlaceCardContent({ details, building, typeLabel, expanded }: {
   details: PlaceDetails
@@ -15,16 +15,13 @@ export function PlaceCardContent({ details, building, typeLabel, expanded }: {
 }) {
   const now = useNow()
   const { item, floor } = details
-  const wayfinding = details.kind === 'room' ? roomWayfinding(details.item) : null
   const room = details.kind === 'room' ? details.item : details.room
+  const roomCode = room?.code ?? 'Open floor area'
+  const wayfinding = details.kind === 'room' ? roomWayfinding(details.item) : null
+  const report = details.kind === 'facility' ? reportSummary(details.item) : null
   const state = details.kind === 'facility' ? details.item.state : null
   const review = details.kind === 'facility' ? facilityReviewReason(details.item, now) : null
-  const condition = state?.condition ?? 'unknown'
-  const presence = state?.presence ?? 'unknown'
-  const unreported = condition === 'unknown' && presence === 'unknown'
-  const updatedAt = unreported ? null : state?.updatedAt
-  const roomCode = room?.code ?? 'No room code'
-  const factsHeading = details.kind === 'facility' ? 'Facility details' : 'About this room'
+  const reportIcon = details.kind === 'facility' ? markerStateIcons[markerState(details.item.state, details.item.quantity)] : 'unknown'
 
   return (
     <>
@@ -35,24 +32,20 @@ export function PlaceCardContent({ details, building, typeLabel, expanded }: {
         </span>
       </p>
       {wayfinding && <p className="place-room-type"><Icon name={wayfinding.icon} size={22} /><strong>{typeLabel}</strong><span>From the University map</span></p>}
-      {details.kind === 'facility' && <><p className="place-report-heading">Latest report</p>{!expanded && unreported && <p className="place-status-summary">Condition and presence unknown</p>}
-      <div className="place-states">
-        <StatusLabel label="Condition" value={condition} group={details.item.quantity > 1} />
-        <StatusLabel label="Presence" value={presence} />
-      </div>
-      {details.kind === 'facility' && details.item.quantity > 1 && <GroupReport facility={details.item} />}
-      {updatedAt && <p className="place-updated">Last updated <time dateTime={updatedAt}>{updatedLabel(updatedAt, now)}</time></p>}
-      <p className={`place-report-freshness${review ? '' : ' is-current'}`} aria-label="Information freshness">
-        <strong>{review ? 'Needs update' : 'Recently checked'}</strong>
-        {review && <span>{review === 'overdue' ? 'Last report is over 24 hours old' : 'Status needs confirmation'}</span>}
-      </p>
-      </>}
-      <p className={item.details === null ? 'place-description place-description--empty' : 'place-description'}>
+      {report && <div className={`facility-latest-report facility-latest-report--${reportIcon}`}>
+        <Icon name={reportIcon} size={23} />
+        <div><span className="facility-report-label">Latest report</span>
+          <strong>{report.headline}</strong>
+          {report.rest && <span>{report.rest}</span>}
+          {state?.updatedAt && <small><time dateTime={state.updatedAt}>{updatedLabel(state.updatedAt, now)}</time>{review === 'overdue' && ' · Needs update'}</small>}
+        </div>
+      </div>}
+      {(item.details !== null || details.kind === 'room') && <p className="place-description">
         {item.details ?? 'No details recorded yet.'}
-      </p>
+      </p>}
       {expanded && (
-        <section className="place-facts" aria-label={factsHeading}>
-          <h3>{factsHeading}</h3>
+        <section className="place-facts" aria-label={details.kind === 'facility' ? 'Facility details' : 'About this room'}>
+          <h3>{details.kind === 'facility' ? 'Facility details' : 'About this room'}</h3>
           <dl>
             <div><dt>Building</dt><dd>{building.name} ({building.code})</dd></div>
             <div><dt>Floor</dt><dd>{floor.name}</dd></div>
@@ -63,10 +56,4 @@ export function PlaceCardContent({ details, building, typeLabel, expanded }: {
       )}
     </>
   )
-}
-
-/** What the latest report found in a group: how many of them, and that the rest are not confirmed when some were not working. */
-function GroupReport({ facility }: { facility: Facility }) {
-  const { headline, rest } = reportSummary(facility)
-  return <p className="place-group-report"><strong>{headline}</strong>{rest && <span>{rest}</span>}</p>
 }

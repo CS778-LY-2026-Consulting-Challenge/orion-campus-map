@@ -36,6 +36,8 @@ const PATHS = {
   present: <><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.4" /></>,
   absent: <><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></>,
   // Interface
+  contribute: <><path d="M20.5 11.5v3a3 3 0 0 1-3 3H9l-5.5 3v-14a3 3 0 0 1 3-3h6" /><path d="m18 2 1.2 3.8L23 7l-3.8 1.2L18 12l-1.2-3.8L13 7l3.8-1.2z" /></>,
+  partial: <><circle cx="12" cy="12" r="9" /><path d="M12 3v18M15 8h3M15 12h3M15 16h2" /></>,
   search: <><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></>,
   save: <path d="M12 20.5s-8-5-8-11a4.5 4.5 0 0 1 8-2.8 4.5 4.5 0 0 1 8 2.8c0 6-8 11-8 11z" />,
   add: <path d="M12 5v14M5 12h14" />,

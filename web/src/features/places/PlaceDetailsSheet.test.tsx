@@ -4,7 +4,9 @@ import type { BuildingData, Facility } from '../../shared/types'
 import { PlaceCardContent } from './PlaceCardContent'
 import { resolvePlaceDetails } from './placeDetails'
 import { PlaceDetailsSheet } from './PlaceDetailsSheet'
-import { MoveFacilitySheet } from './MoveFacilitySheet'
+import { EditFacilitySheet } from './EditFacilitySheet'
+import { StateUpdate } from './StateUpdate'
+import { RemoveFacilitySheet } from './RemoveFacilitySheet'
 
 const building: BuildingData = {
   building: { id: 'demo', code: 'D01', name: 'Demo Hall', entranceFloorId: 'demo-0', shape: [] },
@@ -19,7 +21,7 @@ const facility: Facility = {
 }
 
 describe('place detail cards', () => {
-  it('shows facility location, details, both unknown states and no date when unreported', () => {
+  it('shows location and one compact report summary without inventing a report date', () => {
     const details = resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])!
     const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
     expect(html).toContain('Bottle refill')
@@ -27,10 +29,8 @@ describe('place detail cards', () => {
     expect(html).toContain('<strong>Demo Hall</strong>')
     expect(html).toContain('Floor 0 · D01-001')
     expect(html).toContain('Cold drinking water.')
-    expect(html).toContain('Condition')
-    expect(html).toContain('Presence')
-    expect(html.match(/>Unknown</g)).toHaveLength(2)
-    expect(html).toContain('Condition and presence unknown')
+    expect(html).toContain('Usage not checked yet')
+    expect(html).not.toContain('class="place-states"')
     expect(html).not.toContain('Last updated')
     expect(html).not.toContain('<time')
   })
@@ -40,8 +40,7 @@ describe('place detail cards', () => {
     const details = resolvePlaceDetails({ kind: 'facility', id: reported.id }, building, [reported])!
     const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
     expect(html).toContain('Working')
-    expect(html).toContain('Present')
-    expect(html).toContain('Last updated')
+    expect(html).toContain('Latest report')
     expect(html).toContain('dateTime="2026-12-03T00:00:00Z"')
   })
 
@@ -49,8 +48,7 @@ describe('place detail cards', () => {
     const reported: Facility = { ...facility, state: { ...facility.state, presence: 'present' } }
     const details = resolvePlaceDetails({ kind: 'facility', id: reported.id }, building, [reported])!
     const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
-    expect(html).toContain('Present')
-    expect(html).toContain('Unknown')
+    expect(html).toContain('Usage not checked yet')
     expect(html).not.toContain('Condition and presence unknown')
   })
 
@@ -82,11 +80,11 @@ describe('place detail cards', () => {
     }
   })
 
-  it('offers Update usage on a facility card that can be saved, with no confirm button', () => {
+  it('offers Report usage on a facility card that can be saved, with no confirm button', () => {
     const details = resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])!
     const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}}
       onUpdateState={async () => {}} />)
-    expect(html).toContain('Update usage</button>')
+    expect(html).toContain('Update &amp; help others</button>')
     expect(html).not.toContain('Confirm status')
     // The short card opens only when asked, so nothing is sent by just looking.
     expect(html).not.toContain('Submit update')
@@ -98,15 +96,15 @@ describe('place detail cards', () => {
     const roomHtml = renderToStaticMarkup(<PlaceDetailsSheet details={roomDetails} building={building.building} onClose={() => {}}
       onUpdateState={async () => {}} />)
     const demoHtml = renderToStaticMarkup(<PlaceDetailsSheet details={facilityDetails} building={building.building} onClose={() => {}} />)
-    expect(roomHtml).not.toContain('Update usage')
-    expect(demoHtml).not.toContain('Update usage')
+    expect(roomHtml).not.toContain('Update &amp; help others')
+    expect(demoHtml).not.toContain('Update &amp; help others')
   })
 
   it('says a state saved a moment ago was updated just now', () => {
     const saved: Facility = { ...facility, state: { faultyCount: null, condition: 'working', presence: 'present', updatedAt: new Date().toISOString() } }
     const details = resolvePlaceDetails({ kind: 'facility', id: saved.id }, building, [saved])!
     const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
-    expect(html).toContain('Last updated <time')
+    expect(html).toContain('<time')
     expect(html).toContain('>just now</time>')
   })
 
@@ -119,17 +117,20 @@ describe('place detail cards', () => {
     const details = resolvePlaceDetails({ kind: 'facility', id: corridorFacility.id }, building, [corridorFacility])!
     const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
     expect(html).toContain('<strong>Demo Hall</strong>')
-    expect(html).toContain('Floor 0 · No room code')
+    expect(html).toContain('Floor 0 · Open floor area')
   })
 })
 
-it('keeps Update usage primary and adding nearby a secondary action', () => {
-  const saved: Facility = { ...facility, state: { faultyCount: 1, condition: 'not-working', presence: 'present', updatedAt: '2026-12-08T01:00:00Z' } }
-  const details = resolvePlaceDetails({ kind: 'facility', id: saved.id }, building, [saved])!
-  const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} onUpdateState={async () => {}} onAddHere={() => {}} />)
-  expect(html).toContain('Condition: Not working')
-  expect(html).toContain('Presence: Present')
-  expect(html.indexOf('Update usage')).toBeLessThan(html.indexOf('Add another facility nearby'))
+it('keeps reporting and both corrections visible without a More menu or an inline form', () => {
+  const details = resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])!
+  const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}}
+    onUpdateState={async () => {}} onEdit={() => {}} onRemove={async () => {}} />)
+  expect(html).toContain('Update &amp; help others</button>')
+  expect(html).toContain('Edit information</button>')
+  expect(html).toContain('Delete record</button>')
+  expect(html).not.toContain('>More<')
+  expect(html).not.toContain('<form')
+  expect(html).not.toContain('More details')
 })
 
 it('lists all recorded room facilities and their states without requiring a map filter', () => {
@@ -161,11 +162,11 @@ it('shows information needing an update independently of whether the facility is
   const old = renderReport(new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString())
   expect(old).toContain('Working')
   expect(old).toContain('Needs update')
-  expect(old).toContain('Last report is over 24 hours old')
+  expect(old).toContain('<time')
   const fresh = renderReport(new Date().toISOString())
   expect(fresh).toContain('Working')
   expect(fresh).not.toContain('Needs update')
-  expect(fresh).toContain('Recently checked')
+  expect(fresh).toContain('just now')
 })
 
 it('shows a group by its count, and how many of it the latest report found not working', () => {
@@ -176,39 +177,68 @@ it('shows a group by its count, and how many of it the latest report found not w
   expect(html).toContain('Microwave<span class="place-quantity"> ×8</span>')
   expect(html).toContain('<strong>2 of 8 not working</strong><span>The rest are not confirmed</span>')
   // Not working in a group means some were found not working, not all.
-  expect(html).toContain('aria-label="Condition: Some not working"')
-  expect(html).not.toContain('Condition: Not working')
+  expect(html).not.toContain('All 8 working')
 })
 
-it('keeps moving and removing under More on a facility that can be saved, and not on a room', () => {
+it('shows corrections directly on editable facilities, and not on rooms or read-only facilities', () => {
   const details = resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])!
   const roomDetails = resolvePlaceDetails({ kind: 'room', id: building.rooms[0].id }, building, [])!
-  const corrections = { onMove: () => {}, onRemove: async () => {} }
+  const corrections = { onEdit: () => {}, onRemove: async () => {} }
   const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} {...corrections} />)
   const roomHtml = renderToStaticMarkup(<PlaceDetailsSheet details={roomDetails} building={building.building} onClose={() => {}} {...corrections} />)
   const readOnlyHtml = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
-  expect(html).toContain('aria-expanded="false">More')
-  expect(html).not.toContain('Remove</button>')
-  expect(roomHtml).not.toContain('More actions')
-  expect(readOnlyHtml).not.toContain('More actions')
+  expect(html).toContain('Edit information</button>')
+  expect(html).toContain('Delete record</button>')
+  expect(roomHtml).not.toContain('Delete record')
+  expect(readOnlyHtml).not.toContain('Delete record')
 })
 
-it('asks for the new spot before offering to save a move, and shows where the facility is now', () => {
-  const props = { building, facility, onSave: async () => {}, onLockChange: () => {}, onClose: () => {} }
-  const picking = renderToStaticMarkup(<MoveFacilitySheet {...props} location={null} />)
-  const picked = renderToStaticMarkup(<MoveFacilitySheet {...props} location={{ floorId: 'demo-0', roomId: null, point: [174.71, -36.81] }} />)
-  expect(picking).toContain('Where is the bottle refill?')
-  expect(picking).toContain('Now: Floor 0 · Study room (D01-001)')
-  expect(picking).not.toContain('Save new position')
-  expect(picked).toContain('Move bottle refill here?')
+const editProps = {
+  building, facility, location: null, picking: false,
+  onStartPicking: () => {}, onFinishPicking: () => {}, onCancelPicking: () => {},
+  onLockChange: () => {}, onSave: async () => {}, onClose: () => {},
+}
+
+it('offers the total and current location in one edit without asking for a report', () => {
+  const html = renderToStaticMarkup(<EditFacilitySheet {...editProps} facility={{ ...facility, quantity: 8 }} />)
+  expect(html).toContain('Edit information')
+  expect(html).toContain('Total recorded here')
+  expect(html).toContain('value="8"')
+  expect(html).toContain('Floor 0 · Study room (D01-001)')
+  expect(html).toContain('Save changes')
+  expect(html).not.toContain('What did you find?')
+})
+
+it('keeps location picking separate from editing and requires a pin before using it', () => {
+  const waiting = renderToStaticMarkup(<EditFacilitySheet {...editProps} picking />)
+  const picked = renderToStaticMarkup(<EditFacilitySheet {...editProps} picking location={{ floorId: 'demo-0', roomId: null, point: [174.71, -36.81] }} />)
+  expect(waiting).toContain('Back to editing')
+  expect(waiting).toContain('Nothing is saved yet.')
+  expect(waiting).toContain('disabled="">Use this location')
   expect(picked).toContain('Floor 0 · Open floor area')
-  expect(picked).toContain('Save new position')
+  expect(picked).not.toContain('<input')
+  expect(picked).not.toContain('Save changes')
 })
 
-it('moves a group whole, and says its usage stays', () => {
-  const group: Facility = { ...facility, name: 'Microwave', quantity: 8 }
-  const html = renderToStaticMarkup(<MoveFacilitySheet building={building} facility={group} onSave={async () => {}} onLockChange={() => {}} onClose={() => {}}
-    location={{ floorId: 'demo-0', roomId: null, point: [174.71, -36.81] }} />)
-  expect(html).toContain('Move microwave ×8 here?')
-  expect(html).toContain('Moves all 8. Their usage stays as it is.')
+it('shows reporting as a task sheet with a back action and an explicit submit, without repeating details', () => {
+  const html = renderToStaticMarkup(<StateUpdate facility={{ ...facility, quantity: 8 }} onSave={async () => {}} onCancel={() => {}} onSaved={() => {}} />)
+  expect(html).toContain('Back to details')
+  expect(html).toContain('Bottle refill · 8 in total')
+  expect(html).toContain('All working')
+  expect(html).toContain('Partly available')
+  expect(html).toContain('None working')
+  expect(html).toContain('None of them are here')
+  expect(html).toContain('Share update')
+  expect(html).not.toContain('Cold drinking water.')
+  expect(html).not.toContain('<input')
+  expect(html.match(/class="place-sheet /g)).toHaveLength(1)
+})
+
+it('names the whole group in a separate deletion confirmation', () => {
+  const html = renderToStaticMarkup(<RemoveFacilitySheet facility={{ ...facility, name: 'Microwave', quantity: 8 }} onRemove={async () => {}} onCancel={() => {}} />)
+  expect(html).toContain('Microwave ×8')
+  expect(html).toContain('All 8 leave the map for everyone')
+  expect(html).toContain('Delete whole group')
+  expect(html).toContain('Keep record')
+  expect(html).not.toContain('class="facility-latest-report')
 })

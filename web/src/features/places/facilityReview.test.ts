@@ -31,3 +31,10 @@ it('only activates an exact highlight selection and clears it when a fresh repor
   expect(sameHighlightedFacilities([], [])).toBe(false)
   expect(facilityReviewGroups([record('updated', 0)], now).overdue).toHaveLength(0)
 })
+
+it('keeps a fresh partial report in need of checking while some units remain untested', () => {
+  const partial: Facility = { ...record('partial', 1), quantity: 8,
+    state: { ...record('partial', 1).state, condition: 'partial', workingCount: 6, faultyCount: 0 } }
+  expect(facilityReviewReason(partial, now)).toBe('unknown')
+  expect(facilityReviewReason({ ...partial, state: { ...partial.state, faultyCount: 2 } }, now)).toBeNull()
+})

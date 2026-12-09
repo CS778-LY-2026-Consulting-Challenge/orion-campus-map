@@ -15,6 +15,7 @@ const groupLabels: Partial<Record<StateValue, string>> = {
 const labels: Record<StateValue, string> = {
   unknown: 'Unknown',
   working: 'Working',
+  partial: 'Partly available',
   'not-working': 'Not working',
   present: 'Present',
   absent: 'Absent',
@@ -23,6 +24,7 @@ const labels: Record<StateValue, string> = {
 const icons: Record<StateValue, IconName> = {
   unknown: 'unknown',
   working: 'working',
+  partial: 'partial',
   'not-working': 'notWorking',
   present: 'present',
   absent: 'absent',

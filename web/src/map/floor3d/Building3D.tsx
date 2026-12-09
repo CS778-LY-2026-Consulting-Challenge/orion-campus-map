@@ -41,7 +41,8 @@ import type { TimeOfDay, Weather } from './diorama/atmosphere'
 const padding = (el: HTMLElement) => {
   if (el.clientHeight >= el.clientWidth) {
     const controls = el.parentElement?.querySelector('.b3d-side')?.getBoundingClientRect()
-    return { top: (controls?.bottom ?? 144) - el.getBoundingClientRect().top + 12, bottom: 28, left: 16, right: 16 }
+    const header = el.parentElement?.querySelector('.b3d-bar')?.getBoundingClientRect()
+    return { top: Math.max(controls?.bottom ?? 0, header?.bottom ?? 144) - el.getBoundingClientRect().top + 12, bottom: 28, left: 16, right: 16 }
   }
   if (el.clientHeight <= 560) return { top: 88, bottom: 76, left: 16, right: 16 }
   return el.clientWidth < 600 ? { top: 120, bottom: 30, left: 10, right: 76 } : { top: 100, bottom: 40, left: 40, right: 84 }
@@ -50,6 +51,7 @@ const padding = (el: HTMLElement) => {
 type Camera = { center: maplibregl.LngLatLike; zoom: number; pitch: number; bearing: number; elevation: number; padding?: Required<maplibregl.PaddingOptions> }
 type Props = CampusMapProps & {
   requestedFloorId: string | null
+  facilityTaskOpen: boolean
   overviewObscured: boolean
   onShowOverview: () => void
   selected: MapSelection
@@ -84,8 +86,10 @@ type Props = CampusMapProps & {
   renderFloorInfo: (floorId: string) => ReactNode
 }
 
-export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onError, onClose, renderPlaceDetails, renderBuildingSummary, renderFloorSummary, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds, onAddFacility, addOpen = false, pickedLocation, pickLabel = 'New facility', interactionLocked, requestedFloorId, overviewObscured, onShowOverview, renderFloorInfo }: Props) {
+export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onError, onClose, renderPlaceDetails, renderBuildingSummary, renderFloorSummary, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds, onAddFacility, addOpen = false, pickedLocation, pickLabel = 'New facility', interactionLocked, requestedFloorId, facilityTaskOpen, overviewObscured, onShowOverview, renderFloorInfo }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
+  const [floorMenuOpen, setFloorMenuOpen] = useState(false)
+  const compactNavigation = facilityTaskOpen && !pickingLocation
   const count = floors.length
   const frame = useMemo(() => makeFrame(building.building.shape), [building])
   const scene = useMemo(() => buildScene(building, frame), [building, frame])
@@ -271,6 +275,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     if (pickedLocation) onPickLocation(null)
   }
   const enter = (f: number) => {
+    setFloorMenuOpen(false)
     setDismissedFloor(null)
     if (pickedLocation?.floorId !== floors[f].id) clearPick()
     onSelect(null)
@@ -279,6 +284,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     moveTo(live.current.flat ? planCam(f) : insideCam(f), 900)
   }
   const back = () => {
+    setFloorMenuOpen(false)
     setOverviewDismissed(false)
     clearPick()
     onSelect(null)
@@ -308,6 +314,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   }
   const pendingRoom = useRef<RoomPlan | null>(null)
   const select = (selection: MapSelection) => {
+    setFloorMenuOpen(false)
     cancelAnimationFrame(cameraRaf.current)
     onSelect(selection)
   }
@@ -419,40 +426,48 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     </div>
   )
   return (
-    <div ref={shell} className="b3d" style={{ background: BACKGROUND }}>
+    <div ref={shell} className={`b3d${facilityTaskOpen ? ' has-facility-task' : ''}${compactNavigation ? ' is-compact' : ''}${floorMenuOpen ? ' floors-expanded' : ''}`} style={{ background: BACKGROUND }}>
       {/* The header and the floor rail come before the map, so Tab reaches them before the markers on the floor (#230). */}
       <div className="app-selection-status" aria-live="polite" aria-atomic="true">{current ? `Floor ${current.name}` : 'All floors'}</div>
       <header inert={interactionLocked} ref={bar} className="b3d-bar">
-        {inside && current ? (
-          <button ref={entryFocus} type="button" className="b3d-back" onClick={back} aria-label="Back to buildings" title="Back to buildings (Esc)">
-            <Icon name="back" size={20} />
-            Buildings
+        <div className="b3d-full-navigation">
+          {inside && current ? (
+            <button ref={entryFocus} type="button" className="b3d-back" onClick={back} aria-label="Back to buildings" title="Back to buildings (Esc)">
+              <Icon name="back" size={20} />
+              Buildings
+            </button>
+          ) : (
+            <button ref={entryFocus} type="button" className="b3d-back" onClick={onClose} aria-label="Back to the campus map" title="Back to the campus map (Esc)">
+              <Icon name="back" size={20} />
+              Campus map
+            </button>
+          )}
+          <button type="button" className="b3d-title b3d-info-toggle" onClick={toggleOverview}
+            aria-expanded={overviewOpen} aria-controls="map-overview-card"
+            aria-label={`${overviewOpen ? 'Hide' : 'Show'} ${current ? `Floor ${current.name}` : 'building'} information`}>
+            <span>{building.building.name}</span>
+            <strong>{current ? `Floor ${current.name}` : 'All floors'}</strong>
+            <Icon name={overviewOpen ? 'up' : 'down'} size={16} className="b3d-info-chevron" />
+            {!inside && <small>{current ? 'Click or tap again to go in' : 'Choose a floor'}</small>}
+            {inside && pickingLocation && <small>{shownPick?.f === focus ? 'Pin placed. Tap again to move it' : 'Tap the floor to place the facility'}</small>}
           </button>
-        ) : (
-          <button ref={entryFocus} type="button" className="b3d-back" onClick={onClose} aria-label="Back to the campus map" title="Back to the campus map (Esc)">
-            <Icon name="back" size={20} />
-            Campus map
+        </div>
+        {current && <div className="b3d-compact-navigation">
+          <button type="button" className="b3d-back" onClick={back} aria-label="Back to buildings"><Icon name="back" size={20} /></button>
+          <button type="button" className="b3d-floor-disclosure" aria-expanded={floorMenuOpen} aria-controls="b3d-floor-picker" onClick={() => setFloorMenuOpen(open => !open)}>
+            <span>{building.building.id}</span><span aria-hidden="true">·</span><strong>Floor {current.name}</strong><Icon name={floorMenuOpen ? 'up' : 'down'} size={16} />
           </button>
-        )}
-        <button type="button" className="b3d-title b3d-info-toggle" onClick={toggleOverview}
-          aria-expanded={overviewOpen} aria-controls="map-overview-card"
-          aria-label={`${overviewOpen ? 'Hide' : 'Show'} ${current ? `Floor ${current.name}` : 'building'} information`}>
-          <span>{building.building.name}</span>
-          <strong>{current ? `Floor ${current.name}` : 'All floors'}</strong>
-          <Icon name={overviewOpen ? 'up' : 'down'} size={16} className="b3d-info-chevron" />
-          {!inside && <small>{current ? 'Click or tap again to go in' : 'Choose a floor'}</small>}
-          {inside && pickingLocation && <small>{shownPick?.f === focus ? 'Pin placed. Tap again to move it' : 'Tap the floor to place the facility'}</small>}
-        </button>
+        </div>}
       </header>
 
-      <div inert={interactionLocked} ref={side} className="b3d-side">
+      <div inert={interactionLocked} ref={side} id="b3d-floor-picker" className="b3d-side">
         <FloorSwitcher
           names={floors.map((f) => f.name)}
           focus={focus}
           inside={inside}
           marked={highlightedFloors}
           onPreview={preview}
-          onEnter={(f) => (inside && f === focus ? undefined : enter(f))}
+          onEnter={(f) => { setFloorMenuOpen(false); if (!inside || f !== focus) enter(f) }}
           onStep={step}
           counts={matchCounts && floors.map((fl) => matchCounts[fl.id] ?? 0)}
         />
