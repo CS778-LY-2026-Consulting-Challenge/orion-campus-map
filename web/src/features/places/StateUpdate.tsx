@@ -14,10 +14,16 @@ export function StateUpdate({ status, current, onChoose, onRetry }: {
   const [changing, setChanging] = useState(false)
   const choice: UpdateChoice | null = current.presence === 'absent' ? 'absent' : current.presence === 'present' && current.condition !== 'unknown' ? current.condition : null
   const saving = status.phase === 'saving'
+  // A report just saved from this card is not offered back for confirming:
+  // the student has said it already. They can still change it.
+  const justSaved = status.phase === 'saved' && !changing
   return (
     <section className="state-update" aria-labelledby="state-update-question">
       <h3 id="state-update-question" className={choice && !changing ? 'state-update-label-hidden' : undefined}>{choice ? 'Confirm or update this report' : 'Is it working right now?'}</h3>
-      {choice && !changing && <div className="state-confirm-actions"><button className="state-confirm" type="button" disabled={saving} onClick={() => onChoose(choice)}><Icon name="working" size={18} />Confirm status</button><button className="state-change" type="button" disabled={saving} onClick={() => setChanging(true)}>Update status</button></div>}
+      {choice && !changing && <div className="state-confirm-actions">
+        {!justSaved && <button className="state-confirm" type="button" disabled={saving} onClick={() => onChoose(choice)}><Icon name="working" size={18} />Confirm status</button>}
+        <button className="state-change" type="button" disabled={saving} onClick={() => setChanging(true)}>Update status</button>
+      </div>}
       <div className="state-update-choices" hidden={choice !== null && !changing}>
         {UPDATE_CHOICES.map(({ choice, label }) => (
           <button key={choice} type="button" disabled={saving}

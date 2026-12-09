@@ -8,6 +8,7 @@ import type { PlaceDetails } from './placeDetails'
 import { saveChoice, type UpdateStatus } from './updateChoices'
 import { FacilityCollection, type FacilityCollectionData } from './FacilityCollection'
 import { StateUpdate } from './StateUpdate'
+import { FacilityCorrections } from './FacilityCorrections'
 import './place-details.css'
 
 type Props = {
@@ -17,6 +18,9 @@ type Props = {
   /** Saves a facility's new state for everyone; left out where the card cannot be updated, such as demo facilities. */
   onUpdateState?: (change: StateChange, requestId: string) => Promise<void>
   onAddHere?: () => void
+  /** Moving or removing a facility (#261); left out where the facility cannot be saved. */
+  onMove?: () => void
+  onRemove?: (requestId: string) => Promise<void>
   facilityCollection?: FacilityCollectionData
   onSelectFacility?: (id: string) => void
   highlightedFacilityIds?: string[]
@@ -25,7 +29,7 @@ type Props = {
   children?: ReactNode
 }
 
-export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, onAddHere, facilityCollection,
+export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, onAddHere, onMove, onRemove, facilityCollection,
   onSelectFacility, onHighlightFacilities, highlightedFacilityIds = [], onBack, children }: Props) {
   const [expanded, setExpanded] = useState(false)
   const [update, setUpdate] = useState<UpdateStatus>({ phase: 'idle' })
@@ -75,6 +79,7 @@ export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, o
               if (update.phase === 'failed') void saveChoice(update.choice, onUpdateState, setUpdate, update.requestId)
             }} />
         )}
+        {details.kind === 'facility' && onMove && onRemove && <FacilityCorrections name={item.name} onMove={onMove} onRemove={onRemove} />}
       </div>
       <footer className="place-sheet-actions">
         {onAddHere && <button type="button" className="place-add-here" onClick={onAddHere}><Icon name="add" size={17} />{details.kind === 'room' ? 'Add a facility here' : 'Add another facility nearby'}</button>}

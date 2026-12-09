@@ -26,7 +26,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
     .WithOrigins(allowedOrigins)
-    .WithMethods("GET", "POST", "PATCH")
+    .WithMethods("GET", "POST", "PATCH", "DELETE")
     .WithHeaders("Content-Type", FacilityEndpoints.PassphraseHeader, FacilityEndpoints.RequestIdHeader)));
 
 // The host's proxy adds the caller's address as the last X-Forwarded-For

@@ -120,12 +120,24 @@ namespace Orion.Api.Migrations
                                 .IsRequired()
                                 .HasColumnType("text");
 
+                            b1.Property<string>("FloorId")
+                                .HasColumnType("text");
+
+                            b1.Property<double?>("Lat")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("Lng")
+                                .HasColumnType("double precision");
+
                             b1.Property<string>("Presence")
                                 .IsRequired()
                                 .HasColumnType("text");
 
                             b1.Property<bool>("Removed")
                                 .HasColumnType("boolean");
+
+                            b1.Property<string>("RoomId")
+                                .HasColumnType("text");
 
                             b1.Property<DateTime?>("UpdatedAt")
                                 .HasColumnType("timestamp with time zone");
@@ -139,12 +151,24 @@ namespace Orion.Api.Migrations
                                 .IsRequired()
                                 .HasColumnType("text");
 
+                            b1.Property<string>("FloorId")
+                                .HasColumnType("text");
+
+                            b1.Property<double?>("Lat")
+                                .HasColumnType("double precision");
+
+                            b1.Property<double?>("Lng")
+                                .HasColumnType("double precision");
+
                             b1.Property<string>("Presence")
                                 .IsRequired()
                                 .HasColumnType("text");
 
                             b1.Property<bool>("Removed")
                                 .HasColumnType("boolean");
+
+                            b1.Property<string>("RoomId")
+                                .HasColumnType("text");
 
                             b1.Property<DateTime?>("UpdatedAt")
                                 .HasColumnType("timestamp with time zone");

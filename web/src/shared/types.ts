@@ -147,10 +147,10 @@ export const facilityUpdateSchema = z.object({
   facilityId: z.string(),
   facilityName: z.string(),
   /** An undo restores the values from before the update it undoes. */
-  kind: z.enum(['added', 'state', 'undo']),
+  kind: z.enum(['added', 'state', 'moved', 'removed', 'undo']),
   /** Null for a newly added facility. */
   previous: stateValuesSchema.nullable(),
-  /** Null when undoing an added facility, which removes it for everyone. */
+  /** Null when a facility is removed, or its addition undone, which takes it off the map for everyone. */
   next: stateValuesSchema.nullable(),
   by: z.enum(['student', 'team']),
   /** UTC time from the server, as an ISO string. */

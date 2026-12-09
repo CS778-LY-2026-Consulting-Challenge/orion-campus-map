@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Facility, NewFacility } from '../shared/types'
-import { ApiError, addFacility, listFacilities, listRecentUpdates, newRequestId, undoUpdate, updateFacilityState } from './facilities'
+import { ApiError, addFacility, listFacilities, listRecentUpdates, moveFacility, newRequestId, removeFacility, undoUpdate, updateFacilityState } from './facilities'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -175,4 +175,26 @@ it('preserves the normalized category after a legacy API state update', async ()
   stubFetch(Response.json({ ...facility, type: 'other', name: 'Printer' }))
   await expect(updateFacilityState(facility.id, { condition: 'working' }, REQUEST_ID))
     .resolves.toMatchObject({ type: 'printer' })
+})
+
+it("sends a moved facility's new floor, room and point with its request ID", async () => {
+  const fetch = stubFetch(Response.json({ ...facility, floorId: 'T1-2' }))
+  const location = { floorId: 'T1-2', roomId: 'T1-2/T1-201', point: [174.78, -36.86] as [number, number] }
+
+  await expect(moveFacility(facility.id, location, REQUEST_ID)).resolves.toMatchObject({ floorId: 'T1-2' })
+  const [url, init] = fetch.mock.calls[0]
+  expect(url).toBe(`/api/facilities/${facility.id}/position`)
+  expect(init.method).toBe('PATCH')
+  expect(JSON.parse(init.body)).toEqual(location)
+  expect(init.headers['Idempotency-Key']).toBe(REQUEST_ID)
+})
+
+it('removes a facility with its request ID', async () => {
+  const fetch = stubFetch(new Response(null, { status: 204 }))
+
+  await expect(removeFacility(facility.id, REQUEST_ID)).resolves.toBeUndefined()
+  const [url, init] = fetch.mock.calls[0]
+  expect(url).toBe(`/api/facilities/${facility.id}`)
+  expect(init.method).toBe('DELETE')
+  expect(init.headers['Idempotency-Key']).toBe(REQUEST_ID)
 })

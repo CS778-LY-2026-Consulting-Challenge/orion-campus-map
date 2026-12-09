@@ -2,6 +2,7 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 
 namespace Orion.Api.Facilities;
@@ -11,6 +12,7 @@ namespace Orion.Api.Facilities;
 
 public record NewFacilityRequest(string? Type, string? FloorId, string? RoomId, double[]? Point, string? Name, string? Details);
 public record StateChangeRequest(string? Condition, string? Presence);
+public record PositionChangeRequest(string? FloorId, string? RoomId, double[]? Point);
 
 public record StateResponse(string Condition, string Presence, DateTime? UpdatedAt);
 public record FacilityResponse(Guid Id, string Type, string FloorId, string? RoomId, double[] Point, string Name, string? Details, StateResponse State);
@@ -48,6 +50,8 @@ public static class FacilityEndpoints
         app.MapGet("/api/buildings/{buildingId}/facilities", ListFacilities);
         app.MapPost("/api/facilities", AddFacility).RequireRateLimiting(WritePolicy);
         app.MapPatch("/api/facilities/{id:guid}/state", UpdateState).RequireRateLimiting(WritePolicy);
+        app.MapPatch("/api/facilities/{id:guid}/position", MoveFacility).RequireRateLimiting(WritePolicy);
+        app.MapDelete("/api/facilities/{id:guid}", RemoveFacility).RequireRateLimiting(WritePolicy);
         app.MapGet("/api/updates", RecentUpdates).RequireRateLimiting(TeamPolicy);
         app.MapPost("/api/updates/{id:long}/undo", Undo).RequireRateLimiting(TeamPolicy);
     }
@@ -85,12 +89,10 @@ public static class FacilityEndpoints
         var details = string.IsNullOrWhiteSpace(request.Details) ? null : request.Details.Trim();
         var problem =
             !Types.Contains(request.Type) ? "Choose one of the facility types." :
-            buildingId is null ? "Choose a floor that the map shows." :
-            request.RoomId is not null && !request.RoomId.StartsWith($"{request.FloorId}/", StringComparison.Ordinal) ? "The room is not on the chosen floor." :
-            request.Point is not [var lng, var lat] || !double.IsFinite(lng) || !double.IsFinite(lat) || Math.Abs(lng) > 180 || Math.Abs(lat) > 90 ? "The location is not a valid point." :
-            name.Length is < 1 or > 60 ? "Give the facility a name of 1 to 60 characters." :
+            PositionProblem(buildingId is not null, request.FloorId, request.RoomId, request.Point) ??
+            (name.Length is < 1 or > 60 ? "Give the facility a name of 1 to 60 characters." :
             details?.Length > 200 ? "Keep the details to 200 characters." :
-            null;
+            null);
         if (problem is not null) return Error(StatusCodes.Status400BadRequest, "invalid", problem);
 
         var save = requestId is { } key
@@ -161,14 +163,68 @@ public static class FacilityEndpoints
         facility.Condition = change.Condition ?? facility.Condition;
         facility.Presence = change.Presence ?? facility.Presence;
         facility.UpdatedAt = Now(clock);
+        return await SaveChange(db, transaction, facility, "state", before, facility.UpdatedAt.Value, save, cancel, () => Results.Ok(ToResponse(facility)));
+    }
+
+    /// <summary>Puts a facility somewhere else in its building (#261). Its state stays as it is.</summary>
+    static async Task<IResult> MoveFacility(Guid id, PositionChangeRequest request, HttpRequest http, ShownFloorsOptions shownFloors, OrionDb db, TimeProvider clock, CancellationToken cancel)
+    {
+        if (!TryReadRequestId(http, out var requestId)) return InvalidRequestId();
+        var save = requestId is { } key
+            ? new SaveRequest(key, Fingerprint("move", id, request.FloorId, request.RoomId, request.Point))
+            : null;
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancel);
+        var facility = await LockFacility(db, id, cancel);
+        if (facility is null) return NotFound();
+        if (save is not null && await Repeat(db, save, cancel) is { } answer) return answer;
+        if (facility.Removed) return NotFound();
+
+        var floorShown = shownFloors.TryGetValue(facility.BuildingId, out var floors) && floors.Contains(request.FloorId);
+        if (PositionProblem(floorShown, request.FloorId, request.RoomId, request.Point) is { } problem)
+            return Error(StatusCodes.Status400BadRequest, "invalid", problem);
+
+        var before = facility.Snapshot();
+        facility.FloorId = request.FloorId!;
+        facility.RoomId = request.RoomId;
+        facility.Lng = request.Point![0];
+        facility.Lat = request.Point[1];
+        return await SaveChange(db, transaction, facility, "moved", before, Now(clock), save, cancel, () => Results.Ok(ToResponse(facility)));
+    }
+
+    /// <summary>
+    /// Takes a facility off the map for everyone, such as one added by
+    /// mistake. It is kept, so the team can undo the removal (#148).
+    /// </summary>
+    static async Task<IResult> RemoveFacility(Guid id, HttpRequest http, OrionDb db, TimeProvider clock, CancellationToken cancel)
+    {
+        if (!TryReadRequestId(http, out var requestId)) return InvalidRequestId();
+        var save = requestId is { } key ? new SaveRequest(key, Fingerprint("remove", id)) : null;
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancel);
+        var facility = await LockFacility(db, id, cancel);
+        if (facility is null) return NotFound();
+        // A retry of a removal that was saved finds the facility removed, and is answered as the first try was.
+        if (save is not null && await Repeat(db, save, cancel) is { } answer) return answer;
+        if (facility.Removed) return NotFound();
+
+        var before = facility.Snapshot();
+        facility.Removed = true;
+        return await SaveChange(db, transaction, facility, "removed", before, Now(clock), save, cancel, Results.NoContent);
+    }
+
+    /// <summary>Records a change a student made to a locked facility, and commits it.</summary>
+    static async Task<IResult> SaveChange(OrionDb db, IDbContextTransaction transaction, Facility facility, string kind,
+        FacilitySnapshot before, DateTime at, SaveRequest? save, CancellationToken cancel, Func<IResult> answer)
+    {
         db.FacilityEvents.Add(new FacilityEvent
         {
-            FacilityId = id,
-            Kind = "state",
+            FacilityId = facility.Id,
+            Kind = kind,
             Actor = "student",
             RequestId = save?.Id,
             RequestFingerprint = save?.Fingerprint,
-            At = facility.UpdatedAt.Value,
+            At = at,
             Before = before,
             After = facility.Snapshot(),
         });
@@ -185,8 +241,16 @@ public static class FacilityEndpoints
             return (await Repeat(db, save, cancel))!;
         }
         await transaction.CommitAsync(cancel);
-        return Results.Ok(ToResponse(facility));
+        return answer();
     }
+
+    /// <summary>Why a facility cannot be placed here, or null when it can.</summary>
+    /// <param name="floorShown">The floor is one the map shows, in the facility's building.</param>
+    static string? PositionProblem(bool floorShown, string? floorId, string? roomId, double[]? point) =>
+        !floorShown ? "Choose a floor that the map shows." :
+        roomId is not null && !roomId.StartsWith($"{floorId}/", StringComparison.Ordinal) ? "The room is not on the chosen floor." :
+        point is not [var lng, var lat] || !double.IsFinite(lng) || !double.IsFinite(lat) || Math.Abs(lng) > 180 || Math.Abs(lat) > 90 ? "The location is not a valid point." :
+        null;
 
     static async Task<IResult> RecentUpdates(string? building, HttpRequest http, TeamOptions team, OrionDb db, CancellationToken cancel)
     {
@@ -293,7 +357,12 @@ public static class FacilityEndpoints
         var earlier = await db.FacilityEvents.Include(e => e.Facility).SingleOrDefaultAsync(e => e.RequestId == save.Id, cancel);
         if (earlier is null) return null;
         if (earlier.RequestFingerprint != save.Fingerprint) return RequestIdUsedElsewhere();
-        return earlier.Kind == "added" ? Created(earlier.Facility) : Results.Ok(ToResponse(earlier.Facility));
+        return earlier.Kind switch
+        {
+            "added" => Created(earlier.Facility),
+            "removed" => Results.NoContent(),
+            _ => Results.Ok(ToResponse(earlier.Facility)),
+        };
     }
 
     static bool IsRequestIdTaken(DbUpdateException error) =>

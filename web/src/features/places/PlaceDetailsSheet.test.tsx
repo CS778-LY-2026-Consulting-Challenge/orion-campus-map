@@ -5,6 +5,7 @@ import { PlaceCardContent } from './PlaceCardContent'
 import { resolvePlaceDetails } from './placeDetails'
 import { PlaceDetailsSheet } from './PlaceDetailsSheet'
 import { StateUpdate } from './StateUpdate'
+import { MoveFacilitySheet } from './MoveFacilitySheet'
 
 const building: BuildingData = {
   building: { id: 'demo', code: 'D01', name: 'Demo Hall', entranceFloorId: 'demo-0', shape: [] },
@@ -183,4 +184,38 @@ it('shows information needing an update independently of whether the facility is
   expect(fresh).toContain('Working')
   expect(fresh).not.toContain('Needs update')
   expect(fresh).toContain('Recently checked')
+})
+
+it('does not ask to confirm a report just saved from the card, and still offers to change it', () => {
+  const saved = { condition: 'working' as const, presence: 'present' as const, updatedAt: new Date().toISOString() }
+  const html = renderToStaticMarkup(<StateUpdate current={saved} onChoose={() => {}} onRetry={() => {}} status={{ phase: 'saved', choice: 'working' }} />)
+  expect(html).not.toContain('Confirm status')
+  expect(html).toContain('Update status')
+  expect(html).toContain('Saved for everyone. Thanks!')
+})
+
+it('offers to move or remove a facility that can be saved, and not a room', () => {
+  const details = resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])!
+  const roomDetails = resolvePlaceDetails({ kind: 'room', id: building.rooms[0].id }, building, [])!
+  const corrections = { onMove: () => {}, onRemove: async () => {} }
+  const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} {...corrections} />)
+  const roomHtml = renderToStaticMarkup(<PlaceDetailsSheet details={roomDetails} building={building.building} onClose={() => {}} {...corrections} />)
+  const readOnlyHtml = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
+  expect(html).toContain('Something wrong?')
+  expect(html).toContain('Move</button>')
+  expect(html).toContain('Remove</button>')
+  expect(roomHtml).not.toContain('Something wrong?')
+  expect(readOnlyHtml).not.toContain('Something wrong?')
+})
+
+it('asks for the new spot before offering to save a move, and shows where the facility is now', () => {
+  const props = { building, facility, onSave: async () => {}, onLockChange: () => {}, onClose: () => {} }
+  const picking = renderToStaticMarkup(<MoveFacilitySheet {...props} location={null} />)
+  const picked = renderToStaticMarkup(<MoveFacilitySheet {...props} location={{ floorId: 'demo-0', roomId: null, point: [174.71, -36.81] }} />)
+  expect(picking).toContain('Where is the bottle refill?')
+  expect(picking).toContain('Now: Floor 0 · Study room (D01-001)')
+  expect(picking).not.toContain('Save new position')
+  expect(picked).toContain('Move bottle refill here?')
+  expect(picked).toContain('Floor 0 · Open floor area')
+  expect(picked).toContain('Save new position')
 })

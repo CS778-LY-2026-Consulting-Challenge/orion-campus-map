@@ -2,8 +2,8 @@
 // loads them when a building opens, loads them again every 30 seconds while the
 // page is in view, and shows a student's own save at once.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, listFacilities, updateFacilityState } from '../../api/facilities'
-import type { Facility, StateChange } from '../../shared/types'
+import { ApiError, listFacilities, moveFacility, removeFacility, updateFacilityState } from '../../api/facilities'
+import type { Facility, PickedLocation, StateChange } from '../../shared/types'
 
 /** How often other people's updates are fetched (#147, decided at #104). */
 export const REFRESH_MS = 30_000
@@ -56,6 +56,18 @@ export function createFacilityFeed(load: Load, save: Save, onChange: (facilities
       const saved = await save(facilityId, change, requestId)
       saves += 1
       show(facilities.map((facility) => facility.id === saved.id ? saved : facility))
+    },
+
+    /** Shows a facility saved elsewhere, such as a moved one, and prevents an older refresh from showing it as it was. */
+    acceptChange(saved: Facility) {
+      saves += 1
+      show(facilities.map((facility) => facility.id === saved.id ? saved : facility))
+    },
+
+    /** Hides a removed facility at once and prevents an older refresh from showing it again. */
+    acceptRemoval(facilityId: string) {
+      saves += 1
+      show(facilities.filter((facility) => facility.id !== facilityId))
     },
 
     /** Shows an addition at once and prevents an older refresh from hiding it. */
@@ -111,6 +123,23 @@ export function useSharedFacilities(buildingId: string | null) {
     if (feed.current !== sentFrom) void feed.current?.refresh()
   }, [])
 
+  // A move or removal is shown in the list it was sent from. If the building
+  // was closed and opened again while saving, its new list loads again.
+  const move = useCallback(async (facilityId: string, location: PickedLocation, requestId: string) => {
+    const sentFrom = feed.current
+    if (!sentFrom) throw new Error('No building is open')
+    sentFrom.acceptChange(await moveFacility(facilityId, location, requestId))
+    if (feed.current !== sentFrom) void feed.current?.refresh()
+  }, [])
+
+  const remove = useCallback(async (facilityId: string, requestId: string) => {
+    const sentFrom = feed.current
+    if (!sentFrom) throw new Error('No building is open')
+    await removeFacility(facilityId, requestId)
+    sentFrom.acceptRemoval(facilityId)
+    if (feed.current !== sentFrom) void feed.current?.refresh()
+  }, [])
+
   const acceptAddition = useCallback((facility: Facility) => {
     const current = feed.current
     if (!current) throw new Error('No building is open')
@@ -120,5 +149,5 @@ export function useSharedFacilities(buildingId: string | null) {
   const retry = useCallback(() => { void feed.current?.refresh() }, [])
   const facilities = snapshot.buildingId === buildingId ? snapshot.facilities : []
   const status = snapshot.buildingId === buildingId ? snapshot.status : 'loading'
-  return { facilities, status, retry, updateState, acceptAddition }
+  return { facilities, status, retry, updateState, acceptAddition, move, remove }
 }

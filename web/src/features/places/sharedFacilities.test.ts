@@ -163,3 +163,22 @@ it('keeps the newly added facility visible if the replacement initial load fails
   initial.resolve([])
   await firstLoad
 })
+
+it('shows a moved or removed facility at once and keeps it so when an older refresh returns', async () => {
+  const onChange = vi.fn()
+  const other: Facility = { ...unknown, id: 'f2' }
+  const stale = deferred<Facility[]>()
+  const load = vi.fn().mockResolvedValueOnce([unknown, other]).mockReturnValueOnce(stale.promise)
+  const feed = createFacilityFeed(load, vi.fn(), onChange)
+  await feed.refresh()
+  const refreshing = feed.refresh()
+  const moved: Facility = { ...unknown, floorId: 'T1-2', point: [174.78, -36.86] }
+
+  feed.acceptChange(moved)
+  feed.acceptRemoval(other.id)
+
+  expect(onChange).toHaveBeenLastCalledWith([moved])
+  stale.resolve([unknown, other])
+  await refreshing
+  expect(onChange).toHaveBeenLastCalledWith([moved])
+})

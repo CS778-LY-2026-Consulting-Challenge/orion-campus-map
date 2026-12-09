@@ -49,7 +49,7 @@ Moving to AWS later only means changing the connection string and the API addres
 - **The server sets every time,** in UTC, written with `Z`, for example `2026-12-08T01:00:00.123456Z`.
 - **A retried save is saved once.** The app sends a random `Idempotency-Key` (a UUID) with each addition and state change, and the same key again on Retry. If the first try was saved but its answer was lost, the server answers with that save instead of saving again, but only if the repeat asks for exactly the same thing: the same operation, target and values. A key sent again with anything changed gets 409, so a changed choice is never reported as saved; a key that is not a UUID gets 400. The key says nothing about who sent it.
 - **Rate limits per IP address,** kept in memory: 60 writes a minute (adding and updating), and 20 team requests a minute, set in `RateLimits` in `appsettings.json`. Many students on campus Wi-Fi share one IP address, so the write limit is generous.
-- **CORS** allows only `https://cs778-ly-2026-consulting-challenge.github.io`, with `GET`, `POST` and `PATCH`, and the headers `Content-Type`, `X-Team-Passphrase` and `Idempotency-Key`.
+- **CORS** allows only `https://cs778-ly-2026-consulting-challenge.github.io`, with `GET`, `POST`, `PATCH` and `DELETE`, and the headers `Content-Type`, `X-Team-Passphrase` and `Idempotency-Key`.
 
 ## Endpoints
 
@@ -97,7 +97,7 @@ Adds a facility (#150). Any student can add one, with no passphrase, until the t
 | `name` | 1–60 characters after trimming spaces | Give the facility a name of 1 to 60 characters. |
 | `details` | Up to 200 characters, or `null` | Keep the details to 200 characters. |
 
-The API does not check that the point lies inside the building, or that the room exists. For now, the team's undo removes a facility added in the wrong place.
+The API does not check that the point lies inside the building, or that the room exists. A facility added in the wrong place can be moved, or removed (#261).
 
 ### `PATCH /api/facilities/{id}/state`
 
@@ -122,6 +122,22 @@ The card sends these changes:
 | Not working | `{ "condition": "not-working", "presence": "present" }` |
 | Not there | `{ "presence": "absent" }` |
 
+### `PATCH /api/facilities/{id}/position`
+
+Puts a facility somewhere else in its building (#261), such as one added in the wrong place. Its state stays as it is. It returns the saved facility.
+
+```json
+{ "floorId": "315-2", "roomId": "315-2/315-201", "point": [174.7681, -36.8521] }
+```
+
+The values follow the same rules as an addition's, and the floor must be one the map shows in the facility's own building. A facility that does not exist, or was removed, gets 404.
+
+### `DELETE /api/facilities/{id}`
+
+Takes a facility off the map for everyone (#261), such as one added by mistake. A facility that is only missing today should be reported Not there instead. The row stays, so the team can undo the removal. It returns 204, and the same request ID sent again on Retry gets 204 too. A facility that does not exist, or was already removed, gets 404.
+
+Anyone can move or remove a facility, as anyone can add one or change its state; the team's undo puts back a wrong change.
+
 ### `GET /api/updates?building=315` (team)
 
 The building's 50 newest updates, newest first (#148). Needs the `X-Team-Passphrase` header; a wrong or missing passphrase gets 401.
@@ -139,7 +155,7 @@ The building's 50 newest updates, newest first (#148). Needs the `X-Team-Passphr
 }]
 ```
 
-`kind` is `added`, `state` or `undo`. `previous` is `null` for an addition. `next` is `null` when the update removed the facility (an undone addition).
+`kind` is `added`, `state`, `moved`, `removed` or `undo`. `previous` is `null` for an addition. `next` is `null` when the update removed the facility: a removal, or an undone addition.
 
 ### `POST /api/updates/{id}/undo` (team)
 
@@ -164,6 +180,8 @@ All in `web/src/api/facilities.ts`. They check each response with the shared sch
 | `listFacilities(buildingId, signal?)` | `GET /api/buildings/{id}/facilities` | `useSharedFacilities` (#147) |
 | `addFacility(input, requestId)` | `POST /api/facilities` | the add form (#150) |
 | `updateFacilityState(id, change, requestId)` | `PATCH /api/facilities/{id}/state` | facility card (#146) |
+| `moveFacility(id, location, requestId)` | `PATCH /api/facilities/{id}/position` | facility card, Move (#261) |
+| `removeFacility(id, requestId)` | `DELETE /api/facilities/{id}` | facility card, Remove (#261) |
 | `listRecentUpdates(buildingId, passphrase)` | `GET /api/updates` | team screen (#148) |
 | `undoUpdate(updateId, passphrase)` | `POST /api/updates/{id}/undo` | team screen (#148, #151) |
 
@@ -176,7 +194,7 @@ Show Not saved with Retry for both. Adding and updating wait up to 90 seconds, b
 
 Make a new `requestId` with `newRequestId()` from `web/src/api/facilities.ts` when the student submits (not `crypto.randomUUID()`, which a phone testing the dev server over plain HTTP does not have), keep it while the save is Not saved, and pass the same one on Retry. `saveChoice` in `web/src/features/places/updateChoices.ts` does this for the card.
 
-`useSharedFacilities(buildingId)` in `web/src/features/places/sharedFacilities.ts` holds the open building's list. Call its `updateState` to save, so the card shows the saved state at once. A refresh that started before a save finished is dropped, so the old state cannot reappear.
+`useSharedFacilities(buildingId)` in `web/src/features/places/sharedFacilities.ts` holds the open building's list. Call its `updateState`, `move` and `remove` to save, so the map and the card show the change at once. A refresh that started before a save finished is dropped, so the old state cannot reappear.
 
 ## Database
 
@@ -187,20 +205,21 @@ Facilities                       FacilityEvents (rows are only ever added)
 ──────────                       ──────────────
 Id          uuid PK  ◄────────── FacilityId     uuid FK, indexed
 BuildingId  text, indexed        Id             bigint PK, identity
-FloorId     text                 Kind           text: added | state | undo
+FloorId     text                 Kind           text: added | state | moved | removed | undo
 RoomId      text, null           Actor          text: student | team
 Type        text                 UndoesEventId  bigint, null, unique
 Name        varchar(60)          RequestId      uuid, null, unique
 Details     varchar(200), null   RequestFingerprint  varchar(64), null
 Lng, Lat    double precision     At             timestamptz
 Condition   text                 Before_Condition, Before_Presence,
-Presence    text                   Before_UpdatedAt, Before_Removed
-UpdatedAt   timestamptz, null    After_Condition, After_Presence,
-Removed     boolean                After_UpdatedAt, After_Removed
+Presence    text                   Before_UpdatedAt, Before_Removed,
+UpdatedAt   timestamptz, null      Before_FloorId, Before_RoomId,
+Removed     boolean                Before_Lng, Before_Lat
+                                 After_... (the same values)
 ```
 
-- **`Facilities` holds the current state.** Reading the list needs no history. `Removed` marks an undone addition; the row stays, so its history stays whole.
-- **`FacilityEvents` is the history.** Every addition, change and undo adds one row in the same transaction as the change to `Facilities`. `Before` and `After` record the state either side of the change, including the time and whether the facility was removed, so an undo copies `Before` back exactly.
+- **`Facilities` holds the current state.** Reading the list needs no history. `Removed` marks a removed facility or an undone addition; the row stays, so its history stays whole.
+- **`FacilityEvents` is the history.** Every addition, change and undo adds one row in the same transaction as the change to `Facilities`. `Before` and `After` record the state either side of the change, including the time, whether the facility was removed and where it was, so an undo copies `Before` back exactly. Events saved before facilities could be moved have no position; an undo of one leaves the position as it is.
 - **`UndoesEventId` is unique,** so the database itself stops one update being undone twice.
 - **`RequestId` is unique,** so one save is recorded once, however often it is retried. It is the app's `Idempotency-Key`. `RequestFingerprint` is a SHA-256 of what that save asked for, so a repeat is answered from it only when it asks for the same thing.
 - **Each change locks the facility's row** (`SELECT ... FOR UPDATE`), so two changes to one facility never interleave.

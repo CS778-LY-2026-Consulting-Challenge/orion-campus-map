@@ -225,6 +225,7 @@
 .state-confirm-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
 .place-detail-sheet .state-confirm-actions button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 46px; padding: 10px 8px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface-raised); color: var(--ink); font: 700 13px var(--font-body); }
 .place-detail-sheet .state-confirm-actions .state-confirm { background: var(--state-working-card); color: var(--state-working-ink); border-color: var(--state-working-chip); }
+.state-confirm-actions .state-change:only-child { grid-column: 1 / -1; }
 .state-confirm-actions button:disabled { opacity: .6; cursor: wait; }
 .state-confirm-actions button:focus-visible { outline: var(--focus-ring-width) solid var(--primary); outline-offset: 3px; }
 .state-update-choices[hidden] { display: none; }
@@ -313,3 +314,16 @@
 
 .place-room-type { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--ink); }
 .place-room-type span { flex-basis: 100%; color: var(--ink-muted); font-size: 12px; }
+
+/* Fixing a facility recorded wrongly (#261): secondary to reporting its state. */
+.place-corrections { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--divider); }
+.place-corrections h3 { margin: 0 0 var(--space-2); color: var(--ink-muted); font: 700 12px var(--font-body); }
+.place-corrections-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.place-detail-sheet .place-corrections-actions button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 8px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface-raised); color: var(--ink); font: 700 13px var(--font-body); }
+.place-detail-sheet .place-corrections-actions .place-remove { color: var(--state-not-working-ink); }
+.place-detail-sheet .place-remove-confirm .place-remove { background: var(--state-not-working-card); border-color: currentColor; }
+.place-corrections-actions button:disabled { opacity: .6; cursor: wait; }
+.place-corrections-actions button:focus-visible { outline: var(--focus-ring-width) solid var(--primary); outline-offset: 3px; }
+.place-remove-confirm > p { margin: 0 0 var(--space-2); font-size: 13px; line-height: 1.4; }
+.place-remove-confirm .place-remove-status:empty { display: none; }
+.place-remove-confirm .place-remove-failed { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--state-not-working-card); color: var(--state-not-working-ink); }

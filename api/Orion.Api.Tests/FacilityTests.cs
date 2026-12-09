@@ -393,6 +393,110 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         Assert.Equal(JsonValueKind.Null, (await Updates())[0].GetProperty("next").ValueKind);
     }
 
+    Task<HttpResponseMessage> Move(string id, object position) =>
+        client.PatchAsJsonAsync($"/api/facilities/{id}/position", position);
+
+    static object Position(string floorId, string? roomId, double lng, double lat) =>
+        new { floorId, roomId, point = new[] { lng, lat } };
+
+    static double[] Point(JsonElement facility) =>
+        facility.GetProperty("point").EnumerateArray().Select(p => p.GetDouble()).ToArray();
+
+    [Fact]
+    public async Task A_moved_facility_shows_its_new_position_to_everyone_and_keeps_its_state()
+    {
+        var id = Text(await Add(NewWater(roomId: "315-1/315-101")), "id");
+        await Patch(id, new { condition = "working", presence = "present" });
+
+        var response = await Move(id, Position("315-2", "315-2/315-201", 174.78, -36.86));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var listed = Assert.Single(await List());
+        Assert.Equal("315-2", Text(listed, "floorId"));
+        Assert.Equal("315-2/315-201", Text(listed, "roomId"));
+        Assert.Equal([174.78, -36.86], Point(listed));
+        Assert.Equal("working", Text(listed.GetProperty("state"), "condition"));
+        Assert.Equal("moved", Text((await Updates())[0], "kind"));
+    }
+
+    [Fact]
+    public async Task Team_undo_puts_a_moved_facility_back()
+    {
+        var id = Text(await Add(NewWater(roomId: "315-1/315-101")), "id");
+        await Move(id, Position("315-2", null, 174.78, -36.86));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Undo(Text((await Updates())[0], "id"))).StatusCode);
+
+        var listed = Assert.Single(await List());
+        Assert.Equal("315-1", Text(listed, "floorId"));
+        Assert.Equal("315-1/315-101", Text(listed, "roomId"));
+        Assert.Equal([174.77, -36.85], Point(listed));
+    }
+
+    [Theory]
+    [InlineData("315-9", null, "Choose a floor that the map shows.")]
+    [InlineData("demo-0", null, "Choose a floor that the map shows.")]
+    [InlineData("315-2", "315-1/315-101", "The room is not on the chosen floor.")]
+    public async Task A_move_to_a_place_the_map_cannot_show_is_refused(string floorId, string? roomId, string message)
+    {
+        var id = Text(await Add(NewWater()), "id");
+
+        var response = await Move(id, Position(floorId, roomId, 174.78, -36.86));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(message, Text(await response.Content.ReadFromJsonAsync<JsonElement>(), "message"));
+        Assert.Equal("315-1", Text(Assert.Single(await List()), "floorId"));
+    }
+
+    [Fact]
+    public async Task A_removed_facility_is_gone_for_everyone_and_the_team_can_bring_it_back()
+    {
+        var id = Text(await Add(NewWater()), "id");
+        await Patch(id, new { condition = "working" });
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/facilities/{id}")).StatusCode);
+
+        Assert.Empty(await List());
+        Assert.Equal(HttpStatusCode.NotFound, (await Patch(id, new { condition = "not-working" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Move(id, Position("315-2", null, 174.78, -36.86))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/api/facilities/{id}")).StatusCode);
+        var removal = (await Updates())[0];
+        Assert.Equal("removed", Text(removal, "kind"));
+        Assert.Equal(JsonValueKind.Null, removal.GetProperty("next").ValueKind);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Undo(Text(removal, "id"))).StatusCode);
+
+        Assert.Equal("working", Text(Assert.Single(await List()).GetProperty("state"), "condition"));
+    }
+
+    [Fact]
+    public async Task A_retried_removal_or_move_is_saved_once()
+    {
+        var id = Text(await Add(NewWater()), "id");
+        var moveId = Guid.NewGuid();
+        var position = Position("315-2", null, 174.78, -36.86);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Save(HttpMethod.Patch, $"/api/facilities/{id}/position", position, moveId))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Save(HttpMethod.Patch, $"/api/facilities/{id}/position", position, moveId))).StatusCode);
+
+        var removeId = Guid.NewGuid();
+        using var first = new HttpRequestMessage(HttpMethod.Delete, $"/api/facilities/{id}");
+        first.Headers.Add("Idempotency-Key", removeId.ToString());
+        using var retry = new HttpRequestMessage(HttpMethod.Delete, $"/api/facilities/{id}");
+        retry.Headers.Add("Idempotency-Key", removeId.ToString());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(first)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.SendAsync(retry)).StatusCode);
+        Assert.Equal(["removed", "moved", "added"], (await Updates()).Select(u => Text(u, "kind")));
+    }
+
+    [Fact]
+    public async Task Moving_or_removing_a_facility_that_does_not_exist_is_refused()
+    {
+        var id = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.NotFound, (await Move(id.ToString(), Position("315-2", null, 174.78, -36.86))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/api/facilities/{id}")).StatusCode);
+    }
+
     [Fact]
     public async Task Team_actions_need_the_passphrase()
     {

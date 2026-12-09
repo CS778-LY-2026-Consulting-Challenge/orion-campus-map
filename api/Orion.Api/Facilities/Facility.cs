@@ -20,10 +20,10 @@ public class Facility
     public required string Presence { get; set; }
     /// <summary>When the shown state was reported; null until someone reports it.</summary>
     public DateTime? UpdatedAt { get; set; }
-    /// <summary>An undone addition. Removed facilities are not listed.</summary>
+    /// <summary>A removed facility, or an undone addition. Removed facilities are not listed.</summary>
     public bool Removed { get; set; }
 
-    public FacilitySnapshot Snapshot() => new(Condition, Presence, UpdatedAt, Removed);
+    public FacilitySnapshot Snapshot() => new(Condition, Presence, UpdatedAt, Removed, FloorId, RoomId, Lng, Lat);
 
     public void Restore(FacilitySnapshot snapshot)
     {
@@ -31,11 +31,25 @@ public class Facility
         Presence = snapshot.Presence;
         UpdatedAt = snapshot.UpdatedAt;
         Removed = snapshot.Removed;
+        // Snapshots from before a facility could be moved hold no position;
+        // nothing changed the position then, so it stays as it is.
+        if (snapshot is { FloorId: { } floorId, Lng: { } lng, Lat: { } lat })
+        {
+            FloorId = floorId;
+            RoomId = snapshot.RoomId;
+            Lng = lng;
+            Lat = lat;
+        }
     }
 }
 
-/// <summary>What an event changed. Before an addition the facility counts as removed.</summary>
-public record FacilitySnapshot(string Condition, string Presence, DateTime? UpdatedAt, bool Removed);
+/// <summary>
+/// What an event changed. Before an addition the facility counts as removed
+/// and has no position. The position lets an undo put a moved facility back
+/// (#261).
+/// </summary>
+public record FacilitySnapshot(string Condition, string Presence, DateTime? UpdatedAt, bool Removed,
+    string? FloorId = null, string? RoomId = null, double? Lng = null, double? Lat = null);
 
 /// <summary>
 /// One change to a facility. Rows are only ever added. An undo restores the
@@ -47,7 +61,7 @@ public class FacilityEvent
     public long Id { get; set; }
     public Guid FacilityId { get; set; }
     public Facility Facility { get; set; } = null!;
-    /// <summary>added, state or undo.</summary>
+    /// <summary>added, state, moved, removed or undo.</summary>
     public required string Kind { get; set; }
     /// <summary>student or team. Nothing else about who made it is stored.</summary>
     public required string Actor { get; set; }

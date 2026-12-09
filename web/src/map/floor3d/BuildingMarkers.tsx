@@ -44,10 +44,11 @@ type Props = {
   suppressPointerClick: RefObject<boolean>
   interactionLocked: boolean
   pickingLocation: boolean
+  pickLabel: string
   select: (selection: MapSelection) => void
 }
 
-export function BuildingMarkers({ map, frame, scene, floors, facilities, focus, inside, selected, highlighted, matchedRooms, filterActive, shownPick, poses, flat, floorZoom, planZoom, suppressPointerClick, interactionLocked, pickingLocation, select }: Props) {
+export function BuildingMarkers({ map, frame, scene, floors, facilities, focus, inside, selected, highlighted, matchedRooms, filterActive, shownPick, poses, flat, floorZoom, planZoom, suppressPointerClick, interactionLocked, pickingLocation, pickLabel, select }: Props) {
   const floorIndex = useMemo(() => new Map(floors.map((floor, index) => [floor.id, index])), [floors])
   const selectedRoomId = selected?.kind === 'room' ? selected.id : null
   const markers = useMemo((): Marker[] => {
@@ -74,10 +75,10 @@ export function BuildingMarkers({ map, frame, scene, floors, facilities, focus, 
     const rank = (marker: Marker) => marker.pick ? 6 : marker.pinned ? 5 : marker.matched || marker.highlighted ? 4 : marker.wayfinding ? 3 : marker.facility ? 2 : 1
     // The pin stands on the floor, so its tip marks the picked spot.
     const pin: Marker[] = shownPick?.f === focus
-      ? [{ key: 'pick', f: focus, xy: shownPick.xy, lift: TILE_TOP, text: 'New facility', area: Infinity, pinned: true, pick: true }]
+      ? [{ key: 'pick', f: focus, xy: shownPick.xy, lift: TILE_TOP, text: pickLabel, area: Infinity, pinned: true, pick: true }]
       : []
     return [...pin, ...facs, ...rooms].sort((a, b) => rank(b) - rank(a) || b.area - a.area)
-  }, [inside, focus, scene, facilities, floorIndex, frame, highlighted, selectedRoomId, selected, matchedRooms, shownPick])
+  }, [inside, focus, scene, facilities, floorIndex, frame, highlighted, selectedRoomId, selected, matchedRooms, shownPick, pickLabel])
 
   const markerEls = useRef(new Map<string, HTMLElement>())
   const markerLayer = useRef<HTMLDivElement>(null)

@@ -9,6 +9,7 @@ import {
   type Facility,
   type FacilityUpdate,
   type NewFacility,
+  type PickedLocation,
   type StateChange,
 } from '../shared/types'
 
@@ -129,6 +130,21 @@ export async function addFacility(facility: NewFacility, requestId: string): Pro
 export async function updateFacilityState(facilityId: string, change: StateChange, requestId: string): Promise<Facility> {
   const body = await request(`/api/facilities/${encodeURIComponent(facilityId)}/state`, sendJson('PATCH', change, requestId))
   return responseFacilitySchema.parse(body)
+}
+
+/** Puts a facility somewhere else in its building (#261). Its state stays as it is. */
+export async function moveFacility(facilityId: string, location: PickedLocation, requestId: string): Promise<Facility> {
+  const body = await request(`/api/facilities/${encodeURIComponent(facilityId)}/position`, sendJson('PATCH', location, requestId))
+  return responseFacilitySchema.parse(body)
+}
+
+/** Takes a facility off the map for everyone, such as one added by mistake. The team can undo it (#148). */
+export async function removeFacility(facilityId: string, requestId: string): Promise<void> {
+  await request(`/api/facilities/${encodeURIComponent(facilityId)}`, {
+    method: 'DELETE',
+    headers: { 'Idempotency-Key': requestId },
+    signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
+  })
 }
 
 /** The building's recent updates, newest first, for the team (#148). */
