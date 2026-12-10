@@ -227,6 +227,7 @@
 
 .b3d-back,
 .b3d-reset,
+.b3d-tilt,
 .b3d-flat {
   width: var(--tap-min);
   height: var(--tap-min);
@@ -252,8 +253,11 @@
   font-size: 13px;
 }
 
+.b3d-tilt:disabled { opacity: 0.4; cursor: default; }
+
 .b3d-back:hover,
 .b3d-reset:hover,
+.b3d-tilt:hover:not(:disabled),
 .b3d-flat:hover { background: var(--map-context-building); }
 
 .b3d-side {

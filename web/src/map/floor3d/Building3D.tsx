@@ -37,6 +37,7 @@ import { useFloorAnimation } from './useFloorAnimation'
 import { BuildingMarkers } from './BuildingMarkers'
 import { BACKGROUND, INSIDE, TILE_TOP } from './buildingStyle'
 import { SceneControls } from './SceneControls'
+import { compassTap, gesturePrototypeOn, PrototypeCompass, TiltButtons, useGesturePrototype } from './GesturePrototype.prototype'
 import { buildingBox, centreOf, islandBox, OVERVIEW, turn } from './diorama/layout'
 import type { TimeOfDay, Weather } from './diorama/atmosphere'
 
@@ -254,6 +255,13 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     // Enabling rotation resets its anchor. Keep both touch gestures centred on the building.
     map.touchZoomRotate.enable({ around: 'center' })
   }, [map, flat])
+
+  // PROTOTYPE: `?gesture=A|B|M` tries two-finger rules on phones. After the touch setup above, so it can override it.
+  const gesturePrototype = useGesturePrototype({
+    map, frame, live, cameraRaf, wheelRaf, flat, reduced,
+    altitude: () => { const { inside: i, focus: f } = live.current; return i && f !== null ? poses.current[f].o + TILE_TOP : poses.current[0].o },
+    onCameraGesture: () => actions.current.onCameraGesture(),
+  })
 
   useFloorAnimation({ diorama, count, focus, inside, flat, reduced, poses, roof })
 
@@ -497,9 +505,16 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         </button>
       )}
       <MapLegend />
-      <button type="button" className="b3d-reset" onClick={resetView} aria-label="Reset view" title="Reset view">
-        <Icon name="locate" size={22} />
-      </button>
+      {gesturePrototypeOn && map ? (
+        <button type="button" className="b3d-reset" onClick={() => compassTap(map, reduced, resetView)} aria-label="Face north" title="Face north (again to reset the view)">
+          <PrototypeCompass map={map} />
+        </button>
+      ) : (
+        <button type="button" className="b3d-reset" onClick={resetView} aria-label="Reset view" title="Reset view">
+          <Icon name="locate" size={22} />
+        </button>
+      )}
+      {gesturePrototypeOn && map && !flat && <TiltButtons map={map} reduced={reduced} />}
       {inside && (
         <button type="button" className="b3d-flat" onClick={toggleFlat} aria-label={flat ? 'Show the 3D view' : 'Show the floor plan'} title={flat ? 'Show the 3D view' : 'Show the floor plan'}>
           {flat ? '3D' : '2D'}
@@ -576,6 +591,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       {/* The floor renderer passes these callbacks to buttons; they run only on interaction. */}
       {/* oxlint-disable-next-line react/refs */}
       {renderPlaceDetails(mapActions) || (current ? dismissedFloor !== current.id && renderFloorSummary(current, () => enter(focus!), () => setDismissedFloor(current.id), mapActions) : !overviewDismissed && renderBuildingSummary(() => setOverviewDismissed(true), mapActions, () => enter(floorOf.get(building.building.entranceFloorId) ?? 0)))}
+      {gesturePrototype}
     </div>
   )
 }

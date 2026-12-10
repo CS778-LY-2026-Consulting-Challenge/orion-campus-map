@@ -1,0 +1,37 @@
+/* PROTOTYPE, throw away: the ?gesture switcher bar (GesturePrototype.prototype.tsx). */
+.gproto {
+  position: fixed;
+  left: 50%;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 60;
+  width: min(360px, calc(100vw - 16px));
+  font: 600 12px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #fff;
+  touch-action: manipulation;
+}
+.gproto-state,
+.gproto-row,
+.gproto-knobs {
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgba(20, 20, 30, 0.9);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+.gproto-state { margin-bottom: 4px; }
+.gproto-row { display: flex; align-items: center; gap: 4px; border-radius: 99px; }
+.gproto-label { flex: 1; text-align: center; }
+.gproto button {
+  min-width: 36px;
+  min-height: 36px;
+  border: none;
+  border-radius: 99px;
+  background: #ff3b8d;
+  color: #fff;
+  font: 700 18px/1 system-ui, sans-serif;
+}
+.gproto button[aria-pressed='true'] { background: #fff; color: #ff3b8d; }
+.gproto-knobs { display: grid; gap: 8px; margin-bottom: 4px; }
+.gproto-knobs label { display: grid; gap: 2px; }
+.gproto-knobs i { font-weight: 400; opacity: 0.7; }
+.gproto-knobs input { width: 100%; }

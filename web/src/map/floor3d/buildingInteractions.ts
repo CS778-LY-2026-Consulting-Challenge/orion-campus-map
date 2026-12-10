@@ -10,6 +10,7 @@ import { floorForKey, floorUnder, type FloorPose } from './stack'
 import { pickAt } from './pick'
 import { TILE_TOP } from './buildingStyle'
 import { wheelZoomDelta } from './zoom'
+import { deferTap } from './GesturePrototype.prototype'
 
 export type BuildingViewState = { focus: number | null; inside: boolean; flat: boolean; picking: boolean; locked: boolean; selected: MapSelection }
 export type BuildingActions = {
@@ -247,6 +248,10 @@ export function bindBuildingInteractions({ map, diorama, frame, scene, count, po
         if (p) actions.current.pick(f, p)
         return
       }
+      // PROTOTYPE: wait to see whether this is the first tap of a double-tap zoom.
+      deferTap(() => tapInside(e, f))
+    }
+    const tapInside = (e: maplibregl.MapMouseEvent, f: number) => {
       const room = roomUnder(e.point, f)
       if (room) {
         actions.current.selectRoom(room)
