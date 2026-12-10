@@ -2,22 +2,16 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { TOILET_PRESENTATION } from '../../shared/roomPresentation'
 import { Icon } from '../../shared/brand'
 import { StateBadge } from './StateKey'
-import { MARKER_STATES, type MarkerState } from './facilityState'
+import { MARKER_STATES, markerStateLabels, markerStateMeanings } from './facilityState'
 import './map-legend.css'
 
-const explanations: Record<MarkerState, { label: string; meaning: string }> = {
-  working: { label: 'Working', meaning: 'Last reported working.' },
-  partial: { label: 'Partly available', meaning: 'Some confirmed working.' },
-  faulty: { label: 'Some faulty', meaning: 'Other units not checked.' },
-  'not-working': { label: 'Not working', meaning: 'Reported not working.' },
-  unknown: { label: 'Not checked', meaning: 'Usage still unconfirmed.' },
-  absent: { label: 'Not found here', meaning: 'Reported missing here.' },
-}
 type LegendTab = 'status' | 'places'
 
 /** Map-wide marker help, independent of the building and floor information cards. */
 export function MapLegend({ disabled = false }: { disabled?: boolean }) {
   const [open, setOpen] = useState(false)
+  // The legend sits outside the map's inert controls, so a locked map closes it.
+  if (disabled && open) setOpen(false)
   const [tab, setTab] = useState<LegendTab>('status')
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -107,7 +101,7 @@ export function MapLegend({ disabled = false }: { disabled?: boolean }) {
       </div>
       <div className="b3d-legend-body" id={`${id}-status`} role="tabpanel" aria-labelledby={`${id}-status-tab`} tabIndex={0} hidden={tab !== 'status'}>
         <ul className="b3d-status-legend">{MARKER_STATES.map(state => <li key={state}>
-          <StateBadge state={state} /><div><strong>{explanations[state].label}</strong><span>{explanations[state].meaning}</span></div>
+          <StateBadge state={state} /><div><strong>{markerStateLabels[state]}</strong><span>{markerStateMeanings[state]}.</span></div>
         </li>)}</ul>
         <p>Select a facility for counts and report time.</p>
       </div>

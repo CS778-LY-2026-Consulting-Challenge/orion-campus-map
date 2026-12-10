@@ -82,6 +82,22 @@ export function hasWorkingUnits(facility: Facility): boolean {
   return ['working', 'partial'].includes(shownState(facility.state))
 }
 
+/**
+ * The facilities any list may show: none in a restricted room (#160), and none on
+ * a hidden floor (#77). Hidden floors are left out of the building data, so a
+ * floor missing from `floors` is hidden. With no floors yet, while the building
+ * data loads, no floor is ruled out: additions are only taken on shown floors.
+ */
+export function listedFacilities(building: Pick<BuildingData, 'floors' | 'rooms'>, facilities: Facility[]): Facility[] {
+  const floors = new Set(building.floors.map((f) => f.id))
+  const rooms = new Map(building.rooms.map((r) => [r.id, r]))
+  return facilities.filter((f) => {
+    if (floors.size > 0 && !floors.has(f.floorId)) return false
+    const room = f.roomId === null ? undefined : rooms.get(f.roomId)
+    return !(room && isRestricted(room))
+  })
+}
+
 export function filterPlaces(building: Pick<BuildingData, 'floors' | 'rooms'>, facilities: Facility[], choice: FilterChoice): PlaceResult[] {
   const { roomKinds, facilityTypes, onlyWorking } = choice
   const wanted = chosenCount(choice)
@@ -100,11 +116,10 @@ export function filterPlaces(building: Pick<BuildingData, 'floors' | 'rooms'>, f
     return draft
   }
 
-  for (const f of facilities) {
-    if (!chosenTypes.has(f.type) || !floorOrder.has(f.floorId)) continue
+  for (const f of listedFacilities(building, facilities)) {
+    if (!chosenTypes.has(f.type)) continue
     if (onlyWorking && !hasWorkingUnits(f)) continue
     const room = f.roomId === null ? undefined : rooms.get(f.roomId)
-    if (room && isRestricted(room)) continue
     const draft = room ? roomPlace(room) : { key: `facility:${f.id}`, floorId: f.floorId, roomId: null, facilityId: f.id, name: f.name, code: null, roomKind: null, byType: new Map() }
     places.set(draft.key, draft)
     draft.byType.set(f.type, [...(draft.byType.get(f.type) ?? []), f])

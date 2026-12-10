@@ -5,7 +5,7 @@ import { facilityTypeLabels } from '../../shared/placeLabels'
 import type { FacilityLoadStatus } from './sharedFacilities'
 import { availableCategory, combinedCategory, exploreCategories, recordedCountLabel, reviewCategory, type ExploreCategory } from './exploreDestinations'
 import { reportSummary } from './updateChoices'
-import { NO_FILTER, placeName, type FilterChoice } from '../filter/filter'
+import { listedFacilities, NO_FILTER, placeName, type FilterChoice } from '../filter/filter'
 import { ALL_FILTER_OPTIONS } from '../filter/filterOptions'
 import { CategoryPicker } from '../filter/CategoryPicker'
 import { FloorProgress } from '../progress/FloorProgress'
@@ -49,7 +49,8 @@ export function ExploreCategories({ facilities, rooms, floors, scope, status, on
   const combined = options.length > 1
   const selectedKey = reviewing ? 'review:needs-check' : combined ? 'filter:combined' : options[0]?.id ?? null
   const readyFacilities = status === 'ready' ? facilities : []
-  const categories = exploreCategories(readyFacilities, rooms)
+  // The same places as a combined search: none in restricted rooms or on hidden floors.
+  const categories = exploreCategories(listedFacilities({ floors, rooms }, readyFacilities), rooms)
   const now = useNow()
   const information = guardianInformation(readyFacilities, now)
   const base = reviewing ? reviewCategory(information.needsCheck, rooms)
@@ -67,6 +68,10 @@ export function ExploreCategories({ facilities, rooms, floors, scope, status, on
     || (floors.find(floor => floor.id === a.floorId)?.order ?? 0) - (floors.find(floor => floor.id === b.floorId)?.order ?? 0)
     || (a.room?.code ?? a.key).localeCompare(b.room?.code ?? b.key, undefined, { numeric: true })) : []
   const floorName = (id: string) => floors.find(floor => floor.id === id)?.name ?? id
+  // Set when the student changes the results here, so the results may take focus.
+  // A sheet that opens with a choice already made, such as the next floor's,
+  // leaves focus on the map, which keeps its arrow keys.
+  const focusResults = useRef(false)
   const changeChoice = (next: FilterChoice) => {
     setLocalChoice(next)
     onChoiceChange?.(next)
@@ -74,13 +79,18 @@ export function ExploreCategories({ facilities, rooms, floors, scope, status, on
     setControlsExpanded(false)
     if (resultScrollRef) resultScrollRef.current = 0
     const chosen = ALL_FILTER_OPTIONS.filter(option => option.chosen(next))
-    onCategoryChange?.(chosen.length > 1 ? 'filter:combined' : chosen[0]?.id ?? null)
+    const nextKey = chosen.length > 1 ? 'filter:combined' : chosen[0]?.id ?? null
+    if (nextKey !== selectedKey) focusResults.current = true
+    onCategoryChange?.(nextKey)
   }
   const clear = () => { changeChoice(NO_FILTER); onHighlight?.([]) }
   const choose = (category: ExploreCategory) => {
     const key = `${category.group}:${category.key}`
     if (key === selectedKey) { clear(); return }
-    changeChoice(ALL_FILTER_OPTIONS.find(option => option.id === key)!.toggle(NO_FILTER))
+    const option = ALL_FILTER_OPTIONS.find(option => option.id === key)!
+    // In a combined search a pressed category leaves the search; the rest stay.
+    if (combined && option.chosen(activeChoice)) { changeChoice(option.toggle(activeChoice)); return }
+    changeChoice(option.toggle(NO_FILTER))
     if (category.locations.length === 1 && onOpen) {
       const location = category.locations[0]
       onOpen(location.selection, location.floorId, key)
@@ -89,17 +99,20 @@ export function ExploreCategories({ facilities, rooms, floors, scope, status, on
   const openCombination = () => { setCombining(true); setControlsExpanded(false) }
   const closeCombination = () => {
     setCombining(false)
-    if (!selected) requestAnimationFrame(() => combinationEntryRef.current?.focus({ preventScroll: true }))
+    if (selected) focusResults.current = true
+    else requestAnimationFrame(() => combinationEntryRef.current?.focus({ preventScroll: true }))
   }
   const resultsLabel = selected ? reviewing ? `${selected.locations.length} ${selected.locations.length === 1 ? 'location' : 'locations'} to check`
     : combined || activeChoice.onlyWorking ? `${selected.locations.length} ${selected.locations.length === 1 ? 'location' : 'locations'}`
     : `${recordedCountLabel(selected)}${selected.group === 'facility' ? ` · ${selected.locations.length} ${selected.locations.length === 1 ? 'location' : 'locations'}` : ''}` : ''
   useEffect(() => {
+    const changedHere = focusResults.current
+    focusResults.current = false
+    if (!selectedKey || controlsExpanded || combining) return
+    // On a phone the disclosure stands for the results; wider, the results heading does.
     const button = disclosureRef.current
-    if (selectedKey && !controlsExpanded && !combining) {
-      const target = button?.getClientRects().length ? button : headingRef.current
-      target?.focus({ preventScroll: true })
-    }
+    if (button?.getClientRects().length) button.focus({ preventScroll: true })
+    else if (changedHere) headingRef.current?.focus({ preventScroll: true })
   }, [selectedKey, controlsExpanded, combining])
   const availability = !reviewing && activeChoice.facilityTypes.length > 0
   return <div className={`explore-categories${(selected || combining) && !controlsExpanded ? ' is-focused' : ''}`}>
@@ -146,7 +159,7 @@ export function ExploreCategories({ facilities, rooms, floors, scope, status, on
       </div>
       {expanded && <button type="button" className="explore-show-less" onClick={() => setExpanded(false)}>Show less <Icon name="up" size={14} /></button>}
       {status === 'ready' && <FloorProgress facilities={facilities} guardianHidden={guardianHidden} onToggleGuardian={onToggleGuardian} onAddFacility={onAddFacility}
-        onReviewFacilities={() => { changeChoice(NO_FILTER); setReviewing(true); onCategoryChange?.('review:needs-check') }} />}
+        onReviewFacilities={() => { changeChoice(NO_FILTER); setReviewing(true); focusResults.current = true; onCategoryChange?.('review:needs-check') }} />}
     </div>
   </div>
 }

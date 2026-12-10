@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BuildingData, Facility, Room } from '../../shared/types'
 import { isRestricted, MAP_ROOM_KINDS } from '../../shared/placeEligibility'
-import { NO_FILTER, chosenCount, countByFloor, filterPlaces, matchedFacilityIds, matchedRoomIds, placeName, toggled, type FilterChoice } from './filter'
+import { NO_FILTER, chosenCount, countByFloor, filterPlaces, listedFacilities, matchedFacilityIds, matchedRoomIds, placeName, toggled, type FilterChoice } from './filter'
 
 const room = (id: string, floorId: string, extra: Partial<Room> = {}): Room => ({
   id: `${floorId}/${id}`, floorId, code: id, name: 'Room', kind: 'teaching', toiletType: null, shape: null, point: [174.7, -36.8], details: null, ...extra,
@@ -77,6 +77,17 @@ describe('filterPlaces', () => {
     expect(matchedFacilityIds(results)).not.toContain('water-hidden')
   })
 
+  it('never shows a facility in a restricted room', () => {
+    const inPostgradStudy = facility('mw-restricted', { type: 'microwave', roomId: 'f1/D01-103' })
+    const results = filterPlaces(building, [...facilities, inPostgradStudy], { ...none, facilityTypes: ['microwave'] })
+    expect(matchedFacilityIds(results)).not.toContain('mw-restricted')
+  })
+
+  it('still finds facilities while the building data, and so its floors, is not loaded yet', () => {
+    const results = filterPlaces({ floors: [], rooms: [] }, facilities, { ...none, facilityTypes: ['microwave', 'water'] })
+    expect(matchedFacilityIds(results).sort()).toEqual(['mw-1', 'mw-2', 'water-1', 'water-2', 'water-hidden'])
+  })
+
   it('keeps only facilities marked Working when asked, and still lists rooms, which have no reported state', () => {
     const results = filterPlaces(building, facilities, { roomKinds: ['toilet'], facilityTypes: ['microwave', 'water'], onlyWorking: true })
     expect(results.map((r) => r.name)).toEqual(['WC', 'Kitchen'])
@@ -88,6 +99,14 @@ describe('filterPlaces', () => {
     expect(countByFloor(results)).toEqual({ f0: 1, f1: 2 })
     expect(matchedFacilityIds(results).sort()).toEqual(['water-1', 'water-2'])
     expect(matchedRoomIds(results).sort()).toEqual(['f0/D01-001', 'f1/D01-101'])
+  })
+})
+
+describe('listedFacilities', () => {
+  it('leaves out facilities on hidden floors and in restricted rooms, and keeps the rest', () => {
+    const inPostgradStudy = facility('mw-restricted', { type: 'microwave', roomId: 'f1/D01-103' })
+    const listed = listedFacilities(building, [...facilities, inPostgradStudy])
+    expect(listed.map((f) => f.id)).toEqual(['mw-1', 'water-1', 'water-2', 'mw-2'])
   })
 })
 
