@@ -49,3 +49,10 @@
 .b3d-legend-panel p { font-size: 11px; line-height: 1.5; color: var(--ink-muted); }
 .b3d-legend-panel .b3d-room-legend { gap: 10px; }
 .b3d-room-legend > li > svg { flex: none; color: #234e80; }
+
+/* On a phone the key is capped so it never runs past the top of the screen, and scrolls inside.
+   Under the floor screen's left-hand buttons it opens to the right, so it stays on screen. */
+@media (max-width: 760px) {
+  .b3d-legend-panel { max-height: min(40dvh, 360px); }
+  .b3d-browse-actions .b3d-legend-panel { right: auto; left: 0; }
+}

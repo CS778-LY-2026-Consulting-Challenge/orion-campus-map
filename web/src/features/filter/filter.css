@@ -108,3 +108,14 @@
 .filter-tag.is-absent { border: 1.5px dashed var(--presence-absent-ink); background: var(--presence-absent-chip); color: var(--presence-absent-ink); }
 .filter-tag.is-room { border: 1.5px solid var(--divider); background: var(--surface-raised); color: var(--ink); }
 .filter-tag-state { margin-left: 1px; }
+
+/* On a phone the filter docks to the bottom edge, full width, like the building and floor overviews. */
+@media (max-width: 760px) {
+  .b3d .place-sheet.filter-sheet {
+    inset: auto 0 0; width: auto; max-width: none; margin: 0;
+    /* The same height as the building card under it; the choices scroll inside. */
+    height: min(270px, calc(100dvh - var(--b3d-overlay-top, 100px) - 72px)); max-height: none;
+    padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+    border-radius: 24px 24px 0 0;
+  }
+}

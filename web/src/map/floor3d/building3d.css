@@ -758,7 +758,8 @@
     border-radius: 24px;
   }
   .b3d:not(.floors-expanded) .b3d-side#b3d-floor-picker { display: none; }
-  .b3d .b3d-rail { flex-direction: column; flex: 1; overflow: hidden; }
+  /* flex-basis auto, not 0: Safari (every iPhone browser) sizes the max-content rail from the basis, so 0 collapsed it to a thin line. */
+  .b3d .b3d-rail { flex-direction: column; flex: 1 1 auto; overflow: hidden; }
   .b3d .b3d-floors { flex-direction: column; flex: 1 1 auto; width: 44px; min-height: 0; padding: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
   .b3d .b3d-floor { width: 44px; height: 44px; border-radius: var(--radius-pill); }
   .b3d .b3d-floors-label, .b3d .b3d-step { display: none; }
