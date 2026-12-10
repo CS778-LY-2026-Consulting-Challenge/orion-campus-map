@@ -39,6 +39,7 @@ import { BACKGROUND, INSIDE, TILE_TOP } from './buildingStyle'
 import { SceneControls } from './SceneControls'
 import { buildingBox, centreOf, islandBox, OVERVIEW, turn } from './diorama/layout'
 import type { TimeOfDay, Weather } from './diorama/atmosphere'
+import type { OverviewDisclosure } from '../../features/places/OverviewSheet'
 
 type Camera = { center: maplibregl.LngLatLike; zoom: number; pitch: number; bearing: number; elevation: number; padding?: Required<maplibregl.PaddingOptions> }
 type Props = CampusMapProps & {
@@ -69,8 +70,8 @@ type Props = CampusMapProps & {
   /** Rooms that match the facility filter (#160), highlighted like matching facilities. */
   highlightedRoomIds?: string[]
   /** The place card; it shows the map actions beside it. */
-  renderBuildingSummary: (dismiss: () => void, mapActions: ReactNode, enterBuilding: () => void) => ReactNode
-  renderFloorSummary: (floor: Floor, enterFloor: () => void, dismiss: () => void, mapActions: ReactNode) => ReactNode
+  renderBuildingSummary: (dismiss: () => void, mapActions: ReactNode, enterBuilding: () => void, disclosure: OverviewDisclosure) => ReactNode
+  renderFloorSummary: (floor: Floor, enterFloor: () => void, dismiss: () => void, mapActions: ReactNode, disclosure: OverviewDisclosure) => ReactNode
   renderPlaceDetails: (mapActions: ReactNode) => ReactNode
 }
 
@@ -485,14 +486,17 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const overviewOpen = !overviewObscured && (current ? dismissedFloor !== current.id : !overviewDismissed)
   const browsingFloor = inside && current !== null && overviewOpen
   const compactNavigation = (facilityTaskOpen || browsingFloor) && !pickingLocation
+  const expandOverview = () => {
+    if (current) setDismissedFloor(null)
+    else setOverviewDismissed(false)
+  }
   const toggleOverview = () => {
     if (overviewOpen) {
       if (current) setDismissedFloor(current.id)
       else setOverviewDismissed(true)
     } else {
-      onShowOverview()
-      if (current) setDismissedFloor(null)
-      else setOverviewDismissed(false)
+      if (overviewObscured) onShowOverview()
+      expandOverview()
     }
   }
   const mapActions = (
@@ -577,8 +581,11 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       </p>
       <SceneControls time={time} weather={weather} onTime={setTime} onWeather={setWeather} />
       {/* The floor renderer passes these callbacks to buttons; they run only on interaction. */}
-      {/* oxlint-disable-next-line react/refs */}
-      {renderPlaceDetails(mapActions) || (current ? dismissedFloor !== current.id && renderFloorSummary(current, () => enter(focus!), () => setDismissedFloor(current.id), mapActions) : !overviewDismissed && renderBuildingSummary(() => setOverviewDismissed(true), mapActions, () => enter(floorOf.get(building.building.entranceFloorId) ?? 0)))}
+      {/* oxlint-disable react/refs */}
+      {renderPlaceDetails(mapActions) || (current
+        ? renderFloorSummary(current, () => enter(focus!), () => setDismissedFloor(current.id), mapActions, { collapsed: dismissedFloor === current.id, onExpand: expandOverview })
+        : renderBuildingSummary(() => setOverviewDismissed(true), mapActions, () => enter(floorOf.get(building.building.entranceFloorId) ?? 0), { collapsed: overviewDismissed, onExpand: expandOverview }))}
+      {/* oxlint-enable react/refs */}
     </div>
   )
 }

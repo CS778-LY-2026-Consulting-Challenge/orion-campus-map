@@ -5,7 +5,7 @@ import { BuildingAbout } from '../explore/BuildingAbout'
 import { ExploreCategories } from './ExploreCategories'
 import type { FacilityLoadStatus } from './sharedFacilities'
 import type { FilterChoice } from '../filter/filter'
-import { OverviewSheet } from './OverviewSheet'
+import { OverviewSheet, type OverviewDisclosure } from './OverviewSheet'
 import '../explore/building-panel.css'
 
 type Props = {
@@ -27,12 +27,13 @@ type Props = {
   onCategoryChange?: (key: string | null) => void
   onClose: () => void
   children: ReactNode
+  disclosure?: OverviewDisclosure
 }
 
-export function BuildingOverviewSheet({ building, facilities, status, onRetry, onHighlight, onOpen, onExplore, onAdd, categoryKey, onCategoryChange, choice, onChoiceChange, onResultsChange, resultScrollRef, guardianHidden, onToggleGuardian, onClose, children }: Props) {
+export function BuildingOverviewSheet({ building, facilities, status, onRetry, onHighlight, onOpen, onExplore, onAdd, categoryKey, onCategoryChange, choice, onChoiceChange, onResultsChange, resultScrollRef, guardianHidden, onToggleGuardian, onClose, children, disclosure }: Props) {
   return <OverviewSheet label="Building overview" eyebrow={`Building · ${building.building.code}`}
     title={building.building.name} closeLabel="Close building overview" className="building-overview-sheet explore-overview"
-    onClose={onClose} headingAccessory={<BuildingInformation code={building.building.code} />} mapActions={children}>
+    onClose={onClose} disclosure={disclosure} collapsedLabel={`Building ${building.building.code}`} headingAccessory={<BuildingInformation code={building.building.code} />} mapActions={children}>
     <ExploreCategories facilities={facilities} rooms={building.rooms} floors={building.floors} scope="building"
       guardianHidden={guardianHidden} onToggleGuardian={onToggleGuardian} onAddFacility={onAdd}
       choice={choice} onChoiceChange={onChoiceChange} onResultsChange={onResultsChange}

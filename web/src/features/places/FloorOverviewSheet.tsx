@@ -3,7 +3,7 @@ import type { Facility, Floor, MapSelection, Room } from '../../shared/types'
 import { ExploreCategories } from './ExploreCategories'
 import type { FacilityLoadStatus } from './sharedFacilities'
 import type { FilterChoice } from '../filter/filter'
-import { OverviewSheet } from './OverviewSheet'
+import { OverviewSheet, type OverviewDisclosure } from './OverviewSheet'
 
 type Props = {
   floor: Floor
@@ -24,14 +24,15 @@ type Props = {
   onHighlight: (ids: string[]) => void
   onClose: () => void
   children: ReactNode
+  disclosure?: OverviewDisclosure
 }
 
-export function FloorOverviewSheet({ floor, rooms, facilities, status, onRetry, onOpen, onAdd, categoryKey, onCategoryChange, choice, onChoiceChange, onResultsChange, resultScrollRef, guardianHidden, onToggleGuardian, onHighlight, onClose, children }: Props) {
+export function FloorOverviewSheet({ floor, rooms, facilities, status, onRetry, onOpen, onAdd, categoryKey, onCategoryChange, choice, onChoiceChange, onResultsChange, resultScrollRef, guardianHidden, onToggleGuardian, onHighlight, onClose, children, disclosure }: Props) {
   const floorRooms = rooms.filter((room) => room.floorId === floor.id)
   const floorFacilities = facilities.filter((facility) => facility.floorId === floor.id)
 
   return <OverviewSheet label="Facilities on this floor" eyebrow="On this floor" title={`Floor ${floor.name}`}
-    closeLabel="Close facilities" className="floor-overview-sheet explore-overview" onClose={onClose} mapActions={children}>
+    closeLabel="Close facilities" className="floor-overview-sheet explore-overview" onClose={onClose} disclosure={disclosure} collapsedLabel={`Floor ${floor.name}`} mapActions={children}>
     <ExploreCategories facilities={floorFacilities} rooms={floorRooms} floors={[floor]} scope="floor"
       guardianHidden={guardianHidden} onToggleGuardian={onToggleGuardian} onAddFacility={onAdd}
       choice={choice} onChoiceChange={onChoiceChange} onResultsChange={onResultsChange}

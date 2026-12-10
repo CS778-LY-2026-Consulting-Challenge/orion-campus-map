@@ -46,6 +46,7 @@ export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, o
 
   const { item } = details
   const typeLabel = details.kind === 'facility' ? facilityTypeLabels[details.item.type] : (roomWayfinding(details.item)?.label ?? roomKindLabels[details.item.kind])
+  const repeatsTitle = typeLabel.trim().toLowerCase() === item.name.trim().toLowerCase()
 
   const returnToDetails = () => {
     setScreen('details')
@@ -74,7 +75,8 @@ export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, o
       }}>
       {onBack && <button className="place-return" type="button" onClick={onBack}><Icon name="back" size={16} />{backLabel}</button>}
       <header className="place-sheet-heading">
-        <div><span className="place-sheet-eyebrow">{typeLabel}</span><h2 ref={headingRef} tabIndex={-1}>
+        {onBack && <button className="place-heading-back" type="button" aria-label={backLabel} title={backLabel} onClick={onBack}><Icon name="back" size={20} /></button>}
+        <div><span className={`place-sheet-eyebrow${repeatsTitle ? ' repeats-title' : ''}`}>{typeLabel}</span><h2 ref={headingRef} tabIndex={-1}>
           {item.name}{details.kind === 'facility' && details.item.quantity > 1 && <span className="place-quantity"> ×{details.item.quantity}</span>}
         </h2></div>
         <button type="button" className="place-sheet-close" aria-label="Close details" onClick={close}><Icon name="close" size={22} /></button>
