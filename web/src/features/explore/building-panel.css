@@ -96,6 +96,12 @@
 .building-facility-summary .room-facilities { margin-top: 8px; }
 .building-facility-summary > p, .building-facility-summary [role="alert"] { color: var(--ink-muted); font-size: 13px; }
 .app-building-panel .app-building-open { width: 100%; }
+@media (max-width: 760px) {
+  .app-building-panel.exploration-dock {
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+    border-inline: 0; border-bottom: 0; border-radius: 24px 24px 0 0;
+  }
+}
 @media (min-width: 760px) { .app-building-panel { max-height: calc(100dvh - var(--explore-header-bottom, 146px) - 38px); } }
  .building-about { margin-top: 20px; }
 .building-about h3 { margin: 0 0 8px; font: 800 14px var(--font-body); color: var(--ink); }
