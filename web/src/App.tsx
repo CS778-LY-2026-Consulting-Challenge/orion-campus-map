@@ -317,13 +317,13 @@ function App() {
             matchCounts={matchCounts}
             highlightedRoomIds={highlightedRoomIds}
             filterActive={exploreResultsActive && !showingDetails && !adding && !isEditing}
-            renderBuildingSummary={(dismiss, mapActions, enterBuilding) => <BuildingOverviewSheet guardianHidden={hideGuardian} onToggleGuardian={toggleGuardian}
+            renderBuildingSummary={(dismiss, mapActions, enterBuilding, disclosure) => <BuildingOverviewSheet disclosure={disclosure} guardianHidden={hideGuardian} onToggleGuardian={toggleGuardian}
               building={building} facilities={facilities}
               status={shared.status} onRetry={shared.retry} onHighlight={setCategoryHighlights} onOpen={(selection, _floorId, categoryKey) => { setExploreCategoryKey(categoryKey); setExploreReturn({ scope: 'building', floorId: null }); openExplorePlace(selection) }}
               choice={filter} onChoiceChange={setFilter} onResultsChange={setExploreResultsActive}
               resultScrollRef={exploreScroll} categoryKey={exploreCategoryKey} onCategoryChange={key => { exploreScroll.current = 0; setExploreCategoryKey(key) }}
               onAdd={canAddHere ? () => { enterBuilding(); startAdding(null, 'pick', { scope: 'building', floorId: null }) } : undefined} onExplore={enterBuilding} onClose={dismiss}>{mapActions}</BuildingOverviewSheet>}
-            renderFloorSummary={(floor, enterFloor, dismiss, mapActions) => <FloorOverviewSheet guardianHidden={hideGuardian} onToggleGuardian={toggleGuardian} key={floor.id}
+            renderFloorSummary={(floor, enterFloor, dismiss, mapActions, disclosure) => <FloorOverviewSheet disclosure={disclosure} guardianHidden={hideGuardian} onToggleGuardian={toggleGuardian} key={floor.id}
               floor={floor} rooms={building.rooms} facilities={facilities}
               status={shared.status} onRetry={shared.retry}
               onOpen={(selection, _floorId, categoryKey) => { enterFloor(); setExploreCategoryKey(categoryKey); setExploreReturn({ scope: 'floor', floorId: floor.id }); openExplorePlace(selection) }}
