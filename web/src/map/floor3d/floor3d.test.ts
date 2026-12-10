@@ -175,6 +175,7 @@ describe('floorPoses', () => {
     const preview = floorPoses(3, 1, false, false)
     const inside = floorPoses(3, 1, true, false)
     expect(inside[2].o - inside[1].o).toBeGreaterThan(preview[2].o - preview[1].o)
+    expect(inside[0].a).toBeLessThan(preview[0].a)
     expect(floorPoses(3, 1, true, true).map((p) => p.a)).toEqual([0, 1, 0])
   })
 })

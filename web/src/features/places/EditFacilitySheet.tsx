@@ -36,7 +36,7 @@ export function EditFacilitySheet({ building, facility, location, picking, onSta
   const previousLocation = useRef<PickedLocation | null>(null)
   const cancelPicking = () => onCancelPicking(previousLocation.current)
   const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { heading.current?.focus() }, [picking])
+  useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [picking])
   const locked = saving || pending !== null
   const shown = pending?.values ?? location ?? facility
   const changedQuantity = Number(quantity) !== facility.quantity

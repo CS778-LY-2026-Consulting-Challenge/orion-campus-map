@@ -2,6 +2,7 @@ import type { ReactNode, RefObject } from 'react'
 import type { Facility, Floor, MapSelection, Room } from '../../shared/types'
 import { ExploreCategories } from './ExploreCategories'
 import type { FacilityLoadStatus } from './sharedFacilities'
+import type { FilterChoice } from '../filter/filter'
 import { OverviewSheet } from './OverviewSheet'
 
 type Props = {
@@ -15,6 +16,9 @@ type Props = {
   guardianHidden?: boolean
   onToggleGuardian?: () => void
   resultScrollRef?: RefObject<number>
+  choice?: FilterChoice
+  onChoiceChange?: (choice: FilterChoice) => void
+  onResultsChange?: (showing: boolean) => void
   categoryKey?: string | null
   onCategoryChange?: (key: string | null) => void
   onHighlight: (ids: string[]) => void
@@ -22,7 +26,7 @@ type Props = {
   children: ReactNode
 }
 
-export function FloorOverviewSheet({ floor, rooms, facilities, status, onRetry, onOpen, onAdd, categoryKey, onCategoryChange, resultScrollRef, guardianHidden, onToggleGuardian, onHighlight, onClose, children }: Props) {
+export function FloorOverviewSheet({ floor, rooms, facilities, status, onRetry, onOpen, onAdd, categoryKey, onCategoryChange, choice, onChoiceChange, onResultsChange, resultScrollRef, guardianHidden, onToggleGuardian, onHighlight, onClose, children }: Props) {
   const floorRooms = rooms.filter((room) => room.floorId === floor.id)
   const floorFacilities = facilities.filter((facility) => facility.floorId === floor.id)
 
@@ -30,6 +34,7 @@ export function FloorOverviewSheet({ floor, rooms, facilities, status, onRetry, 
     closeLabel="Close facilities" className="floor-overview-sheet explore-overview" onClose={onClose} mapActions={children}>
     <ExploreCategories facilities={floorFacilities} rooms={floorRooms} floors={[floor]} scope="floor"
       guardianHidden={guardianHidden} onToggleGuardian={onToggleGuardian} onAddFacility={onAdd}
+      choice={choice} onChoiceChange={onChoiceChange} onResultsChange={onResultsChange}
       resultScrollRef={resultScrollRef} initialCategoryKey={categoryKey} onCategoryChange={onCategoryChange}
       status={status} onRetry={onRetry} onOpen={onOpen} onHighlight={onHighlight} />
     <div className="explore-footer explore-floor-actions explore-dock-actions">{onAdd && <button type="button" className="explore-primary-add" aria-label="Add facility" onClick={onAdd}><span aria-hidden="true">＋</span><span className="explore-add-full">Add facility</span><span className="explore-add-short">Add</span></button>}

@@ -1,7 +1,9 @@
 import type { Facility, MapSelection, Room } from '../../shared/types'
 import { summarizeFacilities, summarizeRooms, type SummaryCategory } from './facilitySummary'
+import { filterPlaces, hasWorkingUnits, type FilterChoice } from '../filter/filter'
+import type { Floor } from '../../shared/types'
 
-export type ExploreLocation = { key: string; floorId: string; room: Room | undefined; members: Facility[]; selection: NonNullable<MapSelection> }
+export type ExploreLocation = { key: string; floorId: string; room: Room | undefined; members: Facility[]; selection: NonNullable<MapSelection>; hasAll?: boolean }
 export type ExploreCategory = SummaryCategory & { locations: ExploreLocation[] }
 
 /** Count destinations, not devices: eight microwaves in one room are one location. */
@@ -38,6 +40,32 @@ export function recordedCountLabel(category: ExploreCategory): string {
   const unit = category.key === 'water' || (category.group === 'room' && ['lift', 'stairs'].includes(category.key))
     ? 'point' : category.group === 'room' ? 'room' : 'device'
   return `${count} ${unit}${count === 1 ? '' : 's'}`
+}
+
+/** Availability narrows destinations without changing the recorded inventory. */
+export function availableCategory(category: ExploreCategory, rooms: Room[]): ExploreCategory {
+  const members = category.members.filter(hasWorkingUnits)
+  return exploreCategories(members, rooms).find(item => item.group === 'facility' && item.key === category.key)
+    ?? { ...category, ids: [], members: [], locations: [], count: 0 }
+}
+
+/** Combined choices use the same destinations surface as a single category. */
+export function combinedCategory(facilities: Facility[], rooms: Room[], floors: Floor[], choice: FilterChoice): ExploreCategory {
+  const matches = filterPlaces({ rooms, floors }, facilities, choice)
+  const locations = matches.map(match => {
+    const ids = new Set(match.facilities.flatMap(item => item.facilityIds))
+    const members = facilities.filter(item => ids.has(item.id))
+    const room = rooms.find(item => item.id === match.roomId)
+    const selection: NonNullable<MapSelection> = room
+      ? { kind: 'room', id: room.id }
+      : { kind: 'facility', id: match.facilityId! }
+    return { key: match.key, floorId: match.floorId, room, members, selection, hasAll: match.hasAll }
+  })
+  return {
+    key: 'combined', group: 'facility', label: 'Combined search', icon: 'filter',
+    ids: [...new Set(matches.flatMap(match => [...(match.roomId ? [match.roomId] : []), ...match.facilities.flatMap(item => item.facilityIds)]))],
+    members: locations.flatMap(location => location.members), count: matches.length, summary: '', locations,
+  }
 }
 
 /** Merge review tasks in one room, regardless of equipment category. */

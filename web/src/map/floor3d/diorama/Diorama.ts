@@ -499,7 +499,7 @@ export class Diorama {
       parts.glass.opacity = glass
       parts.glass.visible = glass > 0.005
       parts.edge.color.set(on ? PALETTE.edgeCurrent : PALETTE.edgeOther).lerp(this.edgeWhole, roof)
-      fade(parts.edge, together(on ? a : Math.min(0.5, a * 3.5), a))
+      fade(parts.edge, together(on ? a : inside ? a : Math.min(0.3, a * 2), a))
       if (this.selection?.f === f) for (const m of this.selection.mats) fade(m, solid)
     })
     const top = poses[poses.length - 1]

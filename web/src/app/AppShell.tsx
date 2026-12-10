@@ -68,6 +68,7 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
   const shellRef = useRef<HTMLElement>(null)
   const headerRef = useRef<HTMLElement>(null)
   const placeholder = section === 'explore' ? null : placeholderCopy[section]
+  const buildingFocused = selectedBuilding !== null && section === 'explore'
 
   // Keep the building panel below the search and single-row category strip.
   useEffect(() => {
@@ -97,7 +98,7 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
   }
 
   return (
-    <main ref={shellRef} className={`app-shell${selectedBuilding ? ' has-place-information' : ''}`}>
+    <main ref={shellRef} className={`app-shell${selectedBuilding ? ' has-place-information' : ''}${buildingFocused ? ' is-building-focused' : ''}`}>
       <DesktopSidebar active={section} onSelect={openSection} />
       <header ref={headerRef} className="app-explore-header" inert={placeholder !== null}>
         <SearchBar ref={searchRef} buildings={buildings} loading={loading} onOpenMe={() => openSection('me')}
@@ -113,6 +114,7 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
       </div>
       {!placeholder && selectedBuilding && (
         <BuildingPanel guardianHidden={guardianHidden} onToggleGuardian={onToggleGuardian} key={selectedBuilding.code} building={selectedBuilding} has3D={has3D}
+          choice={filter} onChoiceChange={onChangeFilter}
           buildingData={pilot?.building.code === selectedBuilding.code ? pilot : null}
           onClose={() => { searchRef.current?.focus({ preventScroll: true }); onCloseBuilding() }}
           onOpenPlace={(selection, floorId, categoryKey) => onOpenBuildingPlace(selectedBuilding.code, selection, floorId, categoryKey)}
@@ -166,6 +168,7 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
       ) : null}
       {!placeholder && choosingBuilding && !selectedBuilding && <div className="app-building-prompt" role="status"><Icon name="building" size={22} /><span>Select a building on the map, then choose a floor to add a facility.</span><button type="button" aria-label="Cancel adding" onClick={() => setChoosingBuilding(false)}><Icon name="close" size={18} /></button></div>}
       <MobileNav active={section === 'contribute' || section === 'me' ? section : 'explore'}
+        collapsed={buildingFocused}
         onSelect={openSection} />
     </main>
   )

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Facility, Room } from '../../shared/types'
-import { exploreCategories } from './exploreDestinations'
+import { availableCategory, combinedCategory, exploreCategories } from './exploreDestinations'
 
 const room: Room = { id: 'demo/kitchen', floorId: 'demo-0', code: 'D01', name: 'Kitchen', kind: 'food', toiletType: null, shape: null, point: [0, 0], details: null }
 const facility: Facility = { id: 'microwave', type: 'microwave', floorId: 'demo-0', roomId: room.id, point: [0, 0], name: 'Microwave', details: null, quantity: 8, version: 1, state: { condition: 'unknown', presence: 'unknown', faultyCount: null, updatedAt: null } }
@@ -42,4 +42,32 @@ it('merges review tasks of different equipment types at the same location', asyn
   expect(result.locations).toHaveLength(1)
   expect(result.locations[0].members).toHaveLength(2)
   expect(result.locations[0].selection).toEqual({ kind: 'room', id: room.id })
+})
+
+it('keeps partly working destinations, excludes faulty and missing records, and preserves inventory counts', () => {
+  const partial: Facility = { ...facility, state: { ...facility.state, presence: 'present', condition: 'partial', workingCount: 2, faultyCount: 1 } }
+  const records: Facility[] = [partial,
+    { ...facility, id: 'faulty', roomId: null, state: { ...facility.state, condition: 'not-working', faultyCount: 3 } },
+    { ...facility, id: 'missing', roomId: null, state: { ...facility.state, presence: 'absent', condition: 'working' } },
+  ]
+  const category = exploreCategories(records, [room])[0]
+  const available = availableCategory(category, [room])
+  expect(available.ids).toEqual([partial.id])
+  expect(available.locations[0].selection).toEqual({ kind: 'facility', id: partial.id })
+  expect(category.count).toBe(24)
+  expect(availableCategory(exploreCategories([facility], [room])[0], [room]).locations).toEqual([])
+})
+
+it('combines categories at each location, prioritizes places with all choices and respects the floor scope', () => {
+  const floors = [{ id: room.floorId, buildingId: 'demo', name: '0', order: 0, shape: [] }]
+  const records: Facility[] = [facility, { ...facility, id: 'printer', type: 'printer' },
+    { ...facility, id: 'hall', roomId: null },
+    { ...facility, id: 'other-floor', roomId: null, floorId: 'demo-1' },
+  ]
+  const choice = { roomKinds: [], facilityTypes: ['microwave', 'printer'] as const, onlyWorking: false }
+  const category = combinedCategory(records, [room], floors, { ...choice, facilityTypes: [...choice.facilityTypes] })
+  expect(category.locations).toHaveLength(2)
+  expect(category.locations[0]).toMatchObject({ hasAll: true, selection: { kind: 'room', id: room.id } })
+  expect(category.locations[0].members.map(item => item.type)).toEqual(['microwave', 'printer'])
+  expect(category.ids).not.toContain('other-floor')
 })

@@ -11,25 +11,42 @@ import type { Projector } from './stack'
 type ScreenBox = Pick<DOMRect, 'top' | 'bottom' | 'left' | 'right' | 'width' | 'height'>
 
 /** Leave the largest usable map region beside or above the actual visible controls. */
-export function selectionPadding(viewport: ScreenBox, header?: ScreenBox, controls?: ScreenBox, card?: ScreenBox) {
+export function selectionPadding(viewport: ScreenBox, header?: ScreenBox, controls?: ScreenBox, card?: ScreenBox | ScreenBox[], gap = 16) {
   const visible = (box?: ScreenBox) => box !== undefined && box.width > 0 && box.height > 0
   const controlsAbove = visible(controls) && controls!.width > controls!.height
-  const gap = 16
   const padding = {
     left: gap,
     right: visible(controls) && !controlsAbove ? viewport.right - controls!.left + gap : gap,
     top: Math.max(visible(header) ? header!.bottom : viewport.top, controlsAbove ? controls!.bottom : viewport.top) - viewport.top + gap,
     bottom: gap,
   }
-  if (visible(card)) {
-    const width = viewport.width - padding.left - padding.right
-    const height = viewport.height - padding.top - padding.bottom
-    const besideWidth = viewport.right - padding.right - card!.right - gap
-    const aboveHeight = card!.top - viewport.top - padding.top - gap
-    if (besideWidth * height >= width * aboveHeight) padding.left = card!.right - viewport.left + gap
-    else padding.bottom = viewport.bottom - card!.top + gap
+  let regions = [{ left: viewport.left + padding.left, right: viewport.right - padding.right,
+    top: viewport.top + padding.top, bottom: viewport.bottom - padding.bottom }]
+  for (const overlay of (Array.isArray(card) ? card : card ? [card] : []).filter(visible)) {
+    const blocked = { left: overlay.left - gap, right: overlay.right + gap, top: overlay.top - gap, bottom: overlay.bottom + gap }
+    regions = regions.flatMap(region => {
+      if (blocked.right <= region.left || blocked.left >= region.right || blocked.bottom <= region.top || blocked.top >= region.bottom) return [region]
+      return [
+        { ...region, right: Math.min(region.right, blocked.left) },
+        { ...region, left: Math.max(region.left, blocked.right) },
+        { ...region, bottom: Math.min(region.bottom, blocked.top) },
+        { ...region, top: Math.max(region.top, blocked.bottom) },
+      ].filter(area => area.right > area.left && area.bottom > area.top)
+    })
   }
-  return padding
+  const area = (region: (typeof regions)[number]) => (region.right - region.left) * (region.bottom - region.top)
+  const available = regions.sort((a, b) => area(b) - area(a))[0]
+  return available ? { left: available.left - viewport.left, right: viewport.right - available.right,
+    top: available.top - viewport.top, bottom: viewport.bottom - available.bottom } : padding
+}
+
+/** Both the dock and its separate results panel obscure the map. */
+export function visibleMapPadding(container: HTMLElement, gap = 16) {
+  const shell = container.closest('.indoor-view')
+  const overlays = [...(shell?.querySelectorAll('.place-sheet, .explore-results-panel, .place-sheet > .b3d-map-actions') ?? [])]
+    .map(element => element.getBoundingClientRect())
+  return selectionPadding(container.getBoundingClientRect(), shell?.querySelector('.b3d-bar')?.getBoundingClientRect(),
+    shell?.querySelector('.b3d-side')?.getBoundingClientRect(), overlays, gap)
 }
 
 export type SelectionTarget = { point: XY; polygons?: XY[][][] }
@@ -37,13 +54,7 @@ export type SelectionTarget = { point: XY; polygons?: XY[][][] }
 /** Frame room geometry, or the context around a device's precise saved position. */
 export function placeFraming(map: maplibregl.Map, frame: Frame, target: SelectionTarget, detailZoom: number) {
   const container = map.getContainer()
-  const viewport = container.getBoundingClientRect()
-  const indoor = container.closest('.indoor-view')
-  const card = indoor?.querySelector('.place-sheet')?.getBoundingClientRect()
-  const actions = indoor?.querySelector('.place-sheet > .b3d-map-actions')?.getBoundingClientRect()
-  const obstruction = card && actions && actions.width > 0 && actions.height > 0
-    ? { left: card.left, bottom: card.bottom, top: Math.min(card.top, actions.top), right: Math.max(card.right, actions.right), width: Math.max(card.right, actions.right) - card.left, height: card.bottom - Math.min(card.top, actions.top) } : card
-  const padding = selectionPadding(viewport, indoor?.querySelector('.b3d-bar')?.getBoundingClientRect(), indoor?.querySelector('.b3d-side')?.getBoundingClientRect(), obstruction)
+  const padding = visibleMapPadding(container)
   const bounds = new maplibregl.LngLatBounds()
   const [x, y] = target.point
   const points: XY[] = target.polygons?.flat(2) ?? [[x - 6, y - 6], [x + 6, y + 6]]

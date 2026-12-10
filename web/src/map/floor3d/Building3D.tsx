@@ -14,13 +14,13 @@
 // orbits. Use one finger to pan and two to zoom and rotate. Arrow keys switch floors.
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { CampusMapProps, Floor, MapSelection, PickedLocation } from '../../shared/types'
 import { Icon } from '../../shared/brand'
 import '../../theme/tokens.css'
 import './building3d.css'
 import { fitModel, type ModelPoint } from './modelFraming'
-import { placeFraming, selectionPadding } from './camera'
+import { placeFraming, visibleMapPadding } from './camera'
 import { FloorSwitcher } from './FloorSwitcher'
 import { MapLegend } from './MapLegend'
 import { pickAt } from './pick'
@@ -39,17 +39,6 @@ import { BACKGROUND, INSIDE, TILE_TOP } from './buildingStyle'
 import { SceneControls } from './SceneControls'
 import { buildingBox, centreOf, islandBox, OVERVIEW, turn } from './diorama/layout'
 import type { TimeOfDay, Weather } from './diorama/atmosphere'
-
-// Keep the building clear of the back button, the title and the floor rail.
-const padding = (el: HTMLElement) => {
-  const shell = el.parentElement
-  const viewport = el.getBoundingClientRect()
-  const card = shell?.querySelector('.place-sheet')?.getBoundingClientRect()
-  const actions = shell?.querySelector('.place-sheet > .b3d-map-actions')?.getBoundingClientRect()
-  const obstruction = card && actions && actions.width > 0 && actions.height > 0
-    ? { ...card, top: Math.min(card.top, actions.top), bottom: card.bottom, left: card.left, right: Math.max(card.right, actions.right), width: Math.max(card.right, actions.right) - card.left, height: card.bottom - Math.min(card.top, actions.top) } : card
-  return selectionPadding(viewport, shell?.querySelector('.b3d-bar')?.getBoundingClientRect(), shell?.querySelector('.b3d-side')?.getBoundingClientRect(), obstruction)
-}
 
 type Camera = { center: maplibregl.LngLatLike; zoom: number; pitch: number; bearing: number; elevation: number; padding?: Required<maplibregl.PaddingOptions> }
 type Props = CampusMapProps & {
@@ -71,24 +60,21 @@ type Props = CampusMapProps & {
   onClose: () => void
   /** Filter results per floor, by floor ID, shown on the floor rail (#160). */
   matchCounts?: Record<string, number>
-  /** Open the facility type filter (#160); how many types are chosen. */
-  onFilter?: () => void
-  filterCount?: number
-  /** The filter sheet is showing. */
-  filterOpen?: boolean
+  /** A category result set is active, including an empty set. */
+  filterActive?: boolean
   /** Start or stop adding a facility (#168): while adding, a tap on the floor picks its location. */
   onAddFacility?: () => void
   /** The add sheet is showing. */
   addOpen?: boolean
   /** Rooms that match the facility filter (#160), highlighted like matching facilities. */
   highlightedRoomIds?: string[]
-  /** The place card or the filter sheet; it shows the map actions beside it. */
+  /** The place card; it shows the map actions beside it. */
   renderBuildingSummary: (dismiss: () => void, mapActions: ReactNode, enterBuilding: () => void) => ReactNode
   renderFloorSummary: (floor: Floor, enterFloor: () => void, dismiss: () => void, mapActions: ReactNode) => ReactNode
   renderPlaceDetails: (mapActions: ReactNode) => ReactNode
 }
 
-export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onError, onClose, renderPlaceDetails, renderBuildingSummary, renderFloorSummary, matchCounts, onFilter, filterCount = 0, filterOpen = false, highlightedRoomIds, onAddFacility, addOpen = false, pickedLocation, pickLabel = 'New facility', interactionLocked, requestedFloorId, buildingOverviewRequest, facilityTaskOpen, overviewObscured, onShowOverview }: Props) {
+export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onError, onClose, renderPlaceDetails, renderBuildingSummary, renderFloorSummary, matchCounts, filterActive = false, highlightedRoomIds, onAddFacility, addOpen = false, pickedLocation, pickLabel = 'New facility', interactionLocked, requestedFloorId, buildingOverviewRequest, facilityTaskOpen, overviewObscured, onShowOverview }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const [floorMenu, setFloorMenu] = useState<{ context: string; open: boolean } | null>(null)
   const floorMenuContext = `${facilityTaskOpen ? 'detail' : 'browse'}:${selected?.id ?? 'all'}`
@@ -138,10 +124,10 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   // The whole-building view centres on the island; a floor on the building.
   const centre = frame.toMap(centreOf(own))
   const islandCentre = frame.toMap(centreOf(isle))
-  const fitView = (camera: Camera, points: ModelPoint[]) => {
+  const fitView = (camera: Camera, points: ModelPoint[], framing = { gap: 16, fill: .94 }) => {
     if (!map) return camera
     fittingCamera.current = true
-    try { return fitModel(map, frame, points, { ...camera, padding: padding(map.getContainer()) }) }
+    try { return fitModel(map, frame, points, { ...camera, padding: visibleMapPadding(map.getContainer(), framing.gap) }, framing.fill) }
     finally { fittingCamera.current = false }
   }
   const overviewPoints = useMemo(() => {
@@ -149,9 +135,11 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     const points = scene.outlines.flatMap((polygons, f) => polygons.flat(2).flatMap(point => [
       { point, elevation: base[f].o }, { point, elevation: base[f].o + STOREY + 2 },
     ]))
-    const corners: XY[] = [[isle.cx - isle.hx, isle.cy - isle.hy], [isle.cx + isle.hx, isle.cy - isle.hy], [isle.cx + isle.hx, isle.cy + isle.hy], [isle.cx - isle.hx, isle.cy + isle.hy]]
-    return [...points, ...corners.map(point => ({ point: turn(point, isle.angle), elevation: BASE - 1 }))]
-  }, [scene, count, isle])
+    // Frame the building with a little landscape, rather than the full decorative island.
+    const surround = islandBox(own, 8, 0)
+    const corners: XY[] = [[surround.cx - surround.hx, surround.cy - surround.hy], [surround.cx + surround.hx, surround.cy - surround.hy], [surround.cx + surround.hx, surround.cy + surround.hy], [surround.cx - surround.hx, surround.cy + surround.hy]]
+    return [...points, ...corners.map(point => ({ point: turn(point, surround.angle), elevation: BASE - 1 }))]
+  }, [scene, count, own])
   const overviewCam = (): Camera => {
     const camera = fitView({ center: islandCentre, zoom: fitZoom.current, pitch: OVERVIEW.pitch, bearing: OVERVIEW.bearing - turned, elevation: BASE + (count * STOREY) / 2 }, overviewPoints)
     fitZoom.current = camera.zoom
@@ -160,7 +148,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const floorCam = (f: number, plan: boolean): Camera => {
     const elevation = floorPoses(count, f, true, plan)[f].o
     const points = scene.outlines[f].flat(2).flatMap(point => [{ point, elevation: elevation + TILE_TOP }, { point, elevation: elevation + 2 }])
-    const camera = fitView({ center: centre, pitch: plan ? 0 : INSIDE.pitch, bearing: plan ? 0 : INSIDE.bearing - turned, elevation: elevation + 1, zoom: plan ? planZoom.current : floorZoom.current }, points)
+    const camera = fitView({ center: centre, pitch: plan ? 0 : INSIDE.pitch, bearing: plan ? 0 : INSIDE.bearing - turned, elevation: elevation + 1, zoom: plan ? planZoom.current : floorZoom.current }, points, { gap: 8, fill: .98 })
     if (plan) planZoom.current = camera.zoom
     else floorZoom.current = camera.zoom
     return camera
@@ -181,7 +169,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     const to = maplibregl.LngLat.convert(cam.center)
     const turn = ((cam.bearing - from.bearing + 540) % 360) - 180 // the short way round
     const fromPadding = map.getPadding()
-    const toPadding = cam.padding ?? padding(map.getContainer())
+    const toPadding = cam.padding ?? visibleMapPadding(map.getContainer())
     const start = performance.now()
     const lerp = (a: number, b: number, k: number) => a + (b - a) * k
     cancelAnimationFrame(cameraRaf.current)
@@ -258,7 +246,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   useFloorAnimation({ diorama, count, focus, inside, flat, reduced, poses, roof })
 
   const { matchedRooms, highlighted, highlightedFloors } = useBuildingHighlights({
-    diorama, frame, scene, floors, facilities, selected, highlightedFacilityIds, highlightedRoomIds, filterActive: filterCount > 0,
+    diorama, frame, scene, floors, facilities, selected, highlightedFacilityIds, highlightedRoomIds, filterActive,
   })
 
   // ------------------------------------------------------------ time and weather
@@ -283,10 +271,10 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   }, [selected, scene, facilities, floorOf, frame])
   const selectionKey = selected && selectedTarget ? `${selected.kind}:${selected.id}:${selectedTarget.f}:${selectedTarget.point.join(',')}` : null
   const [selectionRequest, setSelectionRequest] = useState(0)
-  const selectionManuallyMoved = useRef(false)
-  useEffect(() => { selectionManuallyMoved.current = false }, [selectionKey, selectionRequest])
+  const cameraManuallyMoved = useRef(false)
+  useEffect(() => { cameraManuallyMoved.current = false }, [selectionKey, selectionRequest])
   const frameSelection = useEffectEvent(() => {
-    if (!map || !selectedTarget || selectionManuallyMoved.current) return
+    if (!map || !selectedTarget || cameraManuallyMoved.current) return
     const { f } = selectedTarget
     const base = flat ? planCam(f) : insideCam(f)
     moveTo({
@@ -303,9 +291,9 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     // Wait for the selected card, compact header and their ResizeObservers to settle.
     const reframe = () => {
       cancelAnimationFrame(scheduled)
-      if (selectionManuallyMoved.current) return
+      if (cameraManuallyMoved.current) return
       scheduled = requestAnimationFrame(() => {
-        if (selectionManuallyMoved.current) return
+        if (cameraManuallyMoved.current) return
         setFocus(selectedTarget.f)
         setInside(true)
         scheduled = requestAnimationFrame(() => frameSelection())
@@ -324,6 +312,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     if (pickedLocation) onPickLocation(null)
   }
   const enter = (f: number) => {
+    cameraManuallyMoved.current = false
     setFloorMenu(null)
     setDismissedFloor(null)
     if (pickedLocation?.floorId !== floors[f].id) clearPick()
@@ -334,6 +323,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     cameraRaf.current = requestAnimationFrame(() => moveTo(live.current.flat ? planCam(f) : insideCam(f), 700))
   }
   const back = () => {
+    cameraManuallyMoved.current = false
     setFloorMenu(null)
     setOverviewDismissed(false)
     clearPick()
@@ -360,6 +350,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     moveTo(flat ? insideCam(focus) : planCam(focus), 700)
   }
   const resetView = () => {
+    cameraManuallyMoved.current = false
     if (!inside || focus === null) moveTo(overviewCam(), 450)
     else moveTo(flat ? planCam(focus) : insideCam(focus), 450)
   }
@@ -392,9 +383,17 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     // Opening Add enters a floor once; later floor changes stay under the user's control.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, addOpen])
-  // The place card and the filter sheet start below the header and, when it sits
-  // above the map, the floor rail. The header grows with the state key (#157),
-  // so its real height is kept in a CSS variable.
+  const fitCurrentView = useEffectEvent(() => {
+    if (selected || pickingLocation || cameraManuallyMoved.current) return
+    const view = live.current
+    moveTo(view.inside && view.focus !== null ? view.flat ? planCam(view.focus) : insideCam(view.focus) : overviewCam(), 350)
+  })
+  const reframeAvailableMap = useEffectEvent(() => {
+    if (cameraManuallyMoved.current || pickingLocation || addOpen) return
+    if (selected) frameSelection()
+    else fitCurrentView()
+  })
+  // Measure the actual panels so layout changes frame the remaining map space.
   const shell = useRef<HTMLDivElement>(null)
   const bar = useRef<HTMLElement>(null)
   const side = useRef<HTMLDivElement>(null)
@@ -402,12 +401,16 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     const el = shell.current, header = bar.current, controls = side.current
     if (!el || !header || !controls) return
     const panels = new Set<HTMLElement>()
+    let cameraLayoutFrame = 0
+    let cameraBounds = ''
     const setLength = (name: string, value: number) => {
       const next = `${value}px`
       if (el.style.getPropertyValue(name) !== next) el.style.setProperty(name, next)
     }
     const measure = () => {
       const viewport = el.getBoundingClientRect()
+      const dock = el.querySelector<HTMLElement>(':scope > .explore-overview')
+      setLength('--explore-dock-height', dock?.getBoundingClientRect().height ?? 0)
       const headerBox = header.getBoundingClientRect()
       const rail = controls.getBoundingClientRect()
       const railAbove = getComputedStyle(controls).flexDirection === 'row'
@@ -417,6 +420,16 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         .filter(box => box.width > 0 && box.height > 0 && box.right >= viewport.right - 76).map(box => box.top))
       setLength('--b3d-rail-top', Math.ceil(headerBox.bottom - viewport.top) + 10)
       setLength('--b3d-rail-bottom', Math.max(12, Math.ceil(viewport.bottom - blockedTop) + 10))
+      if (container.current) {
+        const bounds = Object.values(visibleMapPadding(container.current)).map(Math.round).join(',')
+        if (bounds !== cameraBounds) {
+          cameraBounds = bounds
+          cancelAnimationFrame(cameraLayoutFrame)
+          cameraLayoutFrame = requestAnimationFrame(() => {
+            cameraLayoutFrame = requestAnimationFrame(() => reframeAvailableMap())
+          })
+        }
+      }
     }
     const observer = new ResizeObserver(measure)
     for (const box of [el, header, controls]) observer.observe(box)
@@ -432,14 +445,9 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     changes.observe(el, { childList: true, subtree: true })
     updatePanels()
     measure()
-    return () => { changes.disconnect(); observer.disconnect() }
+    return () => { cancelAnimationFrame(cameraLayoutFrame); changes.disconnect(); observer.disconnect() }
   }, [])
 
-  const fitCurrentView = useEffectEvent(() => {
-    if (selected || pickingLocation) return
-    const view = live.current
-    moveTo(view.inside && view.focus !== null ? view.flat ? planCam(view.focus) : insideCam(view.focus) : overviewCam(), 350)
-  })
   useEffect(() => {
     if (!map) return
     let scheduled = 0
@@ -448,7 +456,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     return () => { cancelAnimationFrame(scheduled); map.off('resize', resize) }
   }, [map])
   // Custom one-finger dragging and wheel zoom do not emit MapLibre dragstart.
-  const onCameraGesture = () => { selectionManuallyMoved.current = true }
+  const onCameraGesture = () => { cameraManuallyMoved.current = true }
   // The map's event handlers are added once and call the latest versions.
   const actions = useRef({ enter, back, preview, select, selectRoom, pick, onClose, onCameraGesture })
   useLayoutEffect(() => {
@@ -489,14 +497,6 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   }
   const mapActions = (
     <div inert={interactionLocked} className="b3d-map-actions" role="group" aria-label="Map controls">
-      {onFilter && (
-        <button type="button" className={`b3d-filter${filterCount ? ' is-active' : ''}`} onClick={onFilter} aria-expanded={filterOpen}
-          aria-label={filterCount ? `Filter places, ${filterCount} chosen` : 'Filter places'} title="Filter places">
-          <Icon name="filter" size={22} />
-          {filterCount > 0 && <span className="b3d-filter-count" aria-hidden="true">{filterCount}</span>}
-        </button>
-      )}
-      <MapLegend />
       <button type="button" className="b3d-reset" onClick={resetView} aria-label="Reset view" title="Reset view">
         <Icon name="locate" size={22} />
       </button>
@@ -544,7 +544,10 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         </div>
       </header>
 
-      <div inert={interactionLocked} ref={side} id="b3d-floor-picker" className="b3d-side">
+      <MapLegend disabled={interactionLocked} />
+
+      <div inert={interactionLocked} ref={side} id="b3d-floor-picker" className="b3d-side"
+        style={{ '--b3d-floor-list-height': `${count * 44 + (count - 1) * 2}px` } as CSSProperties}>
         <FloorSwitcher expanded={floorMenuOpen}
           names={floors.map((f) => f.name)}
           focus={focus}
@@ -563,7 +566,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       <div inert={interactionLocked} ref={container} className={pickingLocation ? 'b3d-map is-picking' : 'b3d-map'} style={{ opacity: ready ? 1 : 0 }} />
       {/* MapLibre counts touches that start inside its canvas container. */}
       {map && <BuildingMarkers map={map} frame={frame} scene={scene} floors={floors} facilities={facilities}
-        focus={focus} inside={inside} selected={selected} highlighted={highlighted} matchedRooms={matchedRooms} filterActive={filterCount > 0}
+        focus={focus} inside={inside} selected={selected} highlighted={highlighted} matchedRooms={matchedRooms} filterActive={filterActive}
         shownPick={shownPick} poses={poses} flat={flat} floorZoom={floorZoom} planZoom={planZoom}
         suppressPointerClick={suppressPointerClick} interactionLocked={interactionLocked}
         pickingLocation={pickingLocation} pickLabel={pickLabel} select={select} entrances={entrances} />}

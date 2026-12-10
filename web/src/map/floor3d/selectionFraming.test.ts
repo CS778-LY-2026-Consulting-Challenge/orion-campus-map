@@ -22,6 +22,28 @@ it('reserves the horizontal floor selector above the map', () => {
   expect(padding.right).toBe(16)
 })
 
+it('keeps the model above the separate results panel and the bottom dock on mobile', () => {
+  const padding = selectionPadding(box(0, 0, 390, 844), box(12, 12, 190, 46), box(334, 120, 48, 278), [
+    box(0, 780, 390, 64), box(1, 462, 388, 307),
+  ])
+  expect(padding).toEqual({ left: 16, right: 72, top: 74, bottom: 398 })
+  expect(844 - padding.top - padding.bottom).toBeGreaterThan(350)
+})
+
+it('uses space below side-by-side cards on a portrait tablet', () => {
+  const padding = selectionPadding(box(0, 0, 820, 1180), box(12, 12, 416, 83), box(740, 380, 68, 419), [
+    box(12, 109, 354, 481), box(378, 110, 354, 360),
+  ])
+  expect(padding).toEqual({ left: 16, right: 96, top: 606, bottom: 16 })
+})
+
+it('finds the free region below desktop results and beside the operation card', () => {
+  const padding = selectionPadding(box(0, 0, 1280, 800), box(12, 12, 416, 66), box(1200, 200, 68, 419), [
+    box(12, 94, 416, 480), box(440, 94, 400, 307),
+  ])
+  expect(padding).toEqual({ left: 444, right: 96, top: 417, bottom: 16 })
+})
+
 const frame = makeFrame([[[[174, -36], [174.001, -36], [174.001, -35.999], [174, -35.999], [174, -36]]]])
 const fakeMap = (fitZoom = 22) => ({
   getContainer: () => ({ getBoundingClientRect: () => box(0, 0, 375, 667), closest: () => null }),
