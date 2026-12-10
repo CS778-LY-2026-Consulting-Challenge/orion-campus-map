@@ -43,6 +43,7 @@ type Options = {
 
 /** The steepest tilt, for the mouse, two fingers and the tilt buttons alike. */
 export const MAX_PITCH = 75
+export const clampPitch = (pitch: number) => Math.min(MAX_PITCH, Math.max(0, pitch))
 /** Two fingers moving this far, in px, in any other way start a pan, zoom and twist. */
 const COMMIT_PX = 4
 /** Two fingers moving up or down together this far, in px, start a tilt. */
@@ -89,6 +90,7 @@ export function bindBuildingInteractions({ map, diorama, frame, scene, count, po
       const dy = e.clientY - drag.y
       if (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return
       if (!drag.moved) {
+        dropTap()
         actions.current.onCameraGesture()
         suppressPointerClick.current = true
         hover(null)
@@ -104,7 +106,7 @@ export function bindBuildingInteractions({ map, diorama, frame, scene, count, po
       if (!drag.rotate) {
         panBuilding(map, frame, dx, dy, ISLAND_MARGIN)
       } else if (!live.current.flat) {
-        const pitch = Math.min(MAX_PITCH, Math.max(0, map.getPitch() - dy * 0.3))
+        const pitch = clampPitch(map.getPitch() - dy * 0.3)
         map.jumpTo({ bearing: map.getBearing() - dx * 0.4, pitch })
       }
     }
@@ -127,8 +129,7 @@ export function bindBuildingInteractions({ map, diorama, frame, scene, count, po
     // few px and holds until the fingers lift. (MapLibre's own handlers let tilt
     // and pinch lock each other out, waited, then jumped, and turned around the
     // screen centre, which felt stiff on phones.)
-    type ScreenXY = { x: number; y: number }
-    type Fingers = { a: ScreenXY; b: ScreenXY; mid: ScreenXY; gap: number; angle: number }
+    type Fingers = { a: ScreenPoint; b: ScreenPoint; mid: ScreenPoint; gap: number; angle: number }
     let fingers: { start: Fingers; prev: Fingers; mode: 'pending' | 'tilt' | 'free'; alt: number } | null = null
     const fingersOf = (t: TouchList): Fingers => {
       const rect = surface.getBoundingClientRect()
@@ -164,6 +165,7 @@ export function bindBuildingInteractions({ map, diorama, frame, scene, count, po
         return
       }
       e.preventDefault()
+      dropTap()
       const now = fingersOf(e.touches)
       fingers = { start: now, prev: now, mode: 'pending', alt: anchorAt(now.mid)?.alt ?? poses.current[0].o }
     }
@@ -183,7 +185,7 @@ export function bindBuildingInteractions({ map, diorama, frame, scene, count, po
       }
       if (fingers.mode === 'tilt') {
         const dy = (now.a.y - fingers.prev.a.y + now.b.y - fingers.prev.b.y) / 2
-        map.jumpTo({ pitch: Math.min(MAX_PITCH, Math.max(0, map.getPitch() - dy * TILT_PER_PX)) })
+        map.jumpTo({ pitch: clampPitch(map.getPitch() - dy * TILT_PER_PX) })
       } else panZoomTwist(fingers.prev, now, fingers.alt)
       fingers.prev = now
     }
@@ -228,6 +230,7 @@ export function bindBuildingInteractions({ map, diorama, frame, scene, count, po
     }
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
+      dropTap()
       actions.current.onCameraGesture()
       cancelAnimationFrame(cameraRaf.current)
       const rect = surface.getBoundingClientRect()
@@ -348,13 +351,21 @@ export function bindBuildingInteractions({ map, diorama, frame, scene, count, po
         clearTimeout(first.timer)
         first.run()
       }
+      // The tap acts only on the view it was made on.
+      const { flat } = live.current
       const run = () => {
         pendingTap = null
-        if (!live.current.locked) tapFloor(e.point, f)
+        const now = live.current
+        if (now.inside && now.focus === f && now.flat === flat && !now.picking && !now.locked) tapFloor(e.point, f)
       }
       pendingTap = { point: e.point, run, timer: window.setTimeout(run, DOUBLE_TAP_MS) }
     }
     let pendingTap: { point: ScreenPoint; run: () => void; timer: number } | null = null
+    // Moving the view drops a waiting tap: its point no longer shows what was tapped.
+    const dropTap = () => {
+      if (pendingTap) clearTimeout(pendingTap.timer)
+      pendingTap = null
+    }
     const zoomInAt = (px: ScreenPoint, alt: number) => {
       const plan = planPointAt(map, frame, px, alt)
       const from = map.getZoom()
@@ -442,7 +453,7 @@ export function bindBuildingInteractions({ map, diorama, frame, scene, count, po
       wheelRaf.current = 0
       cancelCollapse()
       clearTimeout(recheck)
-      if (pendingTap) clearTimeout(pendingTap.timer)
+      dropTap()
       surface.removeEventListener('pointerdown', onDown)
       surface.removeEventListener('contextmenu', onContextMenu)
       surface.removeEventListener('touchstart', onTouchStart)

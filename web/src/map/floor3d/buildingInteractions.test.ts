@@ -157,12 +157,12 @@ function touchView(view: Partial<BuildingViewState> = {}, reduced = false) {
   const actions = { current: {
     enter: vi.fn(), back: vi.fn(), preview: vi.fn(), select: vi.fn(), selectRoom: vi.fn(), pick: vi.fn(), onClose: vi.fn(), onCameraGesture: vi.fn(),
   } }
+  const live: { current: BuildingViewState } = { current: { focus: 0, inside: true, flat: false, picking: false, locked: false, selected: null, ...view } }
   const dispose = bindBuildingInteractions({
     map, diorama: null, frame: {} as Frame, count: 1,
     scene: { rooms: [], outlines: [[[[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]]] } as unknown as Scene,
     poses: { current: [{ o: 0, a: 1 }] },
-    live: { current: { focus: 0, inside: true, flat: false, picking: false, locked: false, selected: null, ...view } },
-    actions, cameraRaf: { current: 0 }, wheelRaf: { current: 0 }, suppressPointerClick: { current: false }, reduced,
+    live, actions, cameraRaf: { current: 0 }, wheelRaf: { current: 0 }, suppressPointerClick: { current: false }, reduced,
   })
   const click = (x: number, y: number) => listeners.get('click')!({ point: { x, y }, originalEvent: { target: null } })
   type Finger = [x: number, y: number]
@@ -178,7 +178,7 @@ function touchView(view: Partial<BuildingViewState> = {}, reduced = false) {
     }
     touch('touchend')
   }
-  return { camera, jumpTo, actions, twoFingers, click, dispose }
+  return { camera, jumpTo, actions, live, twoFingers, click, dispose }
 }
 
 it('tilts when two fingers move up together, and changes nothing else', () => {
@@ -259,6 +259,24 @@ describe('double-tap and double-click', () => {
       vi.advanceTimersByTime(1000)
       expect(view.camera.zoom).toBe(18)
       expect(view.actions.current.pick).toHaveBeenCalledTimes(2)
+    } finally { view.dispose() }
+  })
+
+  it.each([
+    { change: 'the view leaves the floor', after: (v: ReturnType<typeof touchView>) => { v.live.current = { ...v.live.current, inside: false, focus: null } } },
+    { change: 'another floor opens', after: (v: ReturnType<typeof touchView>) => { v.live.current = { ...v.live.current, focus: 1 } } },
+    { change: 'the flat plan opens', after: (v: ReturnType<typeof touchView>) => { v.live.current = { ...v.live.current, flat: true } } },
+    { change: 'placing a facility starts', after: (v: ReturnType<typeof touchView>) => { v.live.current = { ...v.live.current, picking: true } } },
+    { change: 'two fingers move the view', after: (v: ReturnType<typeof touchView>) => v.twoFingers([[100, 300], [200, 300]], [[60, 300], [240, 300]]) },
+  ])('drop a waiting tap when $change', ({ after }) => {
+    const view = touchView()
+    try {
+      view.click(5, 5)
+      after(view)
+      vi.advanceTimersByTime(1000)
+      expect(view.actions.current.pick).not.toHaveBeenCalled()
+      expect(view.actions.current.select).not.toHaveBeenCalled()
+      expect(view.actions.current.back).not.toHaveBeenCalled()
     } finally { view.dispose() }
   })
 

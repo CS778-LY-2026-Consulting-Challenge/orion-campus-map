@@ -484,10 +484,17 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       else setOverviewDismissed(false)
     }
   }
+  // The tilt buttons and compass move the view by hand, like a gesture (#275).
+  const buttonMotion = { reduced, onMove: () => {
+    cancelAnimationFrame(cameraRaf.current)
+    cancelAnimationFrame(wheelRaf.current)
+    wheelRaf.current = 0
+    onCameraGesture()
+  } }
   const mapActions = (
     <div inert={interactionLocked} className="b3d-map-actions" role="group" aria-label="Map controls">
-      {map && <Compass map={map} reduced={reduced} reset={resetView} />}
-      {map && <TiltButtons map={map} flat={flat} reduced={reduced} />}
+      {map && <Compass map={map} reset={resetView} motion={buttonMotion} />}
+      {map && <TiltButtons map={map} flat={flat} motion={buttonMotion} />}
       {inside && (
         <button type="button" className="b3d-flat" onClick={toggleFlat} aria-label={flat ? 'Show the 3D view' : 'Show the floor plan'} title={flat ? 'Show the 3D view' : 'Show the floor plan'}>
           {flat ? '3D' : '2D'}

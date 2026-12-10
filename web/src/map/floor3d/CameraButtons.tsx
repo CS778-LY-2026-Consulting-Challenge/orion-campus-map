@@ -4,28 +4,29 @@ import type maplibregl from 'maplibre-gl'
 import { useEffect, useState } from 'react'
 import { Icon } from '../../shared/brand'
 import { MAX_PITCH } from './buildingInteractions'
-import { compassTap, tiltBy } from './cameraActions'
+import { compassTap, facesNorth, tiltBy, type Motion } from './cameraActions'
 
 /** Tilt up and down, in the map controls row; hidden on the flat plan, which is never tilted. */
-export function TiltButtons({ map, flat, reduced }: { map: maplibregl.Map; flat: boolean; reduced: boolean }) {
+export function TiltButtons({ map, flat, motion }: { map: maplibregl.Map; flat: boolean; motion: Motion }) {
   const pitch = useMapValue(map, 'pitch', () => map.getPitch())
   if (flat) return null
   return <>
-    <button type="button" className="b3d-tilt" onClick={() => tiltBy(map, 'up', reduced)} disabled={pitch >= MAX_PITCH - 0.5} aria-label="Tilt up" title="Tilt up">
+    <button type="button" className="b3d-tilt" onClick={() => tiltBy(map, 'up', motion)} disabled={pitch >= MAX_PITCH - 0.5} aria-label="Tilt up" title="Tilt up">
       <Icon name="tiltUp" size={22} />
     </button>
-    <button type="button" className="b3d-tilt" onClick={() => tiltBy(map, 'down', reduced)} disabled={pitch <= 0.5} aria-label="Tilt down" title="Tilt down">
+    <button type="button" className="b3d-tilt" onClick={() => tiltBy(map, 'down', motion)} disabled={pitch <= 0.5} aria-label="Tilt down" title="Tilt down">
       <Icon name="tiltDown" size={22} />
     </button>
   </>
 }
 
 /** The compass: its needle points north; a tap faces north, and a tap facing north resets the view. */
-export function Compass({ map, reduced, reset }: { map: maplibregl.Map; reduced: boolean; reset: () => void }) {
+export function Compass({ map, reset, motion }: { map: maplibregl.Map; reset: () => void; motion: Motion }) {
   const bearing = useMapValue(map, 'rotate', () => map.getBearing())
+  // Named for what a tap does next.
+  const label = facesNorth(bearing) ? 'Reset view' : 'Face north'
   return (
-    <button type="button" className="b3d-reset" onClick={() => compassTap(map, reduced, reset)}
-      aria-label="Face north" title="Face north. Tap again to reset the view">
+    <button type="button" className="b3d-reset" onClick={() => compassTap(map, reset, motion)} aria-label={label} title={label}>
       <Icon name="compass" size={22} style={{ transform: `rotate(${-bearing}deg)` }} />
     </button>
   )
