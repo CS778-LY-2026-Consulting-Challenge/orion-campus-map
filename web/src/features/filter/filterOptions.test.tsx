@@ -28,6 +28,15 @@ it('keeps room and facility Other choices distinct in IDs, counts and toggles', 
   expect(room.toggle(both)).toMatchObject({ roomKinds: [], facilityTypes: ['other'] })
 })
 
+it('offers in the picker only what the results can list: nothing in a restricted room', () => {
+  const staffRoom = { ...building.rooms[0], id: 'r2', name: 'Staff only print room' }
+  const printer: Facility = { ...facilities[0], id: 'p', type: 'printer', roomId: staffRoom.id, name: 'Printer', quantity: 2 }
+  const sheet = renderToStaticMarkup(<CategoryPicker floors={building.floors} rooms={[...building.rooms, staffRoom]} facilities={[...facilities, printer]}
+    choice={NO_FILTER} onApply={() => {}} onCancel={() => {}} />)
+  expect(sheet).not.toContain('data-option-id="facility:printer"')
+  expect(sheet).toContain('aria-label="Other facility, 3 devices"')
+})
+
 it('renders independent counts in the picker and distinct choices on the home screen', () => {
   const sheet = renderToStaticMarkup(<CategoryPicker floors={building.floors} rooms={building.rooms} facilities={facilities}
     choice={NO_FILTER} onApply={() => {}} onCancel={() => {}} />)

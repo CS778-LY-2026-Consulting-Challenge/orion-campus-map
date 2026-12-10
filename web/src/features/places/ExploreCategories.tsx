@@ -119,7 +119,14 @@ export function ExploreCategories({ facilities, rooms, floors, scope, status, on
     {status === 'loading' && <p role="status">Loading facilities…</p>}
     {status === 'failed' && <p role="alert">Facilities could not be loaded. <button type="button" onClick={onRetry}>Retry</button></p>}
     {(selected || combining) && <section className="explore-results-panel" aria-label={combining ? 'Combined search' : `${selected!.label} results`}
-      onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); if (combining) closeCombination(); else clear() } }}>
+      onKeyDown={event => {
+        // Only Escape belongs to the results; other keys, such as the arrows that change floors, reach the map.
+        if (event.key !== 'Escape') return
+        event.stopPropagation()
+        event.preventDefault()
+        if (combining) closeCombination()
+        else clear()
+      }}>
       {combining ? <CategoryPicker floors={floors} rooms={rooms} facilities={readyFacilities} choice={activeChoice}
         onCancel={closeCombination} onApply={next => { changeChoice(next); setCombining(false) }} /> : selected && <>
         <div className="explore-results-heading"><div><h3 ref={headingRef} tabIndex={-1}>{selected.label}</h3><small aria-live="polite">{resultsLabel}</small></div><button type="button" aria-label="Clear category" onClick={clear}><Icon name="close" size={18} /></button></div>

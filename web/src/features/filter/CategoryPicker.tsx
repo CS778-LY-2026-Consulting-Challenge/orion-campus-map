@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Facility, Floor, Room } from '../../shared/types'
 import { Icon } from '../../shared/brand'
-import { chosenCount, filterPlaces, type FilterChoice } from './filter'
+import { chosenCount, filterPlaces, listedFacilities, type FilterChoice } from './filter'
 import { FILTER_OPTION_GROUPS } from './filterOptions'
 import { exploreCategories, recordedCountLabel } from '../places/exploreDestinations'
 
@@ -19,8 +19,9 @@ export function CategoryPicker({ floors, rooms, facilities, choice, onApply, onC
   const [draft, setDraft] = useState(choice)
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [])
-  const categories = useMemo(() => new Map(exploreCategories(facilities, rooms)
-    .map(category => [`${category.group}:${category.key}`, category])), [rooms, facilities])
+  // Offer and count only what the results can list, so no choice leads to 0 locations.
+  const categories = useMemo(() => new Map(exploreCategories(listedFacilities({ floors, rooms }, facilities), rooms)
+    .map(category => [`${category.group}:${category.key}`, category])), [floors, rooms, facilities])
   const total = filterPlaces({ floors, rooms }, facilities, draft).length
   const options = [...FILTER_OPTION_GROUPS[1].options, ...FILTER_OPTION_GROUPS[0].options]
     .filter(option => categories.has(option.id) || option.chosen(draft))
