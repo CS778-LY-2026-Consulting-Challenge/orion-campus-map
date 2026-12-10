@@ -54,6 +54,10 @@ const PATHS = {
   zoom: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
   building: <><path d="M4 11h3l2 2M4 6h9l3 3v11H4z" /><path d="M10 20v-4h3v4" /></>,
   locate: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></>,
+  // The 3D view's tilt buttons and compass (#275): a floor leaning back or lying flatter, and a needle whose filled half points north.
+  tiltUp: <><path d="M7 20h10l-2.5-8h-5z" /><path d="M12 3v5M9.5 5.5 12 3l2.5 2.5" /></>,
+  tiltDown: <><path d="M3 19h18l-4-5H7z" /><path d="M12 3v6M9.5 6.5 12 9l2.5-2.5" /></>,
+  compass: <><path d="M12 3l4 9-4 9-4-9z" /><path d="M12 3l4 9H8z" fill="currentColor" /></>,
   filter: <path d="M4 6h16M7 12h10M10 18h4" />,
   star: <path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z" />,
   // Time of day and weather in the 3D view

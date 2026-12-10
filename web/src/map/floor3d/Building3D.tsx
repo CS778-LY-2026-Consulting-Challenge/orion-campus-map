@@ -11,7 +11,8 @@
 //
 // The view opens on the whole building, with its floors together. From there the back
 // button or Esc returns to the outdoor map (#126). Left drag pans, right drag
-// orbits. Use one finger to pan and two to zoom and rotate. Arrow keys switch floors.
+// orbits. One finger pans; two fingers moving up or down tilt, and otherwise pan, zoom
+// and turn together (#275). Arrow keys switch floors.
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
@@ -37,6 +38,7 @@ import { useFloorAnimation } from './useFloorAnimation'
 import { BuildingMarkers } from './BuildingMarkers'
 import { BACKGROUND, INSIDE, TILE_TOP } from './buildingStyle'
 import { SceneControls } from './SceneControls'
+import { Compass, TiltButtons } from './CameraButtons'
 import { buildingBox, centreOf, islandBox, OVERVIEW, turn } from './diorama/layout'
 import type { TimeOfDay, Weather } from './diorama/atmosphere'
 import type { OverviewDisclosure } from '../../features/places/OverviewSheet'
@@ -230,19 +232,6 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       map.off('zoom', apply)
     }
   }, [map, inside, focus, flat])
-
-  useEffect(() => {
-    if (!map) return
-    if (flat) {
-      map.touchZoomRotate.disableRotation()
-      map.touchPitch.disable()
-    } else {
-      map.touchZoomRotate.enableRotation()
-      map.touchPitch.enable()
-    }
-    // Enabling rotation resets its anchor. Keep both touch gestures centred on the building.
-    map.touchZoomRotate.enable({ around: 'center' })
-  }, [map, flat])
 
   useFloorAnimation({ diorama, count, focus, inside, flat, reduced, poses, roof })
 
@@ -479,8 +468,8 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const suppressPointerClick = useRef(false)
   useEffect(() => {
     if (!map) return
-    return bindBuildingInteractions({ map, diorama, frame, scene, count, poses, live, actions, cameraRaf, wheelRaf, suppressPointerClick })
-  }, [map, diorama, frame, scene, count])
+    return bindBuildingInteractions({ map, diorama, frame, scene, count, poses, live, actions, cameraRaf, wheelRaf, suppressPointerClick, reduced })
+  }, [map, diorama, frame, scene, count, reduced])
 
   const current = focus === null ? null : floors[focus]
   const overviewOpen = !overviewObscured && (current ? dismissedFloor !== current.id : !overviewDismissed)
@@ -499,11 +488,17 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
       expandOverview()
     }
   }
+  // The tilt buttons and compass move the view by hand, like a gesture (#275).
+  const buttonMotion = { reduced, onMove: () => {
+    cancelAnimationFrame(cameraRaf.current)
+    cancelAnimationFrame(wheelRaf.current)
+    wheelRaf.current = 0
+    onCameraGesture()
+  } }
   const mapActions = (
     <div inert={interactionLocked} className="b3d-map-actions" role="group" aria-label="Map controls">
-      <button type="button" className="b3d-reset" onClick={resetView} aria-label="Reset view" title="Reset view">
-        <Icon name="locate" size={22} />
-      </button>
+      {map && <Compass map={map} reset={resetView} motion={buttonMotion} />}
+      {map && <TiltButtons map={map} flat={flat} motion={buttonMotion} />}
       {inside && (
         <button type="button" className="b3d-flat" onClick={toggleFlat} aria-label={flat ? 'Show the 3D view' : 'Show the floor plan'} title={flat ? 'Show the 3D view' : 'Show the floor plan'}>
           {flat ? '3D' : '2D'}
@@ -576,8 +571,9 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
         pickingLocation={pickingLocation} pickLabel={pickLabel} select={select} entrances={entrances} />}
 
       <p className="b3d-gestures">
-        <span className="b3d-mouse-gestures">{flat ? 'Left drag to pan · Scroll to zoom' : 'Left drag to pan · Right drag to orbit · Scroll to zoom'}</span>
-        <span className="b3d-touch-gestures">{flat ? 'One finger to pan · Pinch to zoom' : 'One finger to pan · Pinch to zoom · Twist to rotate'}</span>
+        <span className="b3d-mouse-gestures">{flat ? 'Left drag to pan · Scroll or double-click to zoom' : 'Left drag to pan · Right drag to orbit · Scroll or double-click to zoom'}</span>
+        {/* Only what people would not guess: dragging and pinching need no hint (#275). */}
+        <span className="b3d-touch-gestures">{flat ? 'Pinch or double-tap to zoom' : 'Twist to rotate · Two fingers up/down to tilt'}</span>
       </p>
       <SceneControls time={time} weather={weather} onTime={setTime} onWeather={setWeather} />
       {/* The floor renderer passes these callbacks to buttons; they run only on interaction. */}

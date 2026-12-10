@@ -28,8 +28,11 @@ export function useBuildingMap(container: RefObject<HTMLDivElement | null>, fram
       // Phones with 3x screens draw 2.25 times the pixels for little visible gain.
       pixelRatio: Math.min(window.devicePixelRatio, 2),
       // The handlers in buildingInteractions.ts pan and orbit on the raised building plane,
-      // and the wheel zooms towards what is under the pointer.
+      // the wheel zooms towards what is under the pointer, and two fingers tilt, or pan,
+      // zoom and turn, around the fingers (#275).
       dragPan: false,
+      touchZoomRotate: false,
+      touchPitch: false,
       dragRotate: false,
       keyboard: false,
       doubleClickZoom: false,
