@@ -1,0 +1,25 @@
+/* The team's recent updates and undo (#148), in the app's side sheet. */
+.app-placeholder.team-updates { text-align: left; }
+.team-updates-intro { margin: var(--space-1) 0 var(--space-4); color: var(--ink-muted); font-size: 14px; }
+.team-unlock { display: grid; gap: var(--space-2); }
+.team-unlock label { font-weight: 700; }
+.team-unlock input { min-height: var(--tap-min); padding: 0 12px; border: 1px solid var(--divider); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--ink); font: inherit; }
+.team-unlock button[type="submit"], .team-confirm-undo {
+  min-height: var(--tap-min); padding: 0 16px; border: 0; border-radius: var(--radius-pill);
+  background: var(--primary); color: var(--on-primary); font: inherit; font-weight: 800;
+}
+.team-error { margin: 0; color: var(--state-not-working-ink); font-size: 13px; }
+.team-notice { margin: 0; color: var(--ink); font-size: 13px; }
+.team-updates-tools { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--tap-min); }
+.team-updates-tools button, .team-undo, .team-confirm > button:last-child, .team-error button {
+  min-height: var(--tap-min); padding: 0 14px; border: 1px solid var(--divider); border-radius: var(--radius-pill);
+  background: var(--surface-raised); color: var(--primary); font: inherit; font-weight: 700;
+}
+.team-update-list { display: grid; gap: var(--space-2); margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.team-update-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 12px; border: 1px solid var(--divider); border-radius: 14px; background: var(--surface-raised); }
+.team-update-text { display: grid; flex: 1 1 180px; gap: 2px; }
+.team-update-text span { font-size: 14px; }
+.team-update-text small { color: var(--ink-muted); font-size: 12px; }
+.team-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); flex-basis: 100%; }
+.team-confirm p { flex-basis: 100%; margin: 0; color: var(--ink-muted); font-size: 13px; }
+.app-team-entry { display: block; margin: var(--space-5) auto 0; padding: 8px 12px; border: 0; background: transparent; color: var(--primary); font: inherit; font-size: 13px; font-weight: 700; text-decoration: underline; }
