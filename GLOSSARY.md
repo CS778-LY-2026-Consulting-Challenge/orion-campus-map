@@ -18,7 +18,7 @@ An update that stays until someone changes it: a new facility or new room detail
 A quick update saying how busy an open study space is at that moment.
 _Avoid_: Crowd prediction, occupancy estimate
 
-**Confirmation** (later, Sprint 3):
+**Confirmation** (later, Sprint 2):
 A student's "Still the same", agreeing that an update is true.
 _Avoid_: Vote, like
 
@@ -30,7 +30,7 @@ _Avoid_: Like, review
 How many times an update was shown to students on an opened card. Each browser adds to it at most once per update. It is not a count of people.
 _Avoid_: Views, reach
 
-**Uncertain** (later, Sprint 3):
+**Uncertain** (later, Sprint 2):
 How a facility or room shows while a report of Not working or Absent has not yet been matched by enough other people. Reports of Working or Present are shown at once and are never Uncertain.
 
 **Unknown**:
@@ -69,13 +69,13 @@ Whether a facility can be used right now: Unknown, Working or Not working.
 **Presence**:
 Whether a facility is there at all: Unknown, Present or Absent. Floor progress counts a facility type as known when its presence is Present or Absent.
 
-**Unconfirmed change** (later, Sprint 3):
+**Unconfirmed change** (later, Sprint 2):
 A lasting change that the team or a Volunteer has not checked yet.
 
 **Team**:
 The project members. Until sign-in exists, the team is recognised by a shared passphrase checked on the server, which unlocks undo and adding facilities.
 
-**Volunteer** (later, Sprint 3):
+**Volunteer** (later, Sprint 2):
 A signed-in student whom the team has approved to add facilities and check changes.
 
 **Flag**:

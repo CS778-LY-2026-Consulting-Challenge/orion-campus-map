@@ -1,4 +1,4 @@
-# Sprint 2 user journey — issue #113 / Sprint 2 用户旅程 — #113
+# Sprint 1 user journey — issue #113 / Sprint 1 用户旅程 — #113
 
 2 December 2026  · @77
 
@@ -6,9 +6,9 @@
 
 ## English
 
-This document records the Stage 1 journey for #84 within Sprint 2: outdoor map → building → 3D floor → card, followed by the supplied contribution and echo design. Week 1 personas have not yet been supplied and remain to be aligned. See the companion [personas](2026-12-02-sprint-2-personas.md).
+This document records the Stage 1 journey for #84 within Sprint 1: outdoor map → building → 3D floor → card, followed by the supplied contribution and echo design. Week 1 personas have not yet been supplied and remain to be aligned. See the companion [personas](2026-12-02-sprint-1-personas.md).
 
-Sprint numbering has been changed to Sprint 2 throughout. “Stage 1” remains a stage label. Duplicate paste-ready summaries have been consolidated; the design content and open questions are retained. This is a design handoff, not a statement that proposed features are implemented or team-approved. Sign-in, echo, data collection and mascot rules must be reconciled with the agreed specifications before implementation.
+Sprint numbering has been changed to Sprint 1 throughout. “Stage 1” remains a stage label. Duplicate paste-ready summaries have been consolidated; the design content and open questions are retained. This is a design handoff, not a statement that proposed features are implemented or team-approved. Sign-in, echo, data collection and mascot rules must be reconciled with the agreed specifications before implementation.
 
 ### Main journey
 
@@ -131,7 +131,7 @@ Floor state only follows the lit count. Everything else is an instant reaction.
 
 ### Earlier persona exploration (draft, to validate)
 
-This early exploration is retained for reference. The separate [Sprint 2 personas](2026-12-02-sprint-2-personas.md) document takes precedence and keeps only two personas: the regular student rushing to class and the building regular.
+This early exploration is retained for reference. The separate [Sprint 1 personas](2026-12-02-sprint-1-personas.md) document takes precedence and keeps only two personas: the regular student rushing to class and the building regular.
 
 | | New student | Regular student rushing to class | Building regular | Student with accessibility needs (to validate) |
 | --- | --- | --- | --- | --- |
@@ -154,7 +154,7 @@ Design implications:
 Floors are 3D. The outdoor map has a game-map style, with the selected building name at the side or top. A mascot's prop identifies the building, while its pose expresses information progress. Name-tag shape and art style depend on #83.
 
 - **Separate identity from progress.** Each building has a fixed prop: a book for the library, a flask for science, a cup for the student centre, or a wrench for engineering. At 0/4 the mascot curls up asleep; at 1/4 it sits up rubbing its eyes; at 2–3/4 it stands holding its prop; at 4/4 it raises the prop with sparkles.
-- **Asset count.** Make four kiwi poses plus N separately layered building props, rather than 4×N images. Sprint 2 covers only a few buildings.
+- **Asset count.** Make four kiwi poses plus N separately layered building props, rather than 4×N images. Sprint 1 covers only a few buildings.
 - Props should match building use, so buildings can be recognised without names.
 - Do not rely on poses alone: a selected name tag still says “3/4 lit”. Poses may replace a progress ring, never the number.
 - The same kiwi and prop appear on floors. The floor pose represents that floor; the outdoor name tag represents the building. The building/floor relationship still needs team confirmation.
@@ -262,9 +262,9 @@ This section turns steps 1 to 13 into screens, components and interaction rules.
 
 ## 中文
 
-本文记录 Sprint 2 内 #84 的 Stage 1 旅程：室外地图 → 建筑 → 3D 楼层 → 卡片，以及原稿的贡献与回声设计。第 1 周画像尚未提供，仍待对齐。配套资料见[用户画像](2026-12-02-sprint-2-personas.md)。
+本文记录 Sprint 1 内 #84 的 Stage 1 旅程：室外地图 → 建筑 → 3D 楼层 → 卡片，以及原稿的贡献与回声设计。第 1 周画像尚未提供，仍待对齐。配套资料见[用户画像](2026-12-02-sprint-1-personas.md)。
 
-全文 Sprint 编号已改为 Sprint 2；Stage 1 仍表示阶段。重复的可粘贴摘要已合并，设计内容与待确认项保留。本文件是设计交接，不代表其中的提议已经实现或获得团队同意；登录、回声、数据收集和吉祥物规则需要在实施前与团队规格对齐。
+全文 Sprint 编号已改为 Sprint 1；Stage 1 仍表示阶段。重复的可粘贴摘要已合并，设计内容与待确认项保留。本文件是设计交接，不代表其中的提议已经实现或获得团队同意；登录、回声、数据收集和吉祥物规则需要在实施前与团队规格对齐。
 
 
 **一句话：** 手机优先，用户从室外地图走到设施或房间卡片，共 6 步，每步都要有加载和出错状态。
@@ -460,7 +460,7 @@ This section turns steps 1 to 13 into screens, components and interaction rules.
 
 ### 本方向用户画像（草稿，待访谈验证）
 
-这是早期草稿。针对 Sprint 2 的正式画像已经单独成文档（“Sprint 2 用户画像（#84 方向）”，只保留 2 个画像：赶课的常规学生和熟悉楼的老手），以那份为准。下表保留作参考。
+这是早期草稿。针对 Sprint 1 的正式画像已经单独成文档（“Sprint 1 用户画像（#84 方向）”，只保留 2 个画像：赶课的常规学生和熟悉楼的老手），以那份为准。下表保留作参考。
 
 |  | 刚入学的新生 | 赶课的常规学生 | 熟悉楼的“老手” | 有无障碍需求的同学（待验证） |
 | --- | --- | --- | --- | --- |
@@ -483,7 +483,7 @@ This section turns steps 1 to 13 into screens, components and interaction rules.
 已定：楼层是 3D。室外地图做成游戏地图风格，选中建筑后在侧边或顶部显示建筑名。进度标记采用“吉祥物道具 + 姿势”的方案：道具分建筑，姿势表示信息完整度。具体名牌形状和画风等风格指南（#83）。
 
 - **这两件事分开表达：** 哪栋楼由手里的道具决定，每栋楼固定不变（例如图书馆拿书、理学院拿烧瓶、学生中心拿杯子、工程楼拿扳手）。信息完整度由姿势决定：0/4 蜷着睡，1/4 坐起来揉眼睛，2–3/4 站着举着道具，4/4 举高道具、周围有闪光。
-- **素材量：** 先做一套 kiwi 的 4 个姿势，再单独做每栋楼的道具，叠在姿势上。素材是 4 个姿势加 N 个道具，不是 4×N 张图。Sprint 2 只有少数建筑，工作量可控。
+- **素材量：** 先做一套 kiwi 的 4 个姿势，再单独做每栋楼的道具，叠在姿势上。素材是 4 个姿势加 N 个道具，不是 4×N 张图。Sprint 1 只有少数建筑，工作量可控。
 - **道具和楼的用途对得上：** 没有名字时也能认出是哪栋楼。
 - **不要只靠姿势：** 选中时名牌仍写“3/4 已点亮”。姿势可以替代进度环，但不能替代数字，也照顾看不清细节的用户。
 - **和楼层吉祥物的关系：** 楼层里用同一套 kiwi 加道具，姿势只反映本层进度，外面的名牌反映整栋楼。（待团队确认是这个意思）
