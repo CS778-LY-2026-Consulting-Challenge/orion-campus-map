@@ -109,6 +109,16 @@ it('hides every floor that has student accommodation, with all its rooms', () =>
   expect(data.rooms.map((r) => r.id)).toEqual(['900-1/900-101'])
 })
 
+it('leaves out a floor the source puts away from its building, with its rooms', () => {
+  const stray = { ...building, floors: { ...building.floors, '-10': { ...building.floors['-10'], geometry: { type: 'MultiPolygon', coordinates: [square(174.76, -36.86)] } } } }
+  const rooms = [location('r-1', {}), location('r-2', { floor: '-10', externalId: '900-001' })]
+
+  const data = toBuildingData(findBuilding([stray], '900'), rooms, '900')
+
+  expect(data.floors.map((f) => f.id)).toEqual(['900-1'])
+  expect(data.rooms.map((r) => r.id)).toEqual(['900-1/900-101'])
+})
+
 it('opens on the nearest floor that can be shown when the entrance floor is hidden', () => {
   const lowEntrance = { ...building, defaultFloor: -10 }
   const accommodation = [location('acc', { type: 'Stud Residential Accom', floor: '-10' })]
