@@ -4,6 +4,7 @@ import { facilityTypeLabels } from '../../shared/placeLabels'
 import { facilityTypeSchema, MAX_QUANTITY, type BuildingData, type Facility, type FacilityType, type InitialState, type PickedLocation } from '../../shared/types'
 import { useFacilitySubmission } from './useFacilitySubmission'
 import { describeLocation, placesPin, relatedRecords } from './location'
+import { otherFacilityNames } from './form'
 import '../places/place-details.css'
 import './add.css'
 
@@ -55,6 +56,7 @@ export function AddLocationSheet({ building, location, entry, facilities, onClos
   const group = !(Number.isInteger(count) && count <= 1)
   const facilityName = type === 'other' ? name.trim() : type ? facilityTypeLabels[type] : ''
   const related = shownLocation && type ? relatedRecords(facilities, shownLocation, type, facilityName) : []
+  const otherNames = otherFacilityNames(facilities)
   const locked = saving || pending !== null
   const separate = related.length > 0 && separateFrom === related[0].id
 
@@ -120,7 +122,8 @@ export function AddLocationSheet({ building, location, entry, facilities, onClos
             {type === 'other' && <label className="add-text">
               <span>Facility name</span>
               <input required maxLength={60} value={name} placeholder="For example, binding machine or charging station"
-                onChange={(event) => setName(event.target.value)} />
+                list={otherNames.length > 0 ? 'add-other-names' : undefined} onChange={(event) => setName(event.target.value)} />
+              {otherNames.length > 0 && <datalist id="add-other-names">{otherNames.map((option) => <option key={option} value={option} />)}</datalist>}
             </label>}
           </fieldset>
           <fieldset className="add-field" disabled={locked}>

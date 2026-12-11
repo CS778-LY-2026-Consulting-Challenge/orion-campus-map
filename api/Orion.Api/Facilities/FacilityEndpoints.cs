@@ -17,7 +17,11 @@ public record InitialStateRequest(string? Condition, int? FaultyCount, int? Work
 public record NewFacilityRequest(string? Type, string? FloorId, string? RoomId, double[]? Point, string? Name, string? Details,
     int? Quantity = null, InitialStateRequest? InitialState = null);
 public record StateChangeRequest(string? Condition, string? Presence, int? FaultyCount, int? WorkingCount = null);
-public record FacilityEditRequest(int? Quantity, string? FloorId, string? RoomId, double[]? Point);
+/// <summary>
+/// A page from before names could be corrected sends no name or details, and
+/// keeps them. Details sent as an empty string are cleared.
+/// </summary>
+public record FacilityEditRequest(int? Quantity, string? FloorId, string? RoomId, double[]? Point, string? Name = null, string? Details = null);
 public record LocationChangeRequest(string? FloorId, string? RoomId, double[]? Point);
 
 public record StateResponse(string Condition, string Presence, int? FaultyCount, DateTime? UpdatedAt, int? WorkingCount);
@@ -242,15 +246,24 @@ public static class FacilityEndpoints
         return await SaveChange(db, transaction, facility, "moved", before, Now(clock), save, cancel, () => Results.Ok(ToResponse(facility)));
     }
 
-    /// <summary>Corrects the total and location atomically. A changed total invalidates the current report, not its history.</summary>
+    /// <summary>
+    /// Corrects the total, location, name (Other only) and details in one
+    /// save (#261). A changed total invalidates the current report, not its
+    /// history; the other corrections leave the report as it is.
+    /// </summary>
     static async Task<IResult> EditFacility(Guid id, FacilityEditRequest request, HttpRequest http, ShownFloorsOptions shownFloors, OrionDb db, TimeProvider clock, CancellationToken cancel)
     {
         if (!TryReadRequestId(http, out var requestId)) return InvalidRequestId();
         if (ReadExpectedVersion(http, out var expected) is { } refused) return refused;
         if (request.Quantity is not { } quantity || quantity is < 1 or > MaxQuantity)
             return Error(StatusCodes.Status400BadRequest, "invalid", $"The quantity must be a whole number from 1 to {MaxQuantity}.");
+        var name = request.Name?.Trim();
+        var details = request.Details is null ? null : request.Details.Trim();
+        if (name?.Length is < 1 or > 60) return Error(StatusCodes.Status400BadRequest, "invalid", "Give the facility a name of 1 to 60 characters.");
+        if (details?.Length > 200) return Error(StatusCodes.Status400BadRequest, "invalid", "Keep the details to 200 characters.");
         var save = requestId is { } key
-            ? new SaveRequest(key, Fingerprint("edit", id, expected, quantity, request.FloorId, request.RoomId, request.Point))
+            ? new SaveRequest(key, Fingerprint(["edit", id, expected, quantity, request.FloorId, request.RoomId, request.Point,
+                .. (name is not null || details is not null ? new object?[] { name, details } : [])]))
             : null;
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancel);
@@ -262,8 +275,13 @@ public static class FacilityEndpoints
         var floorShown = shownFloors.TryGetValue(facility.BuildingId, out var floors) && floors.Contains(request.FloorId);
         if (PositionProblem(floorShown, request.FloorId, request.RoomId, request.Point) is { } problem)
             return Error(StatusCodes.Status400BadRequest, "invalid", problem);
+        name ??= facility.Name;
+        // The other types are named after their type, so only Other has a name to correct.
+        if (name != facility.Name && facility.Type != "other")
+            return Error(StatusCodes.Status400BadRequest, "invalid", "Only an Other facility's name can be changed.");
+        var newDetails = details is null ? facility.Details : details.Length == 0 ? null : details;
         if (facility.Quantity == quantity && facility.FloorId == request.FloorId && facility.RoomId == request.RoomId
-            && facility.Lng == request.Point![0] && facility.Lat == request.Point[1])
+            && facility.Lng == request.Point![0] && facility.Lat == request.Point[1] && facility.Name == name && facility.Details == newDetails)
             return Results.Ok(ToResponse(facility));
 
         var before = facility.Snapshot();
@@ -280,6 +298,8 @@ public static class FacilityEndpoints
         facility.RoomId = request.RoomId;
         facility.Lng = request.Point![0];
         facility.Lat = request.Point[1];
+        facility.Name = name;
+        facility.Details = newDetails;
         return await SaveChange(db, transaction, facility, "edited", before, Now(clock), save, cancel, () => Results.Ok(ToResponse(facility)));
     }
 

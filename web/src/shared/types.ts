@@ -183,7 +183,14 @@ export const stateChangeSchema = z.discriminatedUnion('condition', [
 export type StateChange = z.infer<typeof stateChangeSchema>
 
 /** Total and location are corrected in one save; a changed total needs a fresh report. */
-export const facilityEditSchema = z.object({ quantity: newFacilitySchema.shape.quantity, floorId: z.string(), roomId: z.string().nullable(), point: lngLatSchema })
+/**
+ * A correction from Edit information (#261). The name changes only for an Other
+ * facility; empty details clear them.
+ */
+export const facilityEditSchema = z.object({
+  quantity: newFacilitySchema.shape.quantity, floorId: z.string(), roomId: z.string().nullable(), point: lngLatSchema,
+  name: newFacilitySchema.shape.name, details: z.string().trim().max(200),
+})
 export type FacilityEdit = z.infer<typeof facilityEditSchema>
 
 /** The server's answer to a removal. */

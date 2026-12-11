@@ -1,8 +1,9 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Orion.Api.Facilities;
 
@@ -830,6 +831,96 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         Assert.Equal(3, (await Updates()).Length);
         Assert.Equal(2, Faulty(await Listed(id)));
         Assert.Equal(HttpStatusCode.Conflict, (await Edit(id, EditValues(7), version: 1, requestId: key)).StatusCode);
+    }
+
+    static object NewOther(string name = "Charger", string? details = "By the lifts") => new
+    {
+        type = "other",
+        floorId = "315-1",
+        roomId = "315-1/315-101",
+        point = new[] { 174.77, -36.85 },
+        name,
+        details,
+        quantity = 1,
+        initialState = new { condition = "working", faultyCount = 0 },
+    };
+
+    static object EditNaming(string? name, string? details, int quantity = 1) =>
+        new { quantity, floorId = "315-1", roomId = "315-1/315-101", point = new[] { 174.77, -36.85 }, name, details };
+
+    static string? Details(JsonElement facility) => facility.GetProperty("details").GetString();
+
+    [Fact]
+    public async Task Correcting_an_other_facilitys_name_and_details_keeps_its_report_and_undo_restores_them()
+    {
+        var added = await Add(NewOther());
+        var id = Text(added, "id");
+
+        Assert.Equal(HttpStatusCode.OK, (await Edit(id, EditNaming("  Charging point ", "Next to the lifts"))).StatusCode);
+
+        var changed = await Listed(id);
+        Assert.Equal("Charging point", Text(changed, "name"));
+        Assert.Equal("Next to the lifts", Details(changed));
+        Assert.Equal(State(added).ToString(), State(changed).ToString());
+        var events = await Updates();
+        Assert.Equal("edited", Text(events[0], "kind"));
+        Assert.Equal(HttpStatusCode.NoContent, (await Undo(Text(events[0], "id"))).StatusCode);
+        var restored = await Listed(id);
+        Assert.Equal("Charger", Text(restored, "name"));
+        Assert.Equal("By the lifts", Details(restored));
+    }
+
+    [Fact]
+    public async Task A_retried_save_from_before_names_were_recorded_still_gets_its_first_answer()
+    {
+        var key = Guid.NewGuid();
+        var first = await client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewOther(), key));
+        var id = Text(await Body(first), "id");
+        // Make the event look as it did before the migration, then run its backfill.
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OrionDb>();
+            await db.Database.ExecuteSqlRawAsync(
+                """UPDATE "FacilityEvents" SET "Before_Name" = NULL, "Before_Details" = NULL, "After_Name" = NULL, "After_Details" = NULL""");
+            await db.Database.ExecuteSqlRawAsync(Migrations.RecordFacilityNamesInEvents.BackfillSql);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await Edit(id, EditNaming("Charging point", "Next to the lifts"))).StatusCode);
+        var retry = await client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewOther(), key));
+
+        Assert.Equal(HttpStatusCode.Created, retry.StatusCode);
+        var answer = await Body(retry);
+        Assert.Equal("Charger", Text(answer, "name"));
+        Assert.Equal("By the lifts", Details(answer));
+    }
+
+    [Fact]
+    public async Task Details_sent_empty_are_cleared_and_details_not_sent_are_kept()
+    {
+        var id = Text(await Add(NewOther()), "id");
+
+        Assert.Equal(HttpStatusCode.OK, (await Edit(id, EditValues(1))).StatusCode);
+        Assert.Equal("By the lifts", Details(await Listed(id)));
+        Assert.Single(await Updates());
+
+        Assert.Equal(HttpStatusCode.OK, (await Edit(id, EditNaming(null, " "))).StatusCode);
+        Assert.Null(Details(await Listed(id)));
+        Assert.Equal("Charger", Text(await Listed(id), "name"));
+    }
+
+    [Fact]
+    public async Task Only_an_other_facility_can_be_renamed_and_names_and_details_keep_their_limits()
+    {
+        var water = Text(await Add(NewWater(roomId: "315-1/315-101")), "id");
+        Assert.Equal(HttpStatusCode.BadRequest, (await Edit(water, EditNaming("Fountain", null))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Edit(water, EditNaming("Drinking water", "Cold only"))).StatusCode);
+        Assert.Equal("Cold only", Details(await Listed(water)));
+
+        var other = Text(await Add(NewOther()), "id");
+        Assert.Equal(HttpStatusCode.BadRequest, (await Edit(other, EditNaming(" ", null))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Edit(other, EditNaming(new string('a', 61), null))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Edit(other, EditNaming(null, new string('a', 201)))).StatusCode);
+        Assert.Equal("Charger", Text(await Listed(other), "name"));
     }
 
     static object PartlyWorking(int working, int faulty = 0) => new
