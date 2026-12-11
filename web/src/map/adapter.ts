@@ -310,6 +310,8 @@ export function toBuildingData(building: z.infer<typeof sourceBuilding>, rawLoca
   // A floor with any student accommodation is hidden whole, with its rooms,
   // for residents' privacy (#77).
   const hidden = new Set(locations.filter((l) => l.properties.type === ACCOMMODATION).map((l) => l.properties.floor))
+  // The source puts a few floors away from their building, hundreds of metres off; they are left out too.
+  for (const [index, floor] of Object.entries(building.floors)) if (!overlaps(toShape(floor.geometry), toShape(building.geometry))) hidden.add(index)
   const floorIndexes = Object.keys(building.floors).filter((i) => !hidden.has(i)).sort((a, b) => Number(a) - Number(b))
   if (floorIndexes.length === 0) throw new MapDataError(`Building ${code} has no floors the map can show`)
   // IDs are built from codes, not from the source's internal IDs, so they stay
@@ -368,6 +370,19 @@ export function toBuildingData(building: z.infer<typeof sourceBuilding>, rawLoca
     floors,
     rooms,
   }
+}
+
+/** Whether the boxes round two shapes overlap. */
+function overlaps(a: Shape, b: Shape) {
+  const range = (shape: Shape, axis: 0 | 1) => {
+    const values = shape.flat(2).map((p) => p[axis])
+    return [Math.min(...values), Math.max(...values)]
+  }
+  return ([0, 1] as const).every((axis) => {
+    const [minA, maxA] = range(a, axis)
+    const [minB, maxB] = range(b, axis)
+    return minA <= maxB && minB <= maxA
+  })
 }
 
 /** The source prefixes most names with the building number, as in 'B315 Kate Edger Information Commons'. */

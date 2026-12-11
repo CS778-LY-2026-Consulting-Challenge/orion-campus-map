@@ -368,7 +368,7 @@ export type Frostable = { mesh: THREE.InstancedMesh; base: THREE.Color[]; amount
 /**
  * A grove of trees. `blocked` says where branches may not grow (the building,
  * the island's edge); `quality` below 1 grows fewer flowers and leaves, for
- * phones. Trees are numbered from `first`, so two groves shake apart.
+ * phones, and `leafiness` below 1 fewer but larger ones.
  */
 export class Grove {
   readonly group = new THREE.Group()
@@ -378,13 +378,9 @@ export class Grove {
   private readonly crowns: Crown[] = []
   /** Each tree's shake: how long since the tap, and which way it was pushed. */
   private readonly shaking = new Map<number, { t: number; dx: number; dy: number }>()
-  private readonly first: number
-  /** The number after this grove's last tree, where another grove's trees can start. */
-  readonly next: number
 
-  constructor(rnd: Random, sites: TreeSite[], blocked: (x: number, y: number) => boolean, quality = 1, first = 0) {
-    this.first = first
-    this.next = first + sites.length
+  constructor(rnd: Random, sites: TreeSite[], blocked: (x: number, y: number) => boolean, quality = 1, leafiness = 1) {
+    const larger = 1 / Math.sqrt(leafiness)
     const bark = new Bark()
     const clusters: Cluster[] = []
     // Clusters are kept apart, so light shows between them: a coarse grid finds near ones quickly.
@@ -399,8 +395,7 @@ export class Grove {
       return false
     }
 
-    sites.forEach((site, i) => {
-      const ti = first + i
+    sites.forEach((site, ti) => {
       const kind: TreeKind | 'poplar' = site.kind === 'green' && rnd() < 0.3 ? 'poplar' : site.kind
       const H = HABITS[kind]
       const scale = site.scale
@@ -528,7 +523,7 @@ export class Grove {
 
     // No balls inside the clusters: a ball shows through the flowers or leaves as soon as you
     // look closely. Each cluster is flowers or leaves all through, darker towards its middle.
-    const kindOf = (tree: number) => sites[tree - first].kind
+    const kindOf = (tree: number) => sites[tree].kind
     // Flowers through each flowering cluster, and leaves through each leafy one.
     const flowerData: { m: THREE.Matrix4; c: THREE.Color; w: number; tree: number }[] = []
     const openData: typeof flowerData = []
@@ -552,14 +547,14 @@ export class Grove {
         const sizeT = clamp((c.rad - H.cluster[0]) / (H.cluster[1] - H.cluster[0]), 0, 1)
         // On a leafy tree that flowers (the pohutukawa), a few flowers crown the top of each cluster;
         // on a flowering tree the cluster is flowers all through, packed enough to read as a mass.
-        const n = Math.round((H.crown.leaves ? 7 : lerp(26, 38, sizeT)) * quality)
+        const n = Math.round((H.crown.leaves ? 7 : lerp(26, 38, sizeT)) * quality * leafiness)
         const open = H.crown.bloom === 'open'
         for (let k = 0; k < n; k++) {
           const off = point(H.crown.leaves ? 0.55 : 0.2)
           if (H.crown.leaves && off.z < 0) off.z = -off.z
           const depth = off.length() / (c.rad * 1.2)
           const out = off.clone().normalize()
-          const len = lerp(0.3, 0.42, rnd()) * (H.crown.leaves ? 0.9 : 1) * Math.min(1, c.rad / H.cluster[0])
+          const len = lerp(0.3, 0.42, rnd()) * (H.crown.leaves ? 0.9 : 1) * Math.min(1, c.rad / H.cluster[0]) * larger
           // Lighter where it faces the sky, deeper inside the cluster and below it.
           const cc = new THREE.Color(H.crown.flowers[Math.floor(rnd() * 2)]).lerp(light, rnd() * 0.7 + 0.15)
           if (out.z > 0.35) cc.lerp(pale, (out.z - 0.35) * 0.9 * clamp(depth * 1.3, 0, 1))
@@ -582,7 +577,7 @@ export class Grove {
         // Many small leaves through the cluster, most near its surface, each lying across it
         // (face up and out, pointing along it) as real leaves do, never sticking straight out.
         const sizeT = clamp((c.rad - H.cluster[0]) / (H.cluster[1] - H.cluster[0]), 0, 1)
-        const n = Math.round(lerp(70, 100, sizeT) * quality)
+        const n = Math.round(lerp(70, 100, sizeT) * quality * leafiness)
         const inner = new THREE.Color(H.crown.core[0])
         for (let k = 0; k < n; k++) {
           const off = point(0.15)
@@ -592,7 +587,7 @@ export class Grove {
           const along = out.clone().add(new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(1.6))
           along.addScaledVector(face, -along.dot(face)).normalize()
           const side = new THREE.Vector3().crossVectors(face, along)
-          const len = lerp(0.36, 0.52, rnd()) * Math.min(1, c.rad / H.cluster[0])
+          const len = lerp(0.36, 0.52, rnd()) * Math.min(1, c.rad / H.cluster[0]) * larger
           const at = c.pos.clone().add(off).addScaledVector(along, -len * 0.45)
           const m = new THREE.Matrix4().makeBasis(side, face, along).scale(new THREE.Vector3(len, len, len)).setPosition(at)
           // Lighter where it faces the sky, darker deep inside and underneath.
@@ -646,7 +641,7 @@ export class Grove {
 
   /** Shake a tree, tapped at `at`: its crown is pushed away from the tap, then springs back and forth. */
   shake(tree: number, at: V3) {
-    const c = this.crowns[tree - this.first]
+    const c = this.crowns[tree]
     let dx = c.centre.x - at.x
     let dy = c.centre.y - at.y
     const len = Math.hypot(dx, dy)

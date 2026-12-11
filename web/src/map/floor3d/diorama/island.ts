@@ -2,7 +2,7 @@
 // round the building, trees, hedges, grass, flowers, rocks, a fence, street
 // lamps, benches and a name sign, and the life on it (people, gulls,
 // butterflies and falling petals). Built by rule around the building's
-// outline, in the building's style.
+// outline, in the building's scenery.
 //
 // The scenery is the same on every side and holds nothing that could pass for
 // a real feature of the site: the data has no doors, gardens or cafés, so the
@@ -18,9 +18,9 @@ import { fallen, fallenUnder, grass, rocks, shrub, wildFlowers } from './nature'
 import { Grove, type Shedder, type TreeSite } from './trees'
 import { gust, wind } from './wind'
 import { turnAll, VIEWED_FROM, type IslandBox } from './layout'
-import type { BuildingStyle } from './styles'
+import type { Scenery } from './styles'
 
-type Options = { box: IslandBox; footprint: XY[][][]; style: BuildingStyle; name: string; code: string }
+type Options = { box: IslandBox; footprint: XY[][][]; /** How many floors stand above the ground. */ storeys: number; scenery: Scenery; accent: string; name: string; code: string }
 
 // ------------------------------------------------------------ textures
 
@@ -185,7 +185,7 @@ export class Island {
   private alpha = 1
   private glow = 0
 
-  constructor({ box, footprint: plan, style, name, code }: Options) {
+  constructor({ box, footprint: plan, storeys, scenery, accent, name, code }: Options) {
     const { cx, cy, hx, hy } = box
     // Everything is laid out in the building's own direction, and the group turns it into place.
     this.group.rotation.z = box.angle
@@ -211,7 +211,7 @@ export class Island {
     const top = this.depth
     const body = new THREE.ExtrudeGeometry(roundedRect(cx, cy, hx, hy, 6), { depth: top - 1.1, bevelEnabled: true, bevelThickness: 0.25, bevelSize: 0.25, bevelSegments: 2, curveSegments: 10 })
     body.translate(0, 0, -top + 0.25)
-    add(mesh(body, std('#FFFFFF', { map: stoneTexture(style.stone), roughness: 0.95 })))
+    add(mesh(body, std('#FFFFFF', { map: stoneTexture(scenery.stone), roughness: 0.95 })))
     const soil = new THREE.ExtrudeGeometry(roundedRect(cx, cy, hx + 0.12, hy + 0.12, 6), { depth: 0.32, bevelEnabled: false, curveSegments: 10 })
     soil.translate(0, 0, -0.85)
     add(mesh(soil, std('#6E523C', { roughness: 1 })))
@@ -268,11 +268,15 @@ export class Island {
     // Where the trunks stand, so benches and people keep clear of them.
     const clearOfTrees = (x: number, y: number, m: number) => sites.every((t) => Math.hypot(x - t.x, y - t.y) > m)
     // Lower in front, taller behind: trees on the side the view looks from stay small, so they
-    // frame the building instead of hiding its floors, and the tallest stand at the back.
+    // frame the building instead of hiding its floors, and the tallest stand at the back. Round a
+    // low building all of them stay small, and fewer stand in front.
+    const low = storeys < 3
+    const size = low ? 0.42 + 0.2 * storeys : 1
     const towardView = (x: number, y: number) => Math.max(-1, Math.min(1, ((x - cx) * VIEWED_FROM[0] + (y - cy) * VIEWED_FROM[1]) / Math.max(hx, hy)))
-    const plant = (x: number, y: number, kind = style.trees[Math.floor(rnd() * style.trees.length)]) => {
+    const plant = (x: number, y: number, kind = scenery.trees[Math.floor(rnd() * scenery.trees.length)]) => {
       const t = (towardView(x, y) + 1) / 2
-      sites.push({ x, y, kind, scale: (0.95 + rnd() * 0.25) * (1.12 - 0.42 * t) })
+      if (low && t > 0.6 && rnd() < 0.4) return
+      sites.push({ x, y, kind, scale: (0.95 + rnd() * 0.25) * (1.12 - 0.42 * t) * size })
     }
     for (const p of roundedRect(cx, cy, hx - 4.8, hy - 4.8, 5).getSpacedPoints(Math.round(((hx + hy) * 2) / 7.5))) {
       const x = p.x + (rnd() - 0.5) * 1.6
@@ -289,7 +293,9 @@ export class Island {
     }
     // Branches grow clear of the building and stay over the island. A phone grows fewer flowers and leaves.
     const quality = Math.min(window.innerWidth, window.innerHeight) < 700 ? 0.55 : 1
-    this.grove = new Grove(rnd, sites, (x, y) => nearBuilding(x, y, 1.2) || !onIsland(x, y, 0.6), quality)
+    // A big island is seen from further off: its many trees grow fewer, larger leaves.
+    const leafiness = Math.min(1, 40 / sites.length)
+    this.grove = new Grove(rnd, sites, (x, y) => nearBuilding(x, y, 1.2) || !onIsland(x, y, 0.6), quality, leafiness)
     add(this.grove.group)
     this.frostables.push(...this.grove.frostables)
     const shedders = this.grove.shedders
@@ -307,21 +313,21 @@ export class Island {
           if (!onIsland(x, y, 1.5) || nearBuilding(x, y, 2)) continue
           const r = 0.75 + rnd() * 0.3
           hedgeParts.push({ shape: 'leaf', x, y, z: r * 0.75, sx: r * 2, sy: r * 2, sz: r * 1.5, rot: rnd() * 6, colour: rnd() < 0.5 ? '#5E9150' : '#6C9F59' })
-          if (rnd() < 0.25) hedgeParts.push({ shape: 'leaf', x: x + (rnd() - 0.5) * 0.6, y: y + (rnd() - 0.5) * 0.6, z: r * 1.45, sx: 0.4, sy: 0.4, sz: 0.3, rot: 0, colour: style.flowers[Math.floor(rnd() * style.flowers.length)] })
+          if (rnd() < 0.25) hedgeParts.push({ shape: 'leaf', x: x + (rnd() - 0.5) * 0.6, y: y + (rnd() - 0.5) * 0.6, z: r * 1.45, sx: 0.4, sy: 0.4, sz: 0.3, rot: 0, colour: scenery.flowers[Math.floor(rnd() * scenery.flowers.length)] })
         }
       })
     }
 
     // Ground cover: grass blades, wild flowers, rocks and petals under the blossom.
     const blades = grass(rnd, Math.round(hx * hy * 1.0), open_(5))
-    const meadow = wildFlowers(rnd, Math.round(hx * hy * 0.06), style.flowers, open_(5.5))
+    const meadow = wildFlowers(rnd, Math.round(hx * hy * 0.06), scenery.flowers, open_(5.5))
     const stones = rocks(rnd, 30, open_(8))
     // Low shrubs in the open lawn, some in flower, so no stretch of grass is bare.
     const bushes: Part[] = []
     const shrubSpot = open_(9)
     for (let k = Math.round((hx * hy) / 110); k > 0; k--) {
       const p = shrubSpot()
-      if (p) bushes.push(...shrub(rnd, p[0], p[1], rnd() < 0.4 ? style.flowers : null))
+      if (p) bushes.push(...shrub(rnd, p[0], p[1], rnd() < 0.4 ? scenery.flowers : null))
     }
     // The paving stands a little above the lawn.
     const groundAt = (x: number, y: number) => (nearBuilding(x, y, paving / 2) ? 0.12 : 0)
@@ -517,7 +523,7 @@ export class Island {
     // The building's name on a sign by the island's edge, like a label on a model.
     const signSpots: XY[] = [[cx - hx + 7, cy - hy + 2.6], [cx + hx - 7, cy - hy + 2.6], [cx - hx + 14, cy - hy + 2.6], [cx + hx - 14, cy - hy + 2.6]]
     const [signX, signY] = signSpots.find(([x, y]) => clearOfTrees(x, y, 4.5)) ?? signSpots[0]
-    const sign = new THREE.Mesh(new THREE.BoxGeometry(7, 0.25, 1.75), [metal, metal, metal, std('#FFFFFF', { map: signTexture(name, code, style.accent), roughness: 0.6 }), metal, metal])
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(7, 0.25, 1.75), [metal, metal, metal, std('#FFFFFF', { map: signTexture(name, code, accent), roughness: 0.6 }), metal, metal])
     sign.position.set(signX, signY, 1.7)
     sign.castShadow = true
     add(sign)
@@ -592,7 +598,7 @@ export class Island {
     // Butterflies over the wild flowers in the grass.
     const flowerSpots = meadow.filter((m) => m.shape === 'leaf').map((m): XY => [m.x, m.y])
     const homes = [0, 1, 2].map((k) => flowerSpots[Math.floor(((k + 0.5) / 3) * flowerSpots.length)]).filter((p): p is XY => p !== undefined)
-    this.butterflies = new Butterflies(rnd, homes.length ? homes : [[cx, cy - hy + 6]], style.flowers)
+    this.butterflies = new Butterflies(rnd, homes.length ? homes : [[cx, cy - hy + 6]], scenery.flowers)
     add(this.butterflies.group)
     // Falling blossom: whole trumpets from the jacarandas, petals and leaves from the others.
     for (const shape of ['trumpet', 'petal'] as const) {
@@ -619,11 +625,6 @@ export class Island {
   }
 
   private readonly toLocal = new THREE.Matrix4()
-
-  /** Where another grove's tree numbers start, so its trees never share a shake with the island's. */
-  get nextTree() {
-    return this.grove.next
-  }
 
   /** The tree whose crown a ray (in the scene's frame) meets first, and where, in the island's own frame. */
   treeAt(ray: THREE.Ray): { tree: number; point: THREE.Vector3 } | null {

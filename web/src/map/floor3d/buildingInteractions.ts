@@ -255,7 +255,7 @@ export function bindBuildingInteractions({ map, diorama, frame, scene, count, po
       map.getCanvas().style.cursor = id === null || live.current.picking ? '' : 'pointer'
     }
     type ScreenPoint = { x: number; y: number }
-    const floorAt = (pt: ScreenPoint, f: number | null) => floorUnder((alt) => planPointAt(map, frame, pt, alt), scene.outlines, count, f)
+    const floorAt = (pt: ScreenPoint, f: number | null) => floorUnder((alt) => planPointAt(map, frame, pt, alt), scene.outlines, count, f, scene.ground)
     const roomUnder = (pt: ScreenPoint, f: number) => {
       const p = planPointAt(map, frame, pt, level(f))
       return p && roomAt(scene.rooms, f, p)

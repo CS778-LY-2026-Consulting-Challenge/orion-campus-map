@@ -12,6 +12,8 @@ import { STOREY, inPolygon } from './scene'
 /** Height of the bottom floor: the building floats so lower floors have room to move down. */
 export const BASE = 120
 const HOVER_GAP = 5
+/** The most that all those gaps add up to, so a tall building's top floors stay in view. */
+const HOVER_SPREAD = 40
 const PART = 12
 const INSIDE_GAP = 30
 /** Opacity of the floors around the one in view: --floor-lifted-opacity in the design tokens (#112). */
@@ -21,7 +23,8 @@ export type FloorPose = { /** height of the floor's base, metres */ o: number; /
 
 /** Where a floor sits in the even exploded view, before parting. */
 export function explodedHeight(i: number, count: number) {
-  return BASE + i * STOREY + (i - (count - 1) / 2) * HOVER_GAP
+  const gap = Math.min(HOVER_GAP, HOVER_SPREAD / Math.max(1, count - 1))
+  return BASE + i * STOREY + (i - (count - 1) / 2) * gap
 }
 
 export function floorPoses(count: number, focus: number | null, inside: boolean, flat: boolean): FloorPose[] {
@@ -51,14 +54,16 @@ const STEP = 0.35
  * owns the space halfway into the gaps around it, so moving up and down walks
  * through the floors with no dead gaps. Heights are the even exploded view
  * (without parting), so a previewed floor does not move out from under the pointer.
+ * With the floors together, those below `ground` are underground, out of sight.
  */
-export function floorUnder(see: Sight, outlines: XY[][][][], count: number, focus: number | null): number | null {
+export function floorUnder(see: Sight, outlines: XY[][][][], count: number, focus: number | null, ground = 0): number | null {
+  const lowest = focus === null ? ground : 0
   const heights = Array.from({ length: count }, (_, i) => (focus === null ? BASE + i * STOREY : explodedHeight(i, count)))
-  const low = (i: number) => (i === 0 ? heights[0] : (heights[i - 1] + STOREY + heights[i]) / 2)
+  const low = (i: number) => (i === lowest ? heights[lowest] : (heights[i - 1] + STOREY + heights[i]) / 2)
   const high = (i: number) => (i === count - 1 ? heights[i] + STOREY : (heights[i] + STOREY + heights[i + 1]) / 2)
   let floor = count - 1
-  for (let z = high(count - 1); z >= low(0); z -= STEP) {
-    while (floor > 0 && z < low(floor)) floor--
+  for (let z = high(count - 1); z >= low(lowest); z -= STEP) {
+    while (floor > lowest && z < low(floor)) floor--
     const p = see(z)
     if (p && onOutline(p, outlines[floor])) return floor
   }

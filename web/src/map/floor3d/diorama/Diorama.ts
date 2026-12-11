@@ -7,7 +7,7 @@
 //
 // Everything comes from the building data by rule (the outline, the floors,
 // each room's shape and kind), so any building gets the same look with no
-// building-specific work. Plan positions are metres in the building's frame
+// building-specific work, but for the ClockTower, the landmark (clockTower.ts). Plan positions are metres in the building's frame
 // (x east, y north); z is metres up, matching the heights the view animates.
 import maplibregl from 'maplibre-gl'
 import * as THREE from 'three'
@@ -16,15 +16,16 @@ import { PALETTE, ROOM_PALETTE } from '../palette'
 import { SLAB, STOREY, inPolygon, type RoomPlan, type Scene } from '../scene'
 import type { FloorPose } from '../stack'
 import { atmosphereGoal, lookOf, settled, stepAtmosphere, still, type Atmosphere, type Look, type TimeOfDay, type Weather } from './atmosphere'
-import { buildFacade } from './facade'
+import { ClockTower } from './clockTower'
+import { buildFacade, cladding } from './facade'
 import { drawStats } from './frames'
 import { furnishRoom, type Part } from './furniture'
 import { alongRoom, wallOutline, type FloorWalls, type Segment } from '../planWalls'
-import { bands, colourOf, depthTwins, extrude, fade, flakeTexture, instanced, mergeAll, mesh, random, reflectionTexture, shapeOf, showTwins, std, tmp, toon, UNIT, type Twin } from './kit'
+import { bands, colourOf, courseTexture, depthTwins, extrude, fade, flakeTexture, instanced, mergeAll, mesh, random, reflectionTexture, shapeOf, showTwins, std, tmp, toon, UNIT, type Twin } from './kit'
 import { Island } from './island'
-import { buildingBox, centreOf, islandBox, turn, turnAll, type IslandBox } from './layout'
-import { Grove, type TreeSite } from './trees'
-import { styleFor, TREE_TONES, type BuildingStyle } from './styles'
+import { hipRoof, roofHeight } from './roof'
+import { buildingBox, centreOf, groundOutline, islandBox, turn, turnAll, type IslandBox } from './layout'
+import { sceneryFor, styleFor, TREE_TONES, type BuildingStyle, type Scenery } from './styles'
 
 /** How far the island reaches past the building on every side, in metres. */
 const TILE_TOP = SLAB + 0.08
@@ -145,6 +146,9 @@ export class Diorama {
   private readonly roofMats: THREE.Material[] = []
   private readonly island: Island
   private readonly style: BuildingStyle
+  /** The ClockTower's own walls and roofs; every other building follows its style's. */
+  private readonly clockTower: ClockTower | null
+  private readonly scenery: Scenery
   private readonly sky = new THREE.Group()
   private readonly backdrop = backdrop()
   private readonly sun = new THREE.DirectionalLight('#ffffff', 3)
@@ -152,6 +156,8 @@ export class Diorama {
   /** Light for the inside of a floor, so a floor in view is bright and readable, day or night. */
   private readonly fill = new THREE.AmbientLight('#FFF3E0', 0)
   private readonly roofMat = std('#DCD8D1', { roughness: 0.9 })
+  /** A pitched roof's tiles or sheets. */
+  private readonly slopeMat = std('#DCD8D1', { roughness: 0.9, side: THREE.DoubleSide, map: courseTexture() })
   private readonly cloudMat = std('#FFFFFF', { roughness: 1, transparent: true, opacity: 0.96 })
   private roofTwins: Twin[] = []
   /** The floor last in focus, kept while the floors close up so its look can blend away. */
@@ -183,6 +189,8 @@ export class Diorama {
   /** How far the island has faded for the view inside a floor, eased in tick(). */
   private insideFade = 0
   private insideGoal = 0
+  /** How high the island stands. */
+  private foot = 0
 
   private readonly options: Options
 
@@ -191,14 +199,17 @@ export class Diorama {
     const { scene: plan, count } = options
     this.rooms = new Map(plan.rooms.map((r) => [r.id, r]))
     this.poses = Array.from({ length: count }, () => ({ o: 0, a: 1 }))
-    const isle = islandBox(buildingBox(plan.outlines[0]))
+    const ground = groundOutline(plan)
+    const isle = islandBox(buildingBox(ground))
     this.isle = isle
     const [cx, cy] = centreOf(isle)
     const cos = Math.abs(Math.cos(isle.angle))
     const sin = Math.abs(Math.sin(isle.angle))
     this.box = { cx, cy, hx: isle.hx * cos + isle.hy * sin, hy: isle.hx * sin + isle.hy * cos }
     this.style = styleFor(options.code)
-    this.island = new Island({ box: isle, footprint: plan.outlines[0], style: this.style, name: options.name, code: options.code })
+    this.clockTower = this.style.roof === 'clocktower' ? new ClockTower(plan.outlines, isle.angle, this.style) : null
+    this.scenery = sceneryFor(options.code)
+    this.island = new Island({ box: isle, footprint: ground, storeys: count - plan.ground, scenery: this.scenery, accent: this.style.accent, name: options.name, code: options.code })
 
     this.scene.background = new THREE.Color()
     this.scene.add(this.backdrop, this.hemi, this.fill, this.sun, this.sun.target, this.island.group, this.island.lamps, this.roof, this.sky)
@@ -258,7 +269,7 @@ export class Diorama {
     if (tileGeos.length) group.add(mesh(tiles, tileMat, false))
 
     // The outside, in the building's style.
-    const { glass, frame } = buildFacade(group, outline, this.style, f === this.options.count - 1, f === 0)
+    const { glass, frame } = this.clockTower?.facade(group, f) ?? buildFacade(group, outline, this.style, f === this.options.count - 1, f === plan.ground)
     // Glass draws after everything else that can be see-through, as it does over the solid
     // building; otherwise a fading floor's walls draw over it and the facade changes colour
     // the moment the floor turns solid.
@@ -266,13 +277,16 @@ export class Diorama {
     const frameMats = [...frame]
     // A lid over the floor, so a lower wing has a roof where the floor above does not cover it.
     // It shares the roof's material, so it goes when the roof does and the floors open.
-    if (f < this.options.count - 1) group.add(mesh(extrude(outline, 0.28, STOREY - 0.3, 0.05), this.roofMat))
+    if (f < this.options.count - 1 && !this.clockTower?.cover(group, f, this.roofMat, this.slopeMat)) {
+      group.add(mesh(extrude(outline, 0.28, STOREY - 0.3, 0.05), this.roofMat))
+      this.addPitch(group, outline, STOREY - 0.02, plan.outlines[f + 1])
+    }
 
     this.scene.add(group)
     // Highlighted patches lie just above the room tiles (see setPatches); they fade with the floor.
     const patch = std(PALETTE.match, { roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
     const solid = [slab, tileMat, wall, wallTop, furnitureBox, furnitureCyl, furnitureLeaf, patch]
-    const fading = new Set<THREE.Material>([...solid, ...frameMats, edge, this.roofMat])
+    const fading = new Set<THREE.Material>([...solid, ...frameMats, edge, this.roofMat, this.slopeMat, ...(this.clockTower ? [this.clockTower.stone] : [])])
     const twins = depthTwins(group, (m) => fading.has(m))
     // The interior gets its own twins, so it can be built again on its own.
     const interiorMats = { wall, wallTop, box: furnitureBox, cyl: furnitureCyl, leaf: furnitureLeaf }
@@ -331,7 +345,29 @@ export class Diorama {
     this.repaint()
   }
 
+  /** A pitched roof over an outline, if the style has one, leaving out what the floor `above` stands on. */
+  private addPitch(group: THREE.Group, outline: XY[][][], z: number, above?: XY[][][]) {
+    if (typeof this.style.roof === 'string') return
+    const geo = hipRoof(outline, this.style.roof, this.isle.angle, above)
+    if (!geo) return
+    geo.translate(0, 0, z)
+    group.add(mesh(geo, this.slopeMat))
+  }
+
   private buildRoof() {
+    if (this.clockTower) this.clockTower.crown(this.roof, this.slopeMat)
+    else this.buildRoofTop()
+    this.roofMats.push(this.roofMat, this.slopeMat)
+    this.roof.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined
+      if (m && !this.roofMats.includes(m)) this.roofMats.push(m)
+    })
+    const mats = new Set<THREE.Material>(this.roofMats)
+    this.roofTwins = depthTwins(this.roof, (m) => mats.has(m))
+  }
+
+  /** The top floor's roof, in the building's style: a pitched one, or a flat one with what stands on it. */
+  private buildRoofTop() {
     const { scene: plan, count, name } = this.options
     const style = this.style
     const outline = plan.outlines[count - 1]
@@ -351,67 +387,43 @@ export class Diorama {
     // Plants are cel-shaded, as on the island.
     const leaf = toon('#FFFFFF')
     const bark = toon('#FFFFFF')
-    const deck = std('#B98A5C', { roughness: 0.8 })
     const brick = std('#8E5B48', { roughness: 0.9 })
-    this.roofMat.color.set(style.roofColour)
     this.roof.add(mesh(extrude(outline, 0.4, 0, 0.06), this.roofMat))
     const fits = (x: number, y: number, hw: number, hh: number) =>
       ([[x - hw, y - hh], [x + hw, y - hh], [x + hw, y + hh], [x - hw, y + hh]] as XY[]).every((c) => outline.some((poly) => inPolygon(turn(c, angle), poly)))
     const units: Part[] = []
     const panels: Part[] = []
     const greens: Part[] = []
-    const roofTrees: TreeSite[] = []
-    const decks: Part[] = []
     const chimneys: Part[] = []
-    if (style.roof === 'slate') {
-      // A stepped slate roof: two tiers set back from the edge, with chimneys.
-      for (const [inset, z, h] of [[1.4, 0.4, 1.3], [3.8, 1.7, 1.1]] as const) {
-        const tier = outline.flatMap((poly) => {
-          const inner = bands([poly[0]], inset * 2)[0]?.[1]
-          return inner ? [[inner]] : []
-        })
-        if (tier.length) this.roof.add(mesh(extrude(tier, h, z, 0.05), this.roofMat))
-      }
-      for (let x = b.minX + 6; x < b.maxX - 5; x += 9) {
-        for (let y = b.minY + 6; y < b.maxY - 5; y += 9) {
-          if (fits(x, y, 5, 5) && rnd() < 0.3) chimneys.push({ shape: 'box', x, y, z: 3.4, sx: 1.2, sy: 1.6, sz: 2.4, rot: 0, colour: '#FFFFFF' }, { shape: 'box', x, y, z: 4.65, sx: 1.45, sy: 1.85, sz: 0.2, rot: 0, colour: '#FFFFFF' })
+    if (typeof style.roof === 'object') {
+      this.addPitch(this.roof, outline, 0.36)
+      if (style.id === 'heritage') {
+        // Chimneys, standing on the slope.
+        const pitch = style.roof
+        for (let x = b.minX + 6; x < b.maxX - 5; x += 9) {
+          for (let y = b.minY + 6; y < b.maxY - 5; y += 9) {
+            if (!fits(x, y, 3, 3) || rnd() >= 0.3) continue
+            const z = 0.36 + roofHeight(turn([x, y], angle), outline, pitch)
+            chimneys.push({ shape: 'box', x, y, z: z + 0.3, sx: 1.2, sy: 1.6, sz: 2.4, rot: 0, colour: '#FFFFFF' }, { shape: 'box', x, y, z: z + 1.55, sx: 1.45, sy: 1.85, sz: 0.2, rot: 0, colour: '#FFFFFF' })
+          }
         }
       }
     } else {
-      this.roof.add(mesh(extrude(outline.flatMap((poly) => bands([poly[0]], 0.5)), 1.1, 0.3, 0.05), toon(style.wall)))
+      this.roof.add(mesh(extrude(outline.flatMap((poly) => bands([poly[0]], 0.5)), 1.1, 0.3, 0.05), cladding(style)(style.wall)))
       // A coping on the parapet, a little wider and lighter, so the roofline reads as a crisp edge.
-      this.roof.add(mesh(extrude(outline.flatMap((poly) => bands([poly[0]], 0.78)), 0.14, 1.4, 0.03), toon(`#${new THREE.Color(style.wall).offsetHSL(0, -0.05, 0.07).getHexString()}`)))
+      this.roof.add(mesh(extrude(outline.flatMap((poly) => bands([poly[0]], 0.78)), 0.14, 1.4, 0.03), cladding(style)(`#${new THREE.Color(style.wall).offsetHSL(0, -0.05, 0.07).getHexString()}`)))
       for (let x = b.minX + 6; x < b.maxX - 5; x += 7) {
         for (let y = b.minY + 6; y < b.maxY - 5; y += 6) {
           if (!fits(x, y, 3, 2.5)) continue
           const r = rnd()
-          if (style.roof === 'garden') {
-            // A roof garden: small trees, planting and timber decks.
-            if (r < 0.35) roofTrees.push({ x, y, kind: style.trees[Math.floor(rnd() * style.trees.length)], scale: 0.42 })
-            else if (r < 0.75) for (let k = 0; k < 6; k++) greens.push({ shape: 'leaf', x: x + (rnd() - 0.5) * 4, y: y + (rnd() - 0.5) * 3.5, z: 0.9, sx: 1.6, sy: 1.6, sz: 1.1, rot: 0, colour: rnd() < 0.2 ? style.flowers[0] : '#6FA35C' })
-            else decks.push({ shape: 'box', x, y, z: 0.5, sx: 5.4, sy: 4.4, sz: 0.2, rot: 0, colour: '#FFFFFF' })
-          } else if (r < 0.22) units.push({ shape: 'box', x, y, z: 1.25, sx: 3.6, sy: 2.6, sz: 1.7, rot: 0, colour: '#FFFFFF' })
+          if (r < 0.22) units.push({ shape: 'box', x, y, z: 1.25, sx: 3.6, sy: 2.6, sz: 1.7, rot: 0, colour: '#FFFFFF' })
           else if (r < 0.6) for (const dy of [-1.4, 0, 1.4]) panels.push({ shape: 'box', x, y: y + dy, z: 1.1, sx: 5, sy: 1.1, sz: 0.08, rot: 0, colour: '#FFFFFF' })
-          else if (r < 0.8) greens.push({ shape: 'leaf', x, y, z: 1.2, sx: 2.2, sy: 2.2, sz: 1.6, rot: 0, colour: '#6FA65C' }, { shape: 'leaf', x: x + 1, y: y + 0.6, z: 1.3, sx: 1.6, sy: 1.6, sz: 1.3, rot: 0, colour: style.flowers[0] })
+          else if (r < 0.8) greens.push({ shape: 'leaf', x, y, z: 1.2, sx: 2.2, sy: 2.2, sz: 1.6, rot: 0, colour: '#6FA65C' }, { shape: 'leaf', x: x + 1, y: y + 0.6, z: 1.3, sx: 1.6, sy: 1.6, sz: 1.3, rot: 0, colour: this.scenery.flowers[0] })
         }
       }
     }
-    const meshes = [instanced(units, 'box', unit), instanced(panels, 'box', panel, 0, -0.35), instanced(greens, 'leaf', leaf), instanced(greens, 'cyl', bark), instanced(decks, 'box', deck), instanced(chimneys, 'box', brick)]
+    const meshes = [instanced(units, 'box', unit), instanced(panels, 'box', panel, 0, -0.35), instanced(greens, 'leaf', leaf), instanced(greens, 'cyl', bark), instanced(chimneys, 'box', brick)]
     for (const m of meshes) if (m) fittings.add(m)
-    // Small trees in a roof garden, grown like the island's, kept over the roof. Numbered after
-    // the island's trees, so they never shake with them.
-    if (roofTrees.length) {
-      const garden = new Grove(rnd, roofTrees, (x, y) => !outline.some((poly) => inPolygon(turn([x, y], angle), poly)), 0.6, this.island.nextTree)
-      garden.group.position.z = 0.4
-      fittings.add(garden.group)
-    }
-    this.roofMats.push(this.roofMat, unit, panel, leaf, bark, deck, brick)
-    this.roof.traverse((o) => {
-      const m = (o as THREE.Mesh).material as THREE.Material | undefined
-      if (m && !this.roofMats.includes(m)) this.roofMats.push(m)
-    })
-    const mats = new Set<THREE.Material>(this.roofMats)
-    this.roofTwins = depthTwins(this.roof, (m) => mats.has(m))
   }
 
   private buildSky() {
@@ -484,7 +496,9 @@ export class Diorama {
     const shown = focus ?? this.lastFocus
     const together = (apart: number, whole: number) => apart + (whole - apart) * roof
     this.floors.forEach((parts, f) => {
-      const { o, a } = poses[f]
+      const { o } = poses[f]
+      // With the floors together, the basements are under the ground.
+      const a = f < this.options.scene.ground ? poses[f].a * (1 - roof) : poses[f].a
       parts.group.position.z = o
       parts.group.visible = a > 0.01
       const on = f === shown
@@ -494,7 +508,8 @@ export class Diorama {
       // Apart, the frames stay faint, even on the floor in focus, so its edge is not ringed with dark mullions.
       const frameApart = above || (on && inside) ? 0 : on ? a * 0.22 : a * 0.35
       for (const m of parts.frame) fade(m, together(frameApart, a))
-      const glassApart = above ? 0 : on ? (inside ? 0.05 : 0.14) : a * 0.3
+      // Inside a floor a glass wall stays as a hint; windows in a solid wall would hang in the air.
+      const glassApart = above ? 0 : on ? (inside ? (this.style.id === 'glass' ? 0.05 : 0) : 0.14) : a * 0.3
       const glass = together(glassApart, this.style.glassOpacity * a)
       parts.glass.opacity = glass
       parts.glass.visible = glass > 0.005
@@ -511,10 +526,10 @@ export class Diorama {
       showTwins(parts.interiorTwins)
     }
     showTwins(this.roofTwins)
-    // The island stands under the ground floor; inside a floor it fades away so the floor is clear.
-    this.island.group.position.z = poses[0].o
-    this.island.lamps.position.z = poses[0].o
-    this.sky.position.z = poses[0].o
+    // The island lies at the ground floor's foot, and drops below the basements as the floors part;
+    // inside a floor it fades away so the floor is clear.
+    this.foot = together(poses[0].o, poses[this.options.scene.ground].o)
+    for (const part of [this.island.group, this.island.lamps, this.sky]) part.position.z = this.foot
     this.repaint()
   }
 
@@ -672,20 +687,33 @@ export class Diorama {
     this.scene.environmentIntensity = 0.85 - 0.75 * this.atmosphere.night
     this.island.applyLook(look, this.atmosphere)
     // The roof takes the snow; snow catches what light there is, so it stays pale blue at night.
-    this.roofMat.color.set(this.style.roofColour).lerp(new THREE.Color('#F2F5F8'), look.frost)
-    this.roofMat.emissive.set('#9FB2D9')
-    this.roofMat.emissiveIntensity = look.frost * (0.12 + 0.3 * this.atmosphere.night)
-    this.roofMat.roughness = 0.9 - 0.5 * look.wet
+    for (const [m, colour] of [[this.roofMat, this.style.deck ?? this.style.roofColour], [this.slopeMat, this.style.roofColour]] as const) {
+      m.color.set(colour).lerp(new THREE.Color('#F2F5F8'), look.frost)
+      m.emissive.set('#9FB2D9')
+      m.emissiveIntensity = look.frost * (0.12 + 0.3 * this.atmosphere.night)
+      m.roughness = 0.9 - 0.5 * look.wet
+    }
     // Glass is blue-grey by day, lilac at dusk and dim at night, when it reflects less and the
     // rooms behind it show. Lit windows, and rooms that glow warm: floor by floor as dusk falls,
     // so the lights come on one by one.
     const { dusk, night } = this.atmosphere
     const tint = new THREE.Color(this.style.glass).lerp(DUSK_GLASS, 0.35 * dusk).lerp(NIGHT_GLASS, 0.5 * night)
+    // Daylight off the ground and the buildings around lifts solid walls in the shade, so white stone stays white.
+    // The ClockTower, the landmark, is floodlit a little at night.
+    const lift = (m: THREE.MeshStandardMaterial) => {
+      m.emissive.copy(m.color)
+      m.emissiveIntensity = (this.clockTower ? 0.3 : 0.24) * (1 - 0.5 * dusk) * (1 - night) + (this.clockTower ? 0.06 * night : 0)
+    }
+    if (this.clockTower) {
+      lift(this.clockTower.stone)
+      this.clockTower.light(look.windows, night)
+    }
     this.floors.forEach((parts, f) => {
       parts.glass.color.copy(tint)
       parts.glass.envMapIntensity = 1.4 - 0.3 * dusk - 0.9 * night
       const lit = Math.min(1, Math.max(0, (look.windows * 1.3 - this.lightsOn[f]) / 0.25))
       parts.glass.emissiveIntensity = lit * 1.25
+      if (this.style.id !== 'glass') for (const m of parts.frame) if (m instanceof THREE.MeshStandardMaterial) lift(m)
       for (const m of parts.solid) {
         m.emissive.set('#FFE2B5')
         m.emissiveIntensity = lit * 0.14
@@ -725,7 +753,7 @@ export class Diorama {
     }
     // The sun follows the island, so its shadows stay sharp wherever the floors are.
     const { cx, cy } = this.box
-    const z = this.poses[0]?.o ?? 0
+    const z = this.foot
     const [sx, sy, sz] = this.look.sunFrom
     const far = 130 / (Math.hypot(sx, sy, sz) || 1)
     this.sun.target.position.set(cx, cy, z)
@@ -783,7 +811,7 @@ export class Diorama {
         renderer.outputColorSpace = THREE.SRGBColorSpace
         // Glass and metal reflect a painted world: sky, cloud, and a horizon of the island's own trees.
         const pmrem = new THREE.PMREMGenerator(renderer)
-        const painted = reflectionTexture(this.style.trees.map((kind) => TREE_TONES[kind].leaves[1]))
+        const painted = reflectionTexture(this.scenery.trees.map((kind) => TREE_TONES[kind].leaves[1]))
         this.scene.environment = pmrem.fromEquirectangular(painted).texture
         // The panorama is drawn y up; the island stands z up.
         this.scene.environmentRotation.set(Math.PI / 2, 0, 0)

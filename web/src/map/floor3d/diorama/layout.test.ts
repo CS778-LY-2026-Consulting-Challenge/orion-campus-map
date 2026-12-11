@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { XY } from '../frame'
-import { buildingBox, centreOf, islandBox, mainAngle, turn } from './layout'
+import { buildingBox, centreOf, groundOutline, islandBox, mainAngle, turn } from './layout'
 
 /** A closed rectangle `w` by `h` centred on `c`, turned by `a`. */
 const rect = (w: number, h: number, a: number, c: XY = [0, 0]): XY[][][] => {
@@ -45,5 +45,21 @@ describe('buildingBox and islandBox', () => {
     expect(island.hx).toBeCloseTo(48)
     expect(island.cy - island.hy).toBeCloseTo(-15 - 18 - 9)
     expect(island.cy + island.hy).toBeCloseTo(15 + 18)
+  })
+})
+
+describe('groundOutline', () => {
+  const square = (s: number): XY[][][] => [[[[0, 0], [s, 0], [s, s], [0, s], [0, 0]]]]
+
+  it('is the lowest floor', () => {
+    expect(groundOutline({ outlines: [square(20), square(21), square(10)], ground: 0 })).toEqual(square(20))
+  })
+
+  it('passes over a much smaller bottom floor, so the island fits the building above it', () => {
+    expect(groundOutline({ outlines: [square(8), square(30), square(28)], ground: 0 })).toEqual(square(30))
+  })
+
+  it('leaves out the basements, however big', () => {
+    expect(groundOutline({ outlines: [square(90), square(20), square(18)], ground: 1 })).toEqual(square(20))
   })
 })

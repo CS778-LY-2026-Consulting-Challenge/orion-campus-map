@@ -74,6 +74,16 @@ describe('buildScene', () => {
     expect(part('slab').map((f) => f.properties?.f)).toEqual([0, 1])
   })
 
+  it('finds the lowest floor above the ground, passing over the basements', () => {
+    expect(scene.ground).toBe(0)
+    const named = (...names: string[]) => buildScene({ ...data, rooms: [], floors: names.map((name, order) => ({ id: name, buildingId: '900', name, order, shape: rect(0, 0, 40, 20) })) }, frame).ground
+    expect(named('SB', 'B', 'G', '1')).toBe(2)
+    expect(named('P1', 'P2', '0')).toBe(2)
+    expect(named('B2', 'B1', '1')).toBe(2)
+    expect(named('-2', 'B', 'G')).toBe(2)
+    expect(named('G', '1', '1M')).toBe(0)
+  })
+
   it('draws a room with only a point as a small square so it can be seen and picked', () => {
     const lift = scene.rooms.find((r) => r.id === '900-2/900-202')
     expect(lift?.polygons).toHaveLength(1)
@@ -171,6 +181,12 @@ describe('floorPoses', () => {
     expect(poses[2].o - poses[1].o).toBeGreaterThan(STOREY)
   })
 
+  it('opens a tall building less, so its top floor stays in view', () => {
+    const rise = (count: number) => floorPoses(count, count - 1, false, false)[count - 1].o - floorPoses(count, null, false, false)[count - 1].o
+    expect(rise(17)).toBeCloseTo(rise(9))
+    expect(rise(5)).toBeLessThan(rise(9))
+  })
+
   it('moves the other floors far away inside a floor, and hides them on the flat plan', () => {
     const preview = floorPoses(3, 1, false, false)
     const inside = floorPoses(3, 1, true, false)
@@ -203,6 +219,11 @@ describe('floorUnder', () => {
 
   it('finds nothing beside the building, over the ground around it', () => {
     expect(floorUnder(() => [55, 5], outlines, 3, null)).toBeNull()
+  })
+
+  it('finds no basement while the floors are together and it is underground', () => {
+    for (const f of [0, 1]) expect(floorUnder(sight(20, (middle(f) - BASE) * 0.6), outlines, 3, null, 1)).toBe(f === 0 ? null : 1)
+    expect(floorUnder(sight(20, (middle(2) - BASE) * 0.6), outlines, 3, null, 1)).toBe(2)
   })
 
   it('leaves no dead gap between floors when they come apart', () => {

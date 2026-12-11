@@ -1,26 +1,33 @@
-// Style presets for the diorama, so buildings do not all look alike. Each
-// preset sets the outside of the building, its roof, the stone of the island
-// and what grows on it. A building gets its preset from the list below, or
-// one picked from its code, so any building has a look with no extra work.
+// How the diorama looks, in two parts that mix freely: a building's outside
+// (its style, chosen to match the real building) and the island it stands on
+// (its scenery, picked from its code so it is the same on every visit).
 
-export type FacadeKind = 'glass' | 'masonry' | 'concrete' | 'timber'
-export type RoofKind = 'solar' | 'garden' | 'slate'
 export type TreeKind = 'cherry' | 'green' | 'pohutukawa' | 'jacaranda' | 'golden'
 
 export type BuildingStyle = {
-  id: 'glass' | 'heritage' | 'concrete' | 'timber'
-  facade: FacadeKind
-  /** Cladding, stone or concrete. */
+  id: 'glass' | 'metal' | 'concrete' | 'heritage' | 'brick' | 'timber' | 'clocktower'
+  /** Cladding, stone, brick or concrete. */
   wall: string
+  /** Bands, sills and edges; a little lighter than the wall if not given. */
+  trim?: string
   /** Mullions, fins or window frames. */
   frame: string
   glass: string
   /** How see-through the glass is from outside, when the floors are together. */
   glassOpacity: number
-  roof: RoofKind
+  /** A flat roof with its plant and solar panels, the ClockTower's, or a pitched one: how far it overhangs and how steeply it rises. */
+  roof: 'flat' | 'clocktower' | { eave: number; pitch: number; run: number }
   roofColour: string
-  /** The entrance canopy and the sign's stripe. */
+  /** The flat parts of a pitched roof, if they are not its colour. */
+  deck?: string
+  /** How far the roof stands above the top floor, in metres, for the view to leave room for. */
+  rise: number
+  /** The sign's stripe. */
   accent: string
+}
+
+export type Scenery = {
+  id: 'cherry' | 'pohutukawa' | 'golden' | 'jacaranda'
   /** The island's stone sides: blocks, mortar. */
   stone: [string, string]
   trees: TreeKind[]
@@ -29,36 +36,128 @@ export type BuildingStyle = {
 
 export const STYLES: Record<BuildingStyle['id'], BuildingStyle> = {
   glass: {
-    id: 'glass', facade: 'glass', wall: '#EFE8DC', frame: '#3F444D', glass: '#7F9DB2', glassOpacity: 0.62,
-    roof: 'solar', roofColour: '#DCD8D1', accent: '#8A5A3B', stone: ['#5F5953', '#3F3B38'],
-    trees: ['cherry', 'cherry', 'green'], flowers: ['#F4A6B8', '#FFFFFF', '#F2D16B', '#C9A7E8'],
+    id: 'glass', wall: '#EFE8DC', frame: '#3F444D', glass: '#7F9DB2', glassOpacity: 0.62,
+    roof: 'flat', roofColour: '#DCD8D1', rise: 2, accent: '#8A5A3B',
   },
-  heritage: {
-    id: 'heritage', facade: 'masonry', wall: '#EADFC8', frame: '#FBF8F1', glass: '#5E7484', glassOpacity: 0.9,
-    roof: 'slate', roofColour: '#5A6270', accent: '#7A2E2A', stone: ['#8E7F6A', '#5C5145'],
-    trees: ['pohutukawa', 'green', 'green'], flowers: ['#D6455A', '#FFFFFF', '#F2D16B', '#F49AC1'],
+  metal: {
+    id: 'metal', wall: '#D3DAE0', frame: '#DDE3E8', glass: '#4F6B7E', glassOpacity: 0.8,
+    roof: 'flat', roofColour: '#B9C0C6', rise: 2, accent: '#3B5566',
   },
   concrete: {
-    id: 'concrete', facade: 'concrete', wall: '#D6D3CC', frame: '#C9C5BD', glass: '#4C5B67', glassOpacity: 0.8,
-    roof: 'solar', roofColour: '#C9C6C0', accent: '#2F5D7C', stone: ['#77746F', '#4A4845'],
-    trees: ['golden', 'green', 'golden'], flowers: ['#F2C14E', '#E8833A', '#FFFFFF', '#9AC0E0'],
+    id: 'concrete', wall: '#D6D3CC', frame: '#8F918F', glass: '#4C5B67', glassOpacity: 0.8,
+    roof: 'flat', roofColour: '#C9C6C0', rise: 2, accent: '#2F5D7C',
+  },
+  heritage: {
+    id: 'heritage', wall: '#FAF8F3', frame: '#FFFFFF', glass: '#5E7484', glassOpacity: 0.9,
+    roof: { eave: 0.9, pitch: 0.55, run: 8 }, roofColour: '#5A6270', rise: 2, accent: '#7A2E2A',
+  },
+  brick: {
+    id: 'brick', wall: '#CB7C5E', trim: '#EBDCC3', frame: '#F1E6D3', glass: '#4F6470', glassOpacity: 0.9,
+    roof: { eave: 1, pitch: 0.45, run: 8 }, roofColour: '#B9573C', rise: 2, accent: '#8A3B2A',
   },
   timber: {
-    id: 'timber', facade: 'timber', wall: '#F3EEE4', frame: '#B07A4A', glass: '#86A6B6', glassOpacity: 0.55,
-    roof: 'garden', roofColour: '#A9B88E', accent: '#5C7F45', stone: ['#7A6552', '#4D3F33'],
+    id: 'timber', wall: '#CDA077', trim: '#F1E9DA', frame: '#F1E9DA', glass: '#6D8794', glassOpacity: 0.85,
+    roof: { eave: 1.7, pitch: 0.5, run: 9 }, roofColour: '#B4C4A2', rise: 2, accent: '#5C7F45',
+  },
+  // The ClockTower (105), the campus's landmark: see clockTower.ts.
+  clocktower: {
+    id: 'clocktower', wall: '#F8F7FB', frame: '#F5F3F9', glass: '#4E5C68', glassOpacity: 0.92,
+    roof: 'clocktower', roofColour: '#CB6B42', deck: '#DEDAD2', rise: 18, accent: '#7A2E2A',
+  },
+}
+
+export const SCENERIES: Record<Scenery['id'], Scenery> = {
+  cherry: {
+    id: 'cherry', stone: ['#5F5953', '#3F3B38'],
+    trees: ['cherry', 'cherry', 'green'], flowers: ['#F4A6B8', '#FFFFFF', '#F2D16B', '#C9A7E8'],
+  },
+  pohutukawa: {
+    id: 'pohutukawa', stone: ['#8E7F6A', '#5C5145'],
+    trees: ['pohutukawa', 'green', 'green'], flowers: ['#D6455A', '#FFFFFF', '#F2D16B', '#F49AC1'],
+  },
+  golden: {
+    id: 'golden', stone: ['#77746F', '#4A4845'],
+    trees: ['golden', 'green', 'golden'], flowers: ['#F2C14E', '#E8833A', '#FFFFFF', '#9AC0E0'],
+  },
+  jacaranda: {
+    id: 'jacaranda', stone: ['#7A6552', '#4D3F33'],
     trees: ['jacaranda', 'green', 'jacaranda'], flowers: ['#B490E0', '#FFFFFF', '#F4A6B8', '#F2D16B'],
   },
 }
 
-/** The preset chosen for a building on purpose. */
-const BY_CODE: Record<string, BuildingStyle['id']> = { '315': 'glass', '105': 'heritage', '109': 'concrete', '311': 'timber' }
+/** The buildings that open in 3D, each in the style the real one looks. */
+const BUILDINGS: Record<BuildingStyle['id'], string[]> = {
+  glass: ['110N', '260', '303S', '315', '439', '620'],
+  metal: ['201', '302', '310', '405', '431', '432', '433'],
+  concrete: [
+    '107', '109', '110', '113', '114', '301', '303', '305', '311', '401', '402', '408', '409', '421E', '421W', '422', '423', '435',
+    '619', '801', '802', '803', '804',
+  ],
+  heritage: ['102', '103', '104', '105S', '106', '119', '130', '212', '215', '216', '250', '322'],
+  brick: ['118', '132', '206', '207', '219', '220', '810', '820'],
+  timber: ['225', '226', '240', '251', '252', '253', '273', '275'],
+  clocktower: ['105'],
+}
+const STYLE_OF = new Map(Object.entries(BUILDINGS).flatMap(([id, codes]) => codes.map((code) => [code, id as BuildingStyle['id']] as const)))
+
+/** Buildings that open in 3D. */
+export const BUILDINGS_IN_3D: ReadonlySet<string> = new Set(STYLE_OF.keys())
+
+/** What sets a building apart from the rest of its style: its own colours, or its roof. */
+const OWN: Record<string, Partial<Omit<BuildingStyle, 'id'>>> = {
+  // The ClockTower's wings share its orange tiles; the merchants' houses have blue-grey iron.
+  '105S': { roofColour: '#CB6B42' },
+  '119': { roofColour: '#CB6B42' },
+  '106': { wall: '#F0E8DA', roof: 'flat', roofColour: '#CFC9BE' },
+  '212': { wall: '#F3EBDD', roofColour: '#76879A' },
+  '215': { wall: '#F5F0E6', roofColour: '#76879A' },
+  '216': { wall: '#EFE7D8', roofColour: '#76879A' },
+  '250': { wall: '#E6CD92', roof: 'flat', roofColour: '#D9CFB8' },
+  // Dark glass, and bronze.
+  '110N': { glass: '#5F7688', glassOpacity: 0.84 },
+  '260': { glass: '#5F7688', glassOpacity: 0.84 },
+  '439': { glass: '#85735F', glassOpacity: 0.84, frame: '#4C4239' },
+  '620': { glass: '#85735F', glassOpacity: 0.84, wall: '#E8DECD', frame: '#4C4239' },
+  '201': { wall: '#EDF0F2' },
+  '405': { wall: '#B4BDC4' },
+  '432': { wall: '#E9ECEE', roofColour: '#E4E7E9' },
+  '433': { wall: '#EDEFF0', roofColour: '#E4E7E9' },
+  '110': { trim: '#A06350' },
+  '113': { wall: '#EFEEEA', roofColour: '#E2E2E0' },
+  '114': { wall: '#EFEEEA', roofColour: '#E2E2E0' },
+  '301': { wall: '#B89F8C' },
+  '303': { wall: '#EAE8E3' },
+  '305': { wall: '#AE9582' },
+  '409': { wall: '#DFD2BC' },
+  '421E': { wall: '#EFECE6', roof: { eave: 0.6, pitch: 0.4, run: 6 }, roofColour: '#8F6E56' },
+  '421W': { wall: '#EFECE6', roof: { eave: 0.6, pitch: 0.4, run: 6 }, roofColour: '#8F6E56' },
+  '423': { roof: { eave: 1.4, pitch: 0.35, run: 9 }, roofColour: '#D6C8AE' },
+  '435': { wall: '#EDEBE6' },
+  '802': { roof: { eave: 0.8, pitch: 0.45, run: 7 }, roofColour: '#7C9C86' },
+  '803': { wall: '#F0EADE' },
+  '804': { wall: '#EBE9E4' },
+  '207': { wall: '#E2CBA6', trim: '#F4EBDA' },
+  '810': { wall: '#A5644F', roof: 'flat', roofColour: '#C9BBAE' },
+  '820': { roof: 'flat', roofColour: '#CDBFB0' },
+  '240': { roofColour: '#A9C0CE' },
+  '273': { roofColour: '#9CA4A9' },
+  // Fale Pasifika: a great dark roof, like the thatch of a Samoan fale.
+  '275': { roof: { eave: 1.6, pitch: 0.95, run: 9 }, roofColour: '#5B5A58' },
+}
+
+/** The first buildings in 3D keep the scenery they opened with. */
+const SCENERY_OF: Record<string, Scenery['id']> = { '105': 'pohutukawa', '109': 'golden', '311': 'jacaranda', '315': 'cherry' }
 
 export function styleFor(code: string): BuildingStyle {
-  const chosen = BY_CODE[code]
-  if (chosen) return STYLES[chosen]
-  const ids = Object.keys(STYLES) as BuildingStyle['id'][]
+  return { ...STYLES[STYLE_OF.get(code) ?? 'concrete'], ...OWN[code] }
+}
+
+export function sceneryFor(code: string): Scenery {
+  const chosen = SCENERY_OF[code]
+  if (chosen) return SCENERIES[chosen]
+  const all = Object.values(SCENERIES)
   const hash = [...code].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7)
-  return STYLES[ids[hash % ids.length]]
+  return all[hash % all.length]
 }
 
 /**
