@@ -3,7 +3,7 @@ import { Icon } from '../../shared/brand'
 import { facilityTypeLabels } from '../../shared/placeLabels'
 import { facilityTypeSchema, MAX_QUANTITY, type BuildingData, type Facility, type FacilityType, type InitialState, type PickedLocation } from '../../shared/types'
 import { useFacilitySubmission } from './useFacilitySubmission'
-import { describeLocation, relatedRecords } from './location'
+import { describeLocation, placesPin, relatedRecords } from './location'
 import '../places/place-details.css'
 import './add.css'
 
@@ -79,7 +79,8 @@ export function AddLocationSheet({ building, location, entry, facilities, onClos
   return (
     <section className={`place-sheet add-sheet add-sheet--${screen === 'pick' ? 'pick' : 'review'}`} aria-label="Add a facility"
       onKeyDown={(event) => {
-        event.stopPropagation()
+        // The 3D map listens on the window: only Enter away from a control reaches it, to place the pin.
+        if (!(screen === 'pick' && placesPin(event))) event.stopPropagation()
         if (event.key === 'Escape') { event.preventDefault(); if (!saving) onClose() }
       }}>
       <header className="add-heading">
@@ -90,7 +91,7 @@ export function AddLocationSheet({ building, location, entry, facilities, onClos
       <div className="add-content">
         {shownLocation && <p className="add-location" role="status"><Icon name="present" size={17} />{describeLocation(building, shownLocation)}</p>}
         {screen === 'pick' ? <>
-          <p className="add-help add-pick-help">Tap the map to place the pin. You can move it before going on.</p>
+          <p className="add-help add-pick-help">Tap the map to place the pin.<span className="pick-keyboard-hint"> With a keyboard, press Enter to place it in the middle of the view.</span> You can move it before going on.</p>
           <div className="add-actions">
             {changingFrom
               ? <button className="add-secondary" type="button" onClick={() => {

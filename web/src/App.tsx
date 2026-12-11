@@ -11,6 +11,7 @@ import { useSharedFacilities } from './features/places/sharedFacilities'
 import { BuildingOverviewSheet } from './features/places/BuildingOverviewSheet'
 import { useFacilityHighlighting } from './features/places/useFacilityHighlighting'
 import { FloorOverviewSheet } from './features/places/FloorOverviewSheet'
+import type { OverviewFocusRequest } from './features/places/overviewFocus'
 import { PlaceDetailsSheet } from './features/places/PlaceDetailsSheet'
 import { guardianHidden, rememberGuardianHidden } from './features/progress/progress'
 import { NO_FILTER, type FilterChoice } from './features/filter/filter'
@@ -184,6 +185,9 @@ function App() {
   }
 
   const exploreScroll = useRef(0)
+  // Set when a card or form closes back to the overview. The control that had
+  // focus closed with it, so the overview takes focus when it appears.
+  const overviewFocus: OverviewFocusRequest = useRef(null)
   const [exploreCategoryKey, setExploreCategoryKey] = useState<string | null>(null)
   const [exploreReturn, setExploreReturn] = useState<ExploreOrigin | null>(null)
   const [buildingOverviewRequest, setBuildingOverviewRequest] = useState(0)
@@ -197,6 +201,7 @@ function App() {
     openBuilding3D(code)
   }
   const returnToExplore = () => {
+    overviewFocus.current = exploreReturn?.scope === 'floor' ? `floor:${exploreReturn.floorId}` : 'building'
     setPlace(null)
     setReturnRoom(null)
     setCategoryHighlights([])
@@ -321,14 +326,14 @@ function App() {
               building={building} facilities={facilities}
               status={shared.status} onRetry={shared.retry} onHighlight={setCategoryHighlights} onOpen={(selection, _floorId, categoryKey) => { setExploreCategoryKey(categoryKey); setExploreReturn({ scope: 'building', floorId: null }); openExplorePlace(selection) }}
               choice={filter} onChoiceChange={setFilter} onResultsChange={setExploreResultsActive}
-              resultScrollRef={exploreScroll} categoryKey={exploreCategoryKey} onCategoryChange={key => { exploreScroll.current = 0; setExploreCategoryKey(key) }}
+              resultScrollRef={exploreScroll} restoreFocusRef={overviewFocus} categoryKey={exploreCategoryKey} onCategoryChange={key => { exploreScroll.current = 0; setExploreCategoryKey(key) }}
               onAdd={canAddHere ? () => { enterBuilding(); startAdding(null, 'pick', { scope: 'building', floorId: null }) } : undefined} onExplore={enterBuilding} onClose={dismiss}>{mapActions}</BuildingOverviewSheet>}
             renderFloorSummary={(floor, enterFloor, dismiss, mapActions, disclosure) => <FloorOverviewSheet disclosure={disclosure} guardianHidden={hideGuardian} onToggleGuardian={toggleGuardian} key={floor.id}
               floor={floor} rooms={building.rooms} facilities={facilities}
               status={shared.status} onRetry={shared.retry}
               onOpen={(selection, _floorId, categoryKey) => { enterFloor(); setExploreCategoryKey(categoryKey); setExploreReturn({ scope: 'floor', floorId: floor.id }); openExplorePlace(selection) }}
               choice={filter} onChoiceChange={setFilter} onResultsChange={setExploreResultsActive}
-              resultScrollRef={exploreScroll} categoryKey={exploreCategoryKey} onCategoryChange={key => { exploreScroll.current = 0; setExploreCategoryKey(key) }}
+              resultScrollRef={exploreScroll} restoreFocusRef={overviewFocus} categoryKey={exploreCategoryKey} onCategoryChange={key => { exploreScroll.current = 0; setExploreCategoryKey(key) }}
               onAdd={canAddHere ? () => { enterFloor(); startAdding(null, 'pick', { scope: 'floor', floorId: floor.id }) } : undefined}
               onHighlight={setCategoryHighlights} onClose={dismiss}
               >{mapActions}</FloorOverviewSheet>}
@@ -354,6 +359,7 @@ function App() {
                   clearExploreContext()
                   setCategoryHighlights([])
                   setReturnRoom(null)
+                  overviewFocus.current = 'any'
                   setPlace(null)
                   setEditing(null)
                   setNotice('Removed. The map and lists no longer show it. The team can undo a mistaken removal.')
@@ -362,7 +368,7 @@ function App() {
               </EditFacilitySheet>
             ) : adding ? (
               <AddLocationSheet building={building} location={picked} entry={addEntry} facilities={facilities}
-                onTypeChange={setAddType} onLockChange={setAddLocked} onPick={setPicked} onClose={() => { closeAdding(); if (exploreReturn) returnToExplore() }}
+                onTypeChange={setAddType} onLockChange={setAddLocked} onPick={setPicked} onClose={() => { overviewFocus.current = 'any'; closeAdding(); if (exploreReturn) returnToExplore() }}
                 onViewFacility={(id) => {
                   clearExploreContext()
                   closeAdding()
@@ -388,7 +394,7 @@ function App() {
                   setPlace({ selection: returnRoom, showDetails: true })
                   setReturnRoom(null)
                 } : undefined}
-                onClose={exploreReturn ? returnToExplore : () => setPlace({ ...place, showDetails: false })}
+                onClose={exploreReturn ? returnToExplore : () => { overviewFocus.current = 'any'; setPlace({ ...place, showDetails: false }) }}
                 onAddHere={details.kind === 'room' && canAddHere ? () => {
                   const room = details.item
                   startAdding({ floorId: room.floorId, roomId: room.id, point: room.point }, 'form')

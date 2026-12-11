@@ -22,3 +22,12 @@ export function relatedRecords(facilities: Facility[], location: PickedLocation,
       ? item.roomId === location.roomId
       : Math.hypot((item.point[0] - location.point[0]) * Math.cos(location.point[1] * Math.PI / 180), item.point[1] - location.point[1]) * 111_320 < 4))
 }
+
+/**
+ * Whether a key press in a picking sheet is for the 3D map: Enter away from a
+ * control places the pin in the middle of the view.
+ */
+export function placesPin(event: { key: string; target: EventTarget | null }) {
+  const target = event.target as Element | null
+  return event.key === 'Enter' && !target?.closest('button, input, select, textarea, a, summary')
+}

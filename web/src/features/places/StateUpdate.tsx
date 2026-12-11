@@ -40,7 +40,19 @@ export function StateUpdate({ facility, onSave, onCancel, onSaved, children }: {
     if (next.phase === 'failed' && !next.retry) setSeenVersion(null)
   }
 
+  // Choosing swaps the choice buttons for the chosen answer, and Change swaps
+  // them back: the pressed button goes, so focus moves to what replaced it.
+  const choiceChanged = useRef(false)
+  const chosenButton = useRef<HTMLButtonElement>(null)
+  const choicesGroup = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!choiceChanged.current) return
+    choiceChanged.current = false
+    const target = choice === null ? choicesGroup.current?.querySelector('button') : chosenButton.current
+    target?.focus()
+  }, [choice])
   const choose = (next: UsageChoice | null) => {
+    choiceChanged.current = true
     setChoice(next)
     setProblem(null)
   }
@@ -84,9 +96,9 @@ export function StateUpdate({ facility, onSave, onCancel, onSaved, children }: {
         <div className="place-sheet-scroll">
           {choice === null && <p className="facility-question">What did you find?</p>}
           {last && status.phase === 'failed' && !status.retry && <p className="state-update-last">Last report: {last}</p>}
-          {choice !== null ? <button type="button" className="state-update-selected" disabled={locked} onClick={() => choose(null)}>
+          {choice !== null ? <button ref={chosenButton} type="button" className="state-update-selected" disabled={locked} onClick={() => choose(null)}>
             <span>{choiceLabels[choice]}</span><small>Change</small>
-          </button> : <><div className="state-update-choices" role="group" aria-label="What did you find?">
+          </button> : <><div ref={choicesGroup} className="state-update-choices" role="group" aria-label="What did you find?">
             <button type="button" disabled={locked} aria-pressed={choice === 'working'} onClick={() => choose('working')}>
               <Icon name="working" size={22} />{group ? 'All working' : 'Working'}<span className="usage-choice-check" aria-hidden="true">{choice === 'working' ? '✓' : ''}</span>
             </button>
