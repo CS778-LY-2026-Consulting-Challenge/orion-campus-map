@@ -6,6 +6,7 @@ import { loadBuilding, loadCampusMap, type CampusMapData } from './map/adapter'
 import { CampusMap, type CampusMapHandle } from './map/campus/CampusMap'
 import { START_VIEW, type CampusView } from './map/campus/view'
 import { Building3D } from './map/floor3d/Building3D'
+import { BUILDINGS_IN_3D } from './map/floor3d/diorama/styles'
 import { resolvePlaceDetails } from './features/places/placeDetails'
 import { useSharedFacilities } from './features/places/sharedFacilities'
 import { BuildingOverviewSheet } from './features/places/BuildingOverviewSheet'
@@ -21,11 +22,9 @@ import { ContributionCelebration } from './features/contributions/ContributionCe
 import { EditFacilitySheet } from './features/places/EditFacilitySheet'
 import type { BuildingData, MapSelection, PickedLocation } from './shared/types'
 
-// The pilot building, Kate Edger Information Commons (#79): the MVP's 3D
-// building, and the one whose rooms search can find.
+// The pilot building, Kate Edger Information Commons (#79), the one whose rooms
+// search can find.
 const PILOT_BUILDING_CODE = '315'
-/** Buildings that open in 3D: the pilot, and three more showing the diorama's style presets. */
-const BUILDINGS_IN_3D: ReadonlySet<string> = new Set([PILOT_BUILDING_CODE, '105', '109', '311'])
 /**
  * Buildings whose floors the API takes new facilities on (ShownFloors in
  * api/Orion.Api/appsettings.json). Kept apart from the buildings that open in

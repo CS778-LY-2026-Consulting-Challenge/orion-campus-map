@@ -39,7 +39,8 @@ import { BuildingMarkers } from './BuildingMarkers'
 import { BACKGROUND, INSIDE, TILE_TOP } from './buildingStyle'
 import { SceneControls } from './SceneControls'
 import { Compass, TiltButtons } from './CameraButtons'
-import { buildingBox, centreOf, islandBox, OVERVIEW, turn } from './diorama/layout'
+import { styleFor } from './diorama/styles'
+import { buildingBox, centreOf, groundOutline, islandBox, OVERVIEW, turn } from './diorama/layout'
 import type { TimeOfDay, Weather } from './diorama/atmosphere'
 import type { OverviewDisclosure } from '../../features/places/OverviewSheet'
 
@@ -120,7 +121,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   // ------------------------------------------------------------ camera
   // The views are turned from the building's own direction, as its island is, so every
   // building is seen from the same corner.
-  const own = useMemo(() => buildingBox(scene.outlines[0]), [scene])
+  const own = useMemo(() => buildingBox(groundOutline(scene)), [scene])
   const isle = useMemo(() => islandBox(own), [own])
   const fittingCamera = useRef(false)
   const turned = (own.angle * 180) / Math.PI
@@ -135,16 +136,17 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   }
   const overviewPoints = useMemo(() => {
     const base = floorPoses(count, null, false, false)
-    const points = scene.outlines.flatMap((polygons, f) => polygons.flat(2).flatMap(point => [
-      { point, elevation: base[f].o }, { point, elevation: base[f].o + STOREY + 2 },
+    const { rise } = styleFor(building.building.code)
+    const points = scene.outlines.flatMap((polygons, f) => f < scene.ground ? [] : polygons.flat(2).flatMap(point => [
+      { point, elevation: base[f].o }, { point, elevation: base[f].o + STOREY + (f === count - 1 ? rise : 2) },
     ]))
     // Frame the building with a little landscape, rather than the full decorative island.
     const surround = islandBox(own, 8, 0)
     const corners: XY[] = [[surround.cx - surround.hx, surround.cy - surround.hy], [surround.cx + surround.hx, surround.cy - surround.hy], [surround.cx + surround.hx, surround.cy + surround.hy], [surround.cx - surround.hx, surround.cy + surround.hy]]
-    return [...points, ...corners.map(point => ({ point: turn(point, surround.angle), elevation: BASE - 1 }))]
-  }, [scene, count, own])
+    return [...points, ...corners.map(point => ({ point: turn(point, surround.angle), elevation: base[scene.ground].o - 1 }))]
+  }, [scene, count, own, building])
   const overviewCam = (): Camera => {
-    const camera = fitView({ center: islandCentre, zoom: fitZoom.current, pitch: OVERVIEW.pitch, bearing: OVERVIEW.bearing - turned, elevation: BASE + (count * STOREY) / 2 }, overviewPoints)
+    const camera = fitView({ center: islandCentre, zoom: fitZoom.current, pitch: OVERVIEW.pitch, bearing: OVERVIEW.bearing - turned, elevation: BASE + ((scene.ground + count) * STOREY) / 2 }, overviewPoints)
     fitZoom.current = camera.zoom
     return camera
   }

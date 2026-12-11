@@ -454,6 +454,106 @@ export function reflectionTexture(trees: string[]) {
   return t
 }
 
+/** A pattern drawn on a small canvas that repeats every `w` by `h` metres. White takes the material's colour. */
+function pattern(w: number, h: number, draw: (g: CanvasRenderingContext2D, px: number) => void) {
+  const px = 64
+  const c = document.createElement('canvas')
+  c.width = Math.round(w * px)
+  c.height = Math.round(h * px)
+  const g = c.getContext('2d')!
+  g.fillStyle = '#FFFFFF'
+  g.fillRect(0, 0, c.width, c.height)
+  draw(g, px)
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.repeat.set(1 / w, 1 / h)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 4
+  return t
+}
+
+/** Courses of brick, larger than life so they read on a model. */
+export const brickTexture = () => pattern(1.6, 1.2, (g, px) => {
+  const tones = ['#FFFFFF', '#F1E4DF', '#FBF3F0', '#E6D3CC', '#F7EBE6', '#EDDDD6', '#FFFFFF', '#F3E7E2']
+  for (let row = 0; row < 4; row++) for (let k = -1; k < 2; k++) {
+    g.fillStyle = tones[(row * 2 + ((k + 2) % 2)) % tones.length]
+    g.fillRect((k + (row % 2) / 2) * 0.8 * px + 2, row * 0.3 * px + 2, 0.8 * px - 4, 0.3 * px - 4)
+  }
+  g.globalCompositeOperation = 'destination-over'
+  g.fillStyle = '#D9C6BD'
+  g.fillRect(0, 0, 1.6 * px, 1.2 * px)
+})
+
+/** Upright boards. */
+export const boardTexture = () => pattern(1.2, 0.5, (g, px) => {
+  const tones = ['#FFFFFF', '#F2E8DE', '#FAF4EE', '#EADCCD']
+  tones.forEach((tone, k) => {
+    g.fillStyle = tone
+    g.fillRect(k * 0.3 * px, 0, 0.3 * px, 0.5 * px)
+    g.fillStyle = '#C3AD98'
+    g.fillRect(k * 0.3 * px, 0, 2, 0.5 * px)
+  })
+})
+
+/** Rough-faced white stone in courses, each block a slightly different white. */
+export const stoneTexture = () => pattern(3.6, 1.6, (g, px) => {
+  const rnd = random('stone')
+  const tones = ['#FFFFFF', '#F3F3F2', '#FAFAFA', '#E9E9E8', '#F7F7F6']
+  const courses = [[0.9, 0.6, 1.1, 0.4, 0.6], [0.5, 1, 0.7, 0.9, 0.5], [1.1, 0.5, 0.6, 0.8, 0.6], [0.6, 0.8, 0.5, 1, 0.7]]
+  g.fillStyle = '#BDBCBA'
+  g.fillRect(0, 0, 3.6 * px, 1.6 * px)
+  courses.forEach((course, row) => {
+    let x = 0
+    for (const w of course) {
+      g.fillStyle = tones[Math.floor(rnd() * tones.length)]
+      g.fillRect(x * px, row * 0.4 * px, w * px - 1.5, 0.4 * px - 1.5)
+      // Chips in the rough face.
+      for (let k = 0; k < 5; k++) {
+        g.fillStyle = rnd() < 0.5 ? 'rgba(120, 112, 100, 0.14)' : 'rgba(255, 255, 255, 0.7)'
+        g.fillRect((x + rnd() * w * 0.8) * px, (row + 0.1 + rnd() * 0.6) * 0.4 * px, (0.05 + rnd() * 0.15) * px, 0.05 * px)
+      }
+      x += w
+    }
+  })
+})
+
+/** A white clock face reading ten past ten, as clocks in pictures do. */
+export function clockTexture() {
+  const c = document.createElement('canvas')
+  c.width = c.height = 256
+  const g = c.getContext('2d')!
+  g.fillStyle = '#FFFFFF'
+  g.fillRect(0, 0, 256, 256)
+  g.translate(128, 128)
+  g.strokeStyle = '#33373D'
+  g.lineWidth = 7
+  g.beginPath()
+  g.arc(0, 0, 118, 0, Math.PI * 2)
+  g.stroke()
+  /** A hand or a mark `turn` of the way round, between two distances from the middle. */
+  const line = (turn: number, from: number, to: number, width: number) => {
+    const a = turn * Math.PI * 2
+    g.lineWidth = width
+    g.beginPath()
+    g.moveTo(Math.sin(a) * from, -Math.cos(a) * from)
+    g.lineTo(Math.sin(a) * to, -Math.cos(a) * to)
+    g.stroke()
+  }
+  for (let hour = 0; hour < 12; hour++) line(hour / 12, 84, 106, hour % 3 === 0 ? 14 : 8)
+  line(10 / 60, -14, 92, 10)
+  line((10 + 1 / 6) / 12, -12, 60, 14)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 4
+  return t
+}
+
+/** Rows of tiles or sheets across a pitched roof. */
+export const courseTexture = () => pattern(1, 0.6, (g, px) => {
+  g.fillStyle = '#D8D2CE'
+  g.fillRect(0, 0.52 * px, px, 0.08 * px)
+})
+
 export function flakeTexture() {
   const c = document.createElement('canvas')
   c.width = 64

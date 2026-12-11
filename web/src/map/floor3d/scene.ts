@@ -66,8 +66,13 @@ export type Scene = {
   features: FeatureCollection
   /** Each floor's outline, by position from the bottom. */
   outlines: XY[][][][]
+  /** The lowest floor above the ground, by position from the bottom: the floors under it are basements. */
+  ground: number
   rooms: RoomPlan[]
 }
+
+/** The names the University gives floors below the ground: B, B1, SB (sub-basement), P1 (parking) or -2. */
+const BASEMENT = /^(S?B\d*|P\d+|-\d+)$/
 
 type Props = { f: number; layer: Layer; part: Part; b: number; h: number; c: string; rid?: string }
 
@@ -113,6 +118,7 @@ export function buildScene(data: BuildingData, frame: Frame): Scene {
       ])),
     ]),
     outlines,
+    ground: Math.max(0, floors.findIndex((fl) => !BASEMENT.test(fl.name))),
     rooms,
   }
 }
@@ -178,7 +184,7 @@ export function band(ring: XY[], t: number): XY[][] | null {
   return [close(outer), close(inner).reverse()]
 }
 
-function ringArea(ring: XY[]) {
+export function ringArea(ring: XY[]) {
   let sum = 0
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) sum += (ring[j][0] + ring[i][0]) * (ring[j][1] - ring[i][1])
   return Math.abs(sum) / 2

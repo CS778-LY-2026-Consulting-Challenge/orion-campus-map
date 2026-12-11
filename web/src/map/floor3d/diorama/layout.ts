@@ -2,6 +2,7 @@
 // roof's fittings line up with the walls rather than with north, so a building
 // set at an angle to the street sits square on its base.
 import type { XY } from '../frame'
+import { ringArea, type Scene } from '../scene'
 
 /** Turn a point by `a` radians about the frame's origin. */
 export const turn = ([x, y]: XY, a: number): XY => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]
@@ -58,6 +59,17 @@ export function buildingBox(footprint: XY[][][]): TurnedBox {
   const ys = points.map((p) => p[1])
   const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
   return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, hx: (maxX - minX) / 2, hy: (maxY - minY) / 2, angle }
+}
+
+/**
+ * The outline a building stands on: its lowest floor's above the ground, or the
+ * next one up while that is much smaller, so the island fits the building above it.
+ */
+export function groundOutline({ outlines, ground }: Pick<Scene, 'outlines' | 'ground'>): XY[][][] {
+  const above = outlines.slice(ground)
+  const areas = above.map((outline) => outline.reduce((sum, [ring]) => sum + ringArea(ring), 0))
+  const largest = Math.max(...areas)
+  return above[areas.findIndex((area) => area >= largest * 0.75)]
 }
 
 /** The island around a building: `margin` metres clear on every side and `front` more on the path's side. */
