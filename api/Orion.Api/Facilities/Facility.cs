@@ -1,4 +1,4 @@
-namespace Orion.Api.Facilities;
+﻿namespace Orion.Api.Facilities;
 
 /// <summary>
 /// A facility Orion keeps: a seed (#133) or one added on the map (#150). One
@@ -45,7 +45,7 @@ public class Facility
     public int Version { get; set; } = 1;
 
     public FacilitySnapshot Snapshot() =>
-        new(Condition, Presence, UpdatedAt, Removed, FloorId, RoomId, Lng, Lat, Quantity, FaultyCount, RemovedAt, WorkingCount);
+        new(Condition, Presence, UpdatedAt, Removed, FloorId, RoomId, Lng, Lat, Quantity, FaultyCount, RemovedAt, WorkingCount, Name, Details);
 
     /// <param name="at">When the snapshot is restored: the removal time of an undone addition.</param>
     public void Restore(FacilitySnapshot snapshot, DateTime at)
@@ -73,6 +73,13 @@ public class Facility
             FaultyCount = snapshot.FaultyCount;
         }
         else FaultyCount = Condition == "working" ? 0 : null;
+        // Snapshots from before names could be corrected hold no name; nothing
+        // changed the name or details then, so they stay as they are.
+        if (snapshot.Name is { } name)
+        {
+            Name = name;
+            Details = snapshot.Details;
+        }
     }
 
     /// <summary>A copy of this facility as it was right after an event, to answer a retried save as the first try was answered.</summary>
@@ -87,12 +94,14 @@ public class Facility
 
 /// <summary>
 /// What an event changed. Before an addition the facility counts as removed
-/// and has no position. The position lets an undo put a moved facility back
-/// (#261). Snapshots saved before a field existed hold null for it.
+/// and has no position. The position, name and details let an undo put a
+/// corrected facility back (#261). Snapshots saved before a field existed hold
+/// null for it.
 /// </summary>
 public record FacilitySnapshot(string Condition, string Presence, DateTime? UpdatedAt, bool Removed,
     string? FloorId = null, string? RoomId = null, double? Lng = null, double? Lat = null,
-    int? Quantity = null, int? FaultyCount = null, DateTime? RemovedAt = null, int? WorkingCount = null);
+    int? Quantity = null, int? FaultyCount = null, DateTime? RemovedAt = null, int? WorkingCount = null,
+    string? Name = null, string? Details = null);
 
 /// <summary>
 /// One change to a facility. Rows are only ever added. An undo restores the

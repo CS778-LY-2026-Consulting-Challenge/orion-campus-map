@@ -371,6 +371,10 @@
 .facility-edit-quantity > span:last-child { display: flex; align-items: center; gap: 10px; color: var(--ink-muted); font-size: 13px; font-weight: 600; }
 .facility-edit-quantity input { box-sizing: border-box; width: 6em; min-height: 48px; padding: 10px 12px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface-raised); color: var(--ink); font: 16px var(--font-body); }
 .facility-edit-quantity input:focus-visible { outline: var(--focus-ring-width) solid var(--primary); outline-offset: 2px; }
+.facility-edit-text { display: grid; gap: 8px; font-size: 14px; font-weight: 800; }
+.facility-edit-text small { color: var(--ink-muted); font-size: 12px; font-weight: 600; }
+.facility-edit-text :is(input, textarea) { box-sizing: border-box; width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface-raised); color: var(--ink); font: 16px var(--font-body); resize: vertical; }
+.facility-edit-text :is(input, textarea):focus-visible { outline: var(--focus-ring-width) solid var(--primary); outline-offset: 2px; }
 .facility-edit-location { display: grid; gap: 8px; margin: 0; font-size: 13px; }
 .facility-edit-location > span { color: var(--ink-muted); font-size: 12px; }
 .facility-edit-location button { display: inline-flex; align-items: center; justify-self: start; gap: 6px; min-height: var(--tap-min); padding: 6px 0; border: 0; background: transparent; color: var(--primary); font-weight: 800; }

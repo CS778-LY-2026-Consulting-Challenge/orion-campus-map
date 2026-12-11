@@ -194,7 +194,7 @@ it('shows corrections directly on editable facilities, and not on rooms or read-
 })
 
 const editProps = {
-  building, facility, location: null, picking: false,
+  building, facility, facilities: [], location: null, picking: false,
   onStartPicking: () => {}, onFinishPicking: () => {}, onCancelPicking: () => {},
   onLockChange: () => {}, onSave: async () => {}, onClose: () => {},
 }
@@ -215,6 +215,20 @@ it('offers the total and current location in one edit without asking for a repor
   expect(html).toContain('Floor 0 · Study room (D01-001)')
   expect(html).toContain('Save changes')
   expect(html).not.toContain('What did you find?')
+})
+
+it('corrects the details of any facility, and the name of an Other one with the names already used in the building', () => {
+  const fixed = renderToStaticMarkup(<EditFacilitySheet {...editProps} facility={{ ...facility, details: 'Cold only' }} />)
+  expect(fixed).toContain('Details')
+  expect(fixed).toContain('Cold only</textarea>')
+  expect(fixed).not.toContain('<span>Name</span>')
+  const charger = { ...facility, id: 'charger', type: 'other' as const, name: 'Charger' }
+  const other = renderToStaticMarkup(<EditFacilitySheet {...editProps} facility={charger}
+    facilities={[charger, { ...charger, id: 'point', name: 'Charging point' }]} />)
+  expect(other).toContain('<span>Name</span>')
+  expect(other).toContain('value="Charger"')
+  expect(other).toContain('<option value="Charging point">')
+  expect(other).not.toContain('<option value="Charger">')
 })
 
 it('keeps location picking separate from editing and requires a pin before using it', () => {

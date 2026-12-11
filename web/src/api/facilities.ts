@@ -156,7 +156,7 @@ export async function moveFacility(facilityId: string, version: number, location
   return responseFacilitySchema.parse(body)
 }
 
-/** Corrects the total and location together, preserving the event history. */
+/** Corrects the total, location, name and details together, preserving the event history. */
 export async function editFacility(facilityId: string, version: number, edit: FacilityEdit, requestId: string): Promise<Facility> {
   return responseFacilitySchema.parse(await request(facilityPath(facilityId), sendJson('PATCH', edit, requestId, version)))
 }

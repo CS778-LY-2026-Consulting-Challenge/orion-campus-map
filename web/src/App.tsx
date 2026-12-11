@@ -338,7 +338,7 @@ function App() {
               onHighlight={setCategoryHighlights} onClose={dismiss}
               >{mapActions}</FloorOverviewSheet>}
             renderPlaceDetails={(mapActions) => editing && editingFacility ? (
-              <EditFacilitySheet key={editingFacility.id} building={building} facility={editingFacility} location={editing.location} picking={editing.picking}
+              <EditFacilitySheet key={editingFacility.id} building={building} facility={editingFacility} facilities={facilities} location={editing.location} picking={editing.picking}
                 onStartPicking={() => setEditing((current) => current && { ...current, picking: true })}
                 onFinishPicking={() => setEditing((current) => current && { ...current, picking: false })}
                 onCancelPicking={(location) => setEditing((current) => current && { ...current, picking: false, location })}

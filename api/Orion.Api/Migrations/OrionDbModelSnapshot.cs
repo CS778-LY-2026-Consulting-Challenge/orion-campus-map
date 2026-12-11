@@ -138,6 +138,9 @@ namespace Orion.Api.Migrations
                                 .IsRequired()
                                 .HasColumnType("text");
 
+                            b1.Property<string>("Details")
+                                .HasColumnType("text");
+
                             b1.Property<int?>("FaultyCount")
                                 .HasColumnType("integer");
 
@@ -149,6 +152,9 @@ namespace Orion.Api.Migrations
 
                             b1.Property<double?>("Lng")
                                 .HasColumnType("double precision");
+
+                            b1.Property<string>("Name")
+                                .HasColumnType("text");
 
                             b1.Property<string>("Presence")
                                 .IsRequired()
@@ -181,6 +187,9 @@ namespace Orion.Api.Migrations
                                 .IsRequired()
                                 .HasColumnType("text");
 
+                            b1.Property<string>("Details")
+                                .HasColumnType("text");
+
                             b1.Property<int?>("FaultyCount")
                                 .HasColumnType("integer");
 
@@ -192,6 +201,9 @@ namespace Orion.Api.Migrations
 
                             b1.Property<double?>("Lng")
                                 .HasColumnType("double precision");
+
+                            b1.Property<string>("Name")
+                                .HasColumnType("text");
 
                             b1.Property<string>("Presence")
                                 .IsRequired()

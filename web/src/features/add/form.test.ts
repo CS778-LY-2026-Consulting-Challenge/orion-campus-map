@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { facilityProblem, validateFacility } from './form'
-import { newFacilitySchema, type BuildingData, type NewFacility } from '../../shared/types'
+import { facilityProblem, otherFacilityNames, validateFacility } from './form'
+import { newFacilitySchema, type BuildingData, type Facility, type NewFacility } from '../../shared/types'
 
 const building: BuildingData = {
   building: { id: 'demo', code: 'D', name: 'Demo', entranceFloorId: 'demo-0', shape: [] },
@@ -42,4 +42,18 @@ it.each([0, 8, -1])('explains invalid working count %s as a partial availability
   if (!parsed.success) {
     expect(facilityProblem(parsed.error, initialState)).toBe('Enter how many work: a whole number from 1 to one less than the total.')
   }
+})
+
+describe('names to suggest for an Other facility', () => {
+  const record = (id: string, type: Facility['type'], name: string): Facility => ({
+    id, type, name, floorId: 'demo-0', roomId: null, point: [0, 0], details: null, quantity: 1, version: 1,
+    state: { condition: 'unknown', presence: 'present', faultyCount: null, updatedAt: null },
+  })
+
+  it('lists each Other name once, in order, and leaves the fixed types out', () => {
+    expect(otherFacilityNames([
+      record('a', 'other', 'Charging point'), record('b', 'other', 'Binding machine'),
+      record('c', 'other', 'charging point'), record('d', 'microwave', 'Microwave'),
+    ])).toEqual(['Binding machine', 'Charging point'])
+  })
 })

@@ -155,9 +155,15 @@ The values follow the same rules as an addition's, and the floor must be one the
 
 ### `PATCH /api/facilities/{id}` — edit information
 
-Corrects the recorded `quantity` (integer 1–999) and location (`floorId`, nullable `roomId`, and `point`) together in one transaction. Uses the same `If-Match`, `Idempotency-Key`, shown-floor checks and rate limit as other writes. No change makes no event; a saved correction adds an `edited` event and raises the version. The ID and history stay the same, and team undo restores the previous total, location and report.
+Corrects the recorded `quantity` (integer 1–999), location (`floorId`, nullable `roomId`, and `point`), `name` and `details` together in one transaction (#261). Uses the same `If-Match`, `Idempotency-Key`, shown-floor checks and rate limit as other writes. No change makes no event; a saved correction adds an `edited` event and raises the version. The ID and history stay the same, and team undo restores the previous total, location, name, details and report.
 
-If the total changes, the current condition and presence become `unknown`, with `faultyCount` and `updatedAt` null: a report about one facility cannot assert that eight work. This applies when reducing the total too. Historical reports stay intact. If only the location changes, the report and its time are preserved. The response is the saved facility.
+```json
+{ "quantity": 1, "floorId": "315-1", "roomId": "315-1/315-101", "point": [174.7681, -36.8521], "name": "Charging point", "details": "Next to the lifts" }
+```
+
+`name` and `details` are optional. Left out, they stay as they are, so a page from before #261 keeps them. `name` is trimmed and must be 1–60 characters; only an `other` facility's name can change, as the other types are named after their type, so a different name for them gets 400. `details` is trimmed and at most 200 characters; an empty string clears them.
+
+If the total changes, the current condition and presence become `unknown`, with `faultyCount` and `updatedAt` null: a report about one facility cannot assert that eight work. This applies when reducing the total too. Historical reports stay intact. If only the location, name or details change, the report and its time are preserved. The response is the saved facility.
 
 ### `DELETE /api/facilities/{id}`
 
@@ -227,7 +233,7 @@ A failure throws `ApiError`:
 
 Make a new `requestId` with `newRequestId()` from `web/src/api/facilities.ts` when the student submits (not `crypto.randomUUID()`, which a phone testing the dev server over plain HTTP does not have), keep it while the save is Not saved, and pass the same one on Retry. `saveReport` in `web/src/features/places/updateChoices.ts` does this for the card. Send the version the student saw when they opened the card, not the latest one, so a change made meanwhile is refused rather than overwritten.
 
-The facility detail sheet shows one report summary, a primary **Update & help others** button with a contribution icon, and direct **Edit information** and **Delete record** actions. Edit information holds the total and location in one draft; picking a location returns to that draft before Save changes. Reporting and deletion each replace the detail sheet with one task sheet; Back returns to the details. A report needs an explicit Submit, shows a working-count input only for partial availability, plus an optional confirmation that the remaining units were checked faulty. A faulty-only report remains available without claiming the rest work, and returns to the updated details on success. Reporting displays the total without editing it; corrections to the total happen only in Edit information.
+The facility detail sheet shows one report summary, a primary **Update & help others** button with a contribution icon, and direct **Edit information** and **Delete record** actions. Edit information holds the name (Other only), details, total and location in one draft, and suggests the names already given to Other facilities in the building, as adding one does; picking a location returns to that draft before Save changes. Reporting and deletion each replace the detail sheet with one task sheet; Back returns to the details. A report needs an explicit Submit, shows a working-count input only for partial availability, plus an optional confirmation that the remaining units were checked faulty. A faulty-only report remains available without claiming the rest work, and returns to the updated details on success. Reporting displays the total without editing it; corrections to the total happen only in Edit information.
 
 `useSharedFacilities(buildingId)` in `web/src/features/places/sharedFacilities.ts` holds the open building's list. Call its `updateState`, `move` and `remove` to save, so the map and the card show the change at once. Nothing older replaces what is shown: a refresh that started before a save finished is dropped, and a facility with a lower version than the one shown is kept as shown, so a state, a place or a removal never goes back.
 

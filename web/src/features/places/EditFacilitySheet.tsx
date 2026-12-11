@@ -4,12 +4,15 @@ import { Icon } from '../../shared/brand'
 import { facilityEditSchema, MAX_QUANTITY, type BuildingData, type Facility, type FacilityEdit, type PickedLocation } from '../../shared/types'
 import { useSheetViewport } from './useSheetViewport'
 import { describeLocation, placesPin } from '../add/location'
+import { otherFacilityNames } from '../add/form'
 import { RemoveFacilitySheet } from './RemoveFacilitySheet'
 
 type Submission = { values: FacilityEdit; version: number; requestId: string }
 type Props = {
   building: BuildingData
   facility: Facility
+  /** The building's facilities, for the names already given to Other facilities. */
+  facilities: Facility[]
   location: PickedLocation | null
   picking: boolean
   onStartPicking: () => void
@@ -22,11 +25,15 @@ type Props = {
   children?: ReactNode
 }
 
-/** One draft and one save for the total and location; returning from the map keeps the total. */
-export function EditFacilitySheet({ building, facility, location, picking, onStartPicking, onFinishPicking, onCancelPicking,
+/** One draft and one save for the total, location, name and details; returning from the map keeps the draft. */
+export function EditFacilitySheet({ building, facility, facilities, location, picking, onStartPicking, onFinishPicking, onCancelPicking,
   onLockChange, onSave, onRemove, onClose, children }: Props) {
   const sheet = useSheetViewport()
   const [quantity, setQuantity] = useState(String(facility.quantity))
+  const [name, setName] = useState(facility.name)
+  const [details, setDetails] = useState(facility.details ?? '')
+  const renaming = facility.type === 'other'
+  const otherNames = renaming ? otherFacilityNames(facilities).filter((option) => option !== name.trim()) : []
   const [seenVersion, setSeenVersion] = useState<number | null>(facility.version)
   const [pending, setPending] = useState<Submission | null>(null)
   const [saving, setSaving] = useState(false)
@@ -45,8 +52,14 @@ export function EditFacilitySheet({ building, facility, location, picking, onSta
     if (saving) return
     let submission = pending
     if (!submission) {
-      const parsed = facilityEditSchema.safeParse({ quantity: Number(quantity), floorId: shown.floorId, roomId: shown.roomId, point: shown.point })
-      if (!parsed.success) { setError(`Enter a whole number from 1 to ${MAX_QUANTITY}.`); return }
+      const parsed = facilityEditSchema.safeParse({ quantity: Number(quantity), floorId: shown.floorId, roomId: shown.roomId, point: shown.point, name, details })
+      if (!parsed.success) {
+        const field = parsed.error.issues[0]?.path[0]
+        setError(field === 'name' ? 'Give this facility a name of 1–60 characters.'
+          : field === 'details' ? 'Keep the details to 200 characters.'
+          : `Enter a whole number from 1 to ${MAX_QUANTITY}.`)
+        return
+      }
       submission = { values: parsed.data, version: seenVersion ?? facility.version, requestId: newRequestId() }
       setPending(submission)
     }
@@ -96,6 +109,15 @@ export function EditFacilitySheet({ building, facility, location, picking, onSta
         <footer className="facility-task-actions"><button type="button" disabled={!location} onClick={onFinishPicking}>Use this location</button></footer>
       </> : <form className="facility-task-form" noValidate onSubmit={(event) => { event.preventDefault(); void save() }}>
         <div className="place-sheet-scroll facility-edit-fields">
+          {renaming && <label className="facility-edit-text"><span>Name</span>
+            <input required maxLength={60} value={name} disabled={locked} list={otherNames.length > 0 ? 'edit-other-names' : undefined}
+              onChange={(event) => { setName(event.target.value); setError(null) }} />
+            {otherNames.length > 0 && <datalist id="edit-other-names">{otherNames.map((option) => <option key={option} value={option} />)}</datalist>}
+          </label>}
+          <label className="facility-edit-text"><span>Details <small>(optional)</small></span>
+            <textarea maxLength={200} rows={2} value={details} disabled={locked} placeholder="For example, next to the lifts"
+              onChange={(event) => { setDetails(event.target.value); setError(null) }} />
+          </label>
           <label className="facility-edit-quantity"><span>Total recorded here</span><span><input type="number" inputMode="numeric" min={1} max={MAX_QUANTITY}
             step={1} required value={quantity} disabled={locked} onChange={(event) => { setQuantity(event.target.value); setError(null) }} /> in total</span></label>
           <p className="state-update-note">Correct the recorded total here. If some are missing today, report usage instead.</p>
