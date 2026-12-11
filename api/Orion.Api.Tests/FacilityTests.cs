@@ -834,8 +834,14 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
 
     static object NewOther(string name = "Charger", string? details = "By the lifts") => new
     {
-        type = "other", floorId = "315-1", roomId = "315-1/315-101", point = new[] { 174.77, -36.85 }, name, details,
-        quantity = 1, initialState = new { condition = "working", faultyCount = 0 },
+        type = "other",
+        floorId = "315-1",
+        roomId = "315-1/315-101",
+        point = new[] { 174.77, -36.85 },
+        name,
+        details,
+        quantity = 1,
+        initialState = new { condition = "working", faultyCount = 0 },
     };
 
     static object EditNaming(string? name, string? details, int quantity = 1) =>
