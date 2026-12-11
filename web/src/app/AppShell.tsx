@@ -6,6 +6,7 @@ import type { FilterChoice } from '../features/filter/filter'
 import { FacilityTypeChips } from '../features/explore/FacilityTypeChips'
 import { BuildingPanel } from '../features/explore/BuildingPanel'
 import { SearchBar } from '../features/explore/SearchBar'
+import { TeamUpdates } from '../features/team/TeamUpdates'
 import { DesktopSidebar } from './DesktopSidebar'
 import { MobileNav } from './MobileNav'
 import type { AppSection, PlaceholderSection } from './navigation'
@@ -62,12 +63,15 @@ type Props = {
 }
 
 export function AppShell({ children, buildings, loading, filter, onChangeFilter, selectedBuilding, has3D, canAdd, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onAddFacility, pilot, pilotFailed, onOpenRoom, onSearchBuilding, onBrowseFacilities, onOpenBuildingPlace, guardianHidden, onToggleGuardian }: Props) {
-  const [section, setSection] = useState<AppSection | 'ask' | 'help'>('explore')
+  const [section, setSection] = useState<AppSection | 'ask' | 'help' | 'team'>('explore')
+  // The team's passphrase, in memory only (#148): a reload or a borrowed phone forgets it.
+  const [teamPassphrase, setTeamPassphrase] = useState<string | null>(null)
   const [choosingBuilding, setChoosingBuilding] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
   const shellRef = useRef<HTMLElement>(null)
   const headerRef = useRef<HTMLElement>(null)
-  const placeholder = section === 'explore' ? null : placeholderCopy[section]
+  const overlay = section !== 'explore'
+  const placeholder = section === 'explore' || section === 'team' ? null : placeholderCopy[section]
   const buildingFocused = selectedBuilding !== null && section === 'explore'
 
   // Keep the building panel below the search and single-row category strip.
@@ -81,7 +85,7 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
     observer.observe(header)
     return () => observer.disconnect()
   }, [])
-  const items = section === 'explore' ? [] : previewItems[section] ?? []
+  const items = section === 'explore' || section === 'team' ? [] : previewItems[section] ?? []
 
   useEffect(() => {
     if (section === 'explore') return
@@ -92,15 +96,15 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
     return () => window.removeEventListener('keydown', closeOnEscape)
   }, [section])
 
-  const openSection = (next: AppSection | 'ask' | 'help') => {
+  const openSection = (next: AppSection | 'ask' | 'help' | 'team') => {
     setSection(next)
     if (next !== 'explore') onDismissWelcome()
   }
 
   return (
     <main ref={shellRef} className={`app-shell${selectedBuilding ? ' has-place-information' : ''}${buildingFocused ? ' is-building-focused' : ''}`}>
-      <DesktopSidebar active={section} onSelect={openSection} />
-      <header ref={headerRef} className="app-explore-header" inert={placeholder !== null}>
+      <DesktopSidebar active={section === 'team' ? 'me' : section} onSelect={openSection} />
+      <header ref={headerRef} className="app-explore-header" inert={overlay}>
         <SearchBar ref={searchRef} buildings={buildings} loading={loading} onOpenMe={() => openSection('me')}
           pilot={pilot} pilotFailed={pilotFailed} onOpenRoom={onOpenRoom} onOpenBuilding={onSearchBuilding} />
         <div id="campus-filter-tags">
@@ -108,11 +112,11 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
           onAsk={() => openSection('ask')} />
         </div>
       </header>
-      <div className="app-map-layer" inert={placeholder !== null}>{children}</div>
+      <div className="app-map-layer" inert={overlay}>{children}</div>
       <div className="app-selection-status" role="status" aria-atomic="true">
         {selectedBuilding ? `Selected ${selectedBuilding.name}, building ${selectedBuilding.code}` : ''}
       </div>
-      {!placeholder && selectedBuilding && (
+      {!overlay && selectedBuilding && (
         <BuildingPanel guardianHidden={guardianHidden} onToggleGuardian={onToggleGuardian} key={selectedBuilding.code} building={selectedBuilding} has3D={has3D}
           choice={filter} onChoiceChange={onChangeFilter}
           buildingData={pilot?.building.code === selectedBuilding.code ? pilot : null}
@@ -121,7 +125,13 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
           onAddFacility={canAdd ? () => { setChoosingBuilding(false); onAddFacility(selectedBuilding.code) } : undefined}
           onOpen3D={() => { setChoosingBuilding(false); onOpen3D(selectedBuilding.code) }} />
       )}
-      {section === 'contribute' ? (
+      {section === 'team' ? (
+        <>
+          <button className="app-placeholder-scrim" type="button" aria-label="Close team updates" onClick={() => setSection('me')} />
+          <TeamUpdates building={pilot?.building ?? null} buildingFailed={pilotFailed}
+            passphrase={teamPassphrase} onPassphrase={setTeamPassphrase} onClose={() => setSection('me')} />
+        </>
+      ) : section === 'contribute' ? (
         <>
           <button className="app-placeholder-scrim" type="button" aria-label="Close Contribute" onClick={() => setSection('explore')} />
           <section className="app-placeholder app-contribute" aria-label="Contribute">
@@ -155,6 +165,7 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
                 ))}
               </ul>
             ) : null}
+            {section === 'me' && <button type="button" className="app-team-entry" onClick={() => setSection('team')}>For the Orion team: recent updates and undo</button>}
           </section>
         </>
       ) : showWelcome && !selectedBuilding ? (
@@ -166,8 +177,8 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
           </button>
         </div>
       ) : null}
-      {!placeholder && choosingBuilding && !selectedBuilding && <div className="app-building-prompt" role="status"><Icon name="building" size={22} /><span>Select a building on the map, then choose a floor to add a facility.</span><button type="button" aria-label="Cancel adding" onClick={() => setChoosingBuilding(false)}><Icon name="close" size={18} /></button></div>}
-      <MobileNav active={section === 'contribute' || section === 'me' ? section : 'explore'}
+      {!overlay && choosingBuilding && !selectedBuilding && <div className="app-building-prompt" role="status"><Icon name="building" size={22} /><span>Select a building on the map, then choose a floor to add a facility.</span><button type="button" aria-label="Cancel adding" onClick={() => setChoosingBuilding(false)}><Icon name="close" size={18} /></button></div>}
+      <MobileNav active={section === 'contribute' || section === 'me' ? section : section === 'team' ? 'me' : 'explore'}
         collapsed={buildingFocused}
         onSelect={openSection} />
     </main>
