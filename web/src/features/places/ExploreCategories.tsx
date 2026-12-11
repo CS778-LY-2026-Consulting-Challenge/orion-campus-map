@@ -12,6 +12,7 @@ import { FloorProgress } from '../progress/FloorProgress'
 import { guardianInformation } from '../progress/progress'
 import { facilityReviewReason } from './facilityReview'
 import { useNow } from './useNow'
+import { wantsFocus, type OverviewFocusRequest } from './overviewFocus'
 import './explore-categories.css'
 
 type Props = {
@@ -32,9 +33,12 @@ type Props = {
   onChoiceChange?: (choice: FilterChoice) => void
   onOpen?: (selection: NonNullable<MapSelection>, floorId: string, categoryKey: string) => void
   onHighlight?: (ids: string[]) => void
+  /** Set when a card closed back to these results; see OverviewSheet. */
+  restoreFocusRef?: OverviewFocusRequest
+  focusKey?: string
 }
 
-export function ExploreCategories({ facilities, rooms, floors, scope, status, onRetry, onOpen, onHighlight, initialCategoryKey = null, onCategoryChange, choice, onChoiceChange, resultScrollRef, guardianHidden = false, onToggleGuardian, onAddFacility, onResultsChange }: Props) {
+export function ExploreCategories({ facilities, rooms, floors, scope, status, onRetry, onOpen, onHighlight, initialCategoryKey = null, onCategoryChange, choice, onChoiceChange, resultScrollRef, guardianHidden = false, onToggleGuardian, onAddFacility, onResultsChange, restoreFocusRef, focusKey }: Props) {
   const controlsId = useId()
   const disclosureRef = useRef<HTMLButtonElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -108,12 +112,14 @@ export function ExploreCategories({ facilities, rooms, floors, scope, status, on
   useEffect(() => {
     const changedHere = focusResults.current
     focusResults.current = false
+    // Back from a place's card: focus went with the card, so the results take it.
+    const returning = wantsFocus(restoreFocusRef, focusKey)
     if (!selectedKey || controlsExpanded || combining) return
     // On a phone the disclosure stands for the results; wider, the results heading does.
     const button = disclosureRef.current
     if (button?.getClientRects().length) button.focus({ preventScroll: true })
-    else if (changedHere) headingRef.current?.focus({ preventScroll: true })
-  }, [selectedKey, controlsExpanded, combining])
+    else if (changedHere || returning) headingRef.current?.focus({ preventScroll: true })
+  }, [selectedKey, controlsExpanded, combining, restoreFocusRef, focusKey])
   const availability = !reviewing && activeChoice.facilityTypes.length > 0
   return <div className={`explore-categories${(selected || combining) && !controlsExpanded ? ' is-focused' : ''}`}>
     {status === 'loading' && <p role="status">Loading facilities…</p>}
@@ -139,7 +145,7 @@ export function ExploreCategories({ facilities, rooms, floors, scope, status, on
           <button type="button" className="explore-combine-entry" onClick={openCombination}><Icon name="filter" size={14} />{combined ? 'Edit search' : 'Combined search'}</button>
         </div>}
         {combined && activeChoice.onlyWorking && activeChoice.roomKinds.length > 0 && <p className="explore-availability-note">Rooms stay visible; availability applies to devices.</p>}
-        <div className="explore-results" ref={element => { if (element && resultScrollRef) element.scrollTop = resultScrollRef.current }} onScroll={event => { if (resultScrollRef) resultScrollRef.current = event.currentTarget.scrollTop }} aria-label={`${selected.label} locations`}>
+        <div className="explore-results" ref={element => { if (element && resultScrollRef) element.scrollTop = resultScrollRef.current }} onScroll={event => { if (resultScrollRef) resultScrollRef.current = event.currentTarget.scrollTop }} role="group" aria-label={`${selected.label} locations`}>
           {orderedLocations.length === 0 && <p role="status">{reviewing ? 'These records are up to date. Thanks for helping!' : activeChoice.onlyWorking ? 'No devices here have been confirmed working yet.' : 'No matching locations here.'}</p>}
           {orderedLocations.map(location => <button type="button" key={location.key} disabled={!onOpen} onClick={() => onOpen?.(location.selection, location.floorId, selectedKey!)}>
             <span><strong>Floor {floorName(location.floorId)} · {location.room?.code ?? 'Open floor area'}</strong>

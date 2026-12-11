@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { wantsFocus, type OverviewFocusRequest } from './overviewFocus'
 import { Icon } from '../../shared/brand'
 import './place-details.css'
 
@@ -17,9 +18,12 @@ type Props = {
   mapActions?: ReactNode
   disclosure?: OverviewDisclosure
   collapsedLabel?: string
+  restoreFocusRef?: OverviewFocusRequest
+  /** This overview's key in restoreFocusRef: 'building', or 'floor:' and the floor ID. */
+  focusKey?: string
 }
 
-export function OverviewSheet({ label, eyebrow, title, closeLabel, className = '', onClose, children, footer, mapActions, headingAccessory, disclosure, collapsedLabel = title }: Props) {
+export function OverviewSheet({ label, eyebrow, title, closeLabel, className = '', onClose, children, footer, mapActions, headingAccessory, disclosure, collapsedLabel = title, restoreFocusRef, focusKey }: Props) {
   const [locallyCollapsed, setCollapsed] = useState(false)
   const collapsed = disclosure?.collapsed ?? locallyCollapsed
   const reopenRef = useRef<HTMLButtonElement>(null)
@@ -33,6 +37,16 @@ export function OverviewSheet({ label, eyebrow, title, closeLabel, className = '
     const target = collapsed ? reopenRef.current : headingRef.current
     if (target?.getClientRects().length) target.focus({ preventScroll: true })
   }, [collapsed])
+  // Runs after the results inside, which may have taken focus already.
+  useEffect(() => {
+    if (!restoreFocusRef || (restoreFocusRef.current !== 'any' && restoreFocusRef.current !== focusKey)) return
+    const lost = wantsFocus(restoreFocusRef, focusKey)
+    restoreFocusRef.current = null
+    const target = collapsed ? reopenRef.current : headingRef.current
+    if (lost && target?.getClientRects().length) target.focus({ preventScroll: true })
+    // Only when the overview appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return <section id="map-overview-card" className={`place-sheet place-detail-sheet ${className}${collapsed ? ' is-collapsed' : ''}${disclosure?.collapsed ? ' is-dismissed' : ''}`}
     aria-label={label}

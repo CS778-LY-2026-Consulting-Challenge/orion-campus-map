@@ -17,3 +17,8 @@ body { margin: 0; }
   text-align: center;
   color: var(--ink-muted);
 }
+
+/* How to place a pin without a pointer. Touch screens hide it. */
+@media (pointer: coarse) {
+  .pick-keyboard-hint { display: none; }
+}

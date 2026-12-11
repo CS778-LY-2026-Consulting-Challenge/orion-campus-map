@@ -29,6 +29,12 @@ it('keeps category controls available beside the separate destination results', 
   expect(html).toContain('8 devices · 1 location')
 })
 
+it('names the list of results for screen readers', () => {
+  const html = renderToStaticMarkup(<ExploreCategories facilities={[facility]} rooms={[]} floors={[]} scope="building" status="ready" onRetry={() => {}} initialCategoryKey="facility:microwave" />)
+  // A label on a plain div is ignored; the list needs a role to carry it.
+  expect(html).toContain('role="group" aria-label="Microwave locations"')
+})
+
 it('routes community checks to the results surface while retaining category controls', () => {
   const html = renderToStaticMarkup(<ExploreCategories facilities={[facility]} rooms={[]} floors={[]} scope="floor" status="ready" onRetry={() => {}} initialCategoryKey="review:needs-check" />)
   expect(html).toContain('Needs a fresh check results')

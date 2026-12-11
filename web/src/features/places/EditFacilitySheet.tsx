@@ -3,7 +3,7 @@ import { ApiError, canRetry, newRequestId } from '../../api/facilities'
 import { Icon } from '../../shared/brand'
 import { facilityEditSchema, MAX_QUANTITY, type BuildingData, type Facility, type FacilityEdit, type PickedLocation } from '../../shared/types'
 import { useSheetViewport } from './useSheetViewport'
-import { describeLocation } from '../add/location'
+import { describeLocation, placesPin } from '../add/location'
 import { RemoveFacilitySheet } from './RemoveFacilitySheet'
 
 type Submission = { values: FacilityEdit; version: number; requestId: string }
@@ -79,7 +79,8 @@ export function EditFacilitySheet({ building, facility, location, picking, onSta
   return (
     <section ref={sheet} className={`place-sheet facility-task-sheet${picking ? ' facility-edit-picking' : ''}`} aria-label="Edit information"
       onKeyDown={(event) => {
-        event.stopPropagation()
+        // The 3D map listens on the window: only Enter away from a control reaches it, to place the pin.
+        if (!(picking && placesPin(event))) event.stopPropagation()
         if (event.key === 'Escape') { event.preventDefault(); if (!saving) (picking ? cancelPicking : onClose)() }
       }}>
       <header className="facility-task-heading">
@@ -89,7 +90,7 @@ export function EditFacilitySheet({ building, facility, location, picking, onSta
       </header>
       {picking ? <>
         <div className="place-sheet-scroll facility-edit-fields">
-          <p className="state-update-note">Tap the map to place the pin. Nothing is saved yet.</p>
+          <p className="state-update-note">Tap the map to place the pin.<span className="pick-keyboard-hint"> With a keyboard, press Enter to place it in the middle of the view.</span> Nothing is saved yet.</p>
           {location && <p className="facility-edit-location" role="status">{describeLocation(building, location)}</p>}
         </div>
         <footer className="facility-task-actions"><button type="button" disabled={!location} onClick={onFinishPicking}>Use this location</button></footer>

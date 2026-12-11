@@ -20,6 +20,7 @@ describe('adding a facility', () => {
     const waiting = render('pick')
     expect(waiting).toContain('Where are you adding?')
     expect(waiting).toContain('Tap the map to place the pin.')
+    expect(waiting).toContain('With a keyboard, press Enter to place it in the middle of the view.')
     expect(waiting).toMatch(/<button class="add-primary" type="button" disabled="">.*Add here<\/button>/)
     const placed = render('pick', location)
     expect(placed).toContain('Floor 0 · Open floor area')
