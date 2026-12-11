@@ -5,6 +5,7 @@ import type { FacilityUpdate } from '../../shared/types'
 import { updatedLabel } from '../places/updateChoices'
 import { useNow } from '../places/useNow'
 import { canUndo, describeUpdate, teamErrorMessage } from './updateDescriptions'
+import { latestOnly } from './latestOnly'
 import './team.css'
 
 type Props = {
@@ -38,19 +39,30 @@ export function TeamUpdates({ building, buildingFailed, passphrase, onPassphrase
   // The form and the list replace each other: unlocked, the heading leads; locked, the passphrase.
   useEffect(() => { (passphrase ? heading.current : passphraseInput.current)?.focus() }, [passphrase])
 
+  // Lock, a new unlock or a reload makes answers to earlier requests stale.
+  const requests = useRef(latestOnly()).current
+  const lock = () => {
+    requests.cancel()
+    onPassphrase(null)
+  }
+
   const refused = (error: ApiError) => {
     onPassphrase(null)
     setFormError(teamErrorMessage(error))
   }
 
   // The list starts as loading; a later load says so where it starts, such as Retry.
-  const load = (key: string, buildingId: string) => listRecentUpdates(buildingId, key).then(
-    (updates) => setList({ phase: 'ready', updates }),
-    (error: unknown) => {
-      if (!(error instanceof ApiError)) throw error
-      if (error.status === 401) refused(error)
-      else setList({ phase: 'failed', message: teamErrorMessage(error) })
-    })
+  const load = (key: string, buildingId: string) => {
+    const current = requests.start()
+    return listRecentUpdates(buildingId, key).then(
+      (updates) => { if (current()) setList({ phase: 'ready', updates }) },
+      (error: unknown) => {
+        if (!(error instanceof ApiError)) throw error
+        if (!current()) return
+        if (error.status === 401) refused(error)
+        else setList({ phase: 'failed', message: teamErrorMessage(error) })
+      })
+  }
   const loadShown = useEffectEvent(() => { if (passphrase && building) void load(passphrase, building.id) })
   useEffect(() => { loadShown() }, [building?.id])
 
@@ -76,14 +88,18 @@ export function TeamUpdates({ building, buildingFailed, passphrase, onPassphrase
     if (!passphrase || !building) return
     setUndoing(true)
     setNotice(null)
+    const current = requests.start()
     try {
       await undoUpdate(update.id, passphrase)
+      // Locked while the undo was sent: it is saved, but this screen no longer shows the list.
+      if (!current()) return
       setConfirming(null)
       setNotice({ text: `Undone: ${update.facilityName}. Everyone now sees the earlier version.`, failed: false })
       await load(passphrase, building.id)
       heading.current?.focus()
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
+      if (!current()) return
       if (error.status === 401) refused(error)
       else {
         focusAfterConfirm.current = update.id
@@ -122,7 +138,7 @@ export function TeamUpdates({ building, buildingFailed, passphrase, onPassphrase
       ) : <>
         <div className="team-updates-tools">
           <p role="status" className={notice?.failed ? 'team-error' : 'team-notice'}>{notice?.text}</p>
-          <button type="button" onClick={() => { onPassphrase(null); setNotice(null) }}>Lock</button>
+          <button type="button" onClick={() => { lock(); setNotice(null) }}>Lock</button>
         </div>
         {list.phase === 'loading' ? <p role="status">Loading updates…</p>
           : list.phase === 'failed' ? <p role="alert" className="team-error">{list.message} <button type="button"
