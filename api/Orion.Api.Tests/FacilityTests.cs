@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Orion.Api.Facilities;
 
@@ -867,6 +868,30 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         var restored = await Listed(id);
         Assert.Equal("Charger", Text(restored, "name"));
         Assert.Equal("By the lifts", Details(restored));
+    }
+
+    [Fact]
+    public async Task A_retried_save_from_before_names_were_recorded_still_gets_its_first_answer()
+    {
+        var key = Guid.NewGuid();
+        var first = await client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewOther(), key));
+        var id = Text(await Body(first), "id");
+        // Make the event look as it did before the migration, then run its backfill.
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OrionDb>();
+            await db.Database.ExecuteSqlRawAsync(
+                """UPDATE "FacilityEvents" SET "Before_Name" = NULL, "Before_Details" = NULL, "After_Name" = NULL, "After_Details" = NULL""");
+            await db.Database.ExecuteSqlRawAsync(Migrations.RecordFacilityNamesInEvents.BackfillSql);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await Edit(id, EditNaming("Charging point", "Next to the lifts"))).StatusCode);
+        var retry = await client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewOther(), key));
+
+        Assert.Equal(HttpStatusCode.Created, retry.StatusCode);
+        var answer = await Body(retry);
+        Assert.Equal("Charger", Text(answer, "name"));
+        Assert.Equal("By the lifts", Details(answer));
     }
 
     [Fact]
