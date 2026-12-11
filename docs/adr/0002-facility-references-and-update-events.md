@@ -23,7 +23,7 @@ facility_events       id bigint PK; facility_id; kind: added | state | details |
                       actor: student | team; at: server time
                       Rows are only ever added.
 event_counts          event_id PK; seen; thanks
-event_confirmations   (event_id, browser_id) PK; browser_id differs per event; Sprint 3
+event_confirmations   (event_id, browser_id) PK; browser_id differs per event; Sprint 2
 rooms, room_events    When room updates are built; keyed by the Room key from ADR 0001
 ```
 
@@ -32,7 +32,7 @@ There is no building table: building details come from the map data, and rows ca
 ## Rules
 
 - **Official facilities get a row the first time someone updates one,** after the API checks the ID against the building's map data. Until then they show Unknown. The official types are toilets, showers, lifts, drinking fountains, bike stores inside buildings, kitchens and parent spaces; not stairs or car parks.
-- **Anyone can update a facility's state; only the team or a Volunteer can add a facility.** Volunteers need sign-in (Sprint 3), so in Sprint 2 only the team adds facilities. Other is handled like any fixed type, so no added facility waits to be checked.
+- **Anyone can update a facility's state; only the team or a Volunteer can add a facility.** Volunteers need sign-in (Sprint 2), so in Sprint 1 only the team adds facilities. Other is handled like any fixed type, so no added facility waits to be checked.
 - **Every change adds an event and updates the facility's current state in one transaction.** `updated_at` is a copy of the latest event's time. Undo adds an event that restores the previous values, and is refused if a newer event exists. After an undo, the card shows the time of the update now shown again.
 - **No user table, IP address, device or name is stored.** `actor` says only student or team. Rate limits per IP address are kept in memory, which works for one API instance only; with several instances on AWS they need a shared store, decided with hosting.
 - **Seen count and Thanks are totals.** Each browser sends each at most once per update, and the server keeps only the totals, so there is no visit history. The once-per-browser limit is kept only in the browser, so anyone can inflate the totals; they are not trusted for rewards or analysis. A contributor sees the counts for their own updates because their browser remembers the IDs of the updates it sent.

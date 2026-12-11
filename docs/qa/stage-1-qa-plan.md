@@ -237,4 +237,4 @@ On iPhone, tests A1 and A2 need an external keyboard with Full Keyboard Access t
 | Matching the Figma design | Design checks #193 and #194 |
 | Automated accessibility check | #133 |
 | Facility type chips and filters, adding or updating information | Stage 2 (#103) |
-| Room code search, routes | Sprint 3 |
+| Room code search, routes | Sprint 2 |

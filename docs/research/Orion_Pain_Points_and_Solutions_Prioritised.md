@@ -1,6 +1,6 @@
 # Orion Campus Map: Final Pain Points, Solutions and Evidence
 
-Team Orion · 25 November 2026 · Sprint 1 (Product Design) · with agreed priorities
+Team Orion · 25 November 2026 · Design Week (Product Design) · with agreed priorities
 
 This file merges the team's four research outputs into one list. Pain points or solutions that several members described in different words are combined into one entry. Every pain point links to several solutions, and most solutions address several pain points. All evidence is listed at the end, with links. Section 1 holds the priority levels the team agreed on 25 November.
 

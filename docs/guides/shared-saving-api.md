@@ -2,14 +2,14 @@
 
 How the app saves facilities and their states for everyone (#104, #105), and the team's undo. For anyone building on it (#146–#151, #168) or reviewing it. The contract was agreed on [#104](https://github.com/CS778-LY-2026-Consulting-Challenge/orion-campus-map/issues/104#issuecomment-7470452959); this page describes the code as built.
 
-**Status:** Sprint 2, 9 December 2026. Only the pilot building (315) is set up. Groups, versions, moving and removing follow the facility management design handoff (v1.0).
+**Status:** Sprint 1, 9 December 2026. Only the pilot building (315) is set up. Groups, versions, moving and removing follow the facility management design handoff (v1.0).
 
-## Decisions for Sprint 2
+## Decisions for Sprint 1
 
 | Decision | Why | Where it is settled |
 |---|---|---|
-| No sign-in. Students add facilities and update states without an account. | The Sprint 2 spec asks for no sign-in and no names (#104, #105). Sign-in raises account, privacy and storage questions that the release plan leaves for later. | #104, #105 |
-| **Any student can add a facility,** as the spec says (#105, S2-AC03). The team's undo removes wrong ones. | This keeps the add form (#150) and the demo working before the freeze. | For now, by the backend owner. **The team makes the final call on [#228](https://github.com/CS778-LY-2026-Consulting-Challenge/orion-campus-map/pull/228)**, whose ADR 0002 proposal lets only the team add in Sprint 2. |
+| No sign-in. Students add facilities and update states without an account. | The Sprint 1 spec asks for no sign-in and no names (#104, #105). Sign-in raises account, privacy and storage questions that the release plan leaves for later. | #104, #105 |
+| **Any student can add a facility,** as the spec says (#105, S2-AC03). The team's undo removes wrong ones. | This keeps the add form (#150) and the demo working before the freeze. | For now, by the backend owner. **The team makes the final call on [#228](https://github.com/CS778-LY-2026-Consulting-Challenge/orion-campus-map/pull/228)**, whose ADR 0002 proposal lets only the team add in Sprint 1. |
 | Only the team sees the recent updates and can undo. They send a shared passphrase, which only the server keeps. | Undo changes what everyone sees, so it needs a check, but not accounts. | #104 |
 
 If the team decides on #228 that only the team adds facilities, the change is small: `POST /api/facilities` will need the team passphrase too, and the add form (#150) will ask for it. The rest of the API stays the same.
@@ -43,7 +43,7 @@ Moving to AWS later only means changing the connection string and the API addres
 
 ## Rules that hold for every request
 
-- **No sign-in** (see [Decisions](#decisions-for-sprint-2)). Only the team's actions, the recent-updates list and undo, need the team passphrase. Anyone can add, report, move and remove; the team's undo puts back a wrong change.
+- **No sign-in** (see [Decisions](#decisions-for-sprint-1)). Only the team's actions, the recent-updates list and undo, need the team passphrase. Anyone can add, report, move and remove; the team's undo puts back a wrong change.
 - **Nothing about people is stored:** no names, accounts, IP addresses or devices. An update records only `student` or `team`.
 - **Input is checked twice,** with the same rules: by the browser (`web/src/shared/types.ts`) and by the API (`FacilityEndpoints.cs`). The API's check is the one that counts.
 - **Only the pilot building's shown floors are accepted:** `315-0` to `315-5`, from `ShownFloors` in `appsettings.json`. Hidden floors (#77) are refused.

@@ -102,7 +102,7 @@ export const facilityStateSchema = z.object({
   workingCount: z.number().int().min(1).nullable().optional(),
   /** UTC time of the latest report, as an ISO string; null when nobody has reported. A move leaves it as it is. */
   updatedAt: z.iso.datetime().nullable(),
-  /** Reserved for Sprint 3; nothing shows these in Sprint 2. */
+  /** Reserved for Sprint 2; nothing shows these in Sprint 1. */
   confidence: z.enum(['single-report', 'confirmed', 'many', 'verified']).optional(),
   freshness: z.enum(['recent', 'needs-recheck']).optional(),
 })

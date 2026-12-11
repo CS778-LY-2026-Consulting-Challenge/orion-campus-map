@@ -1,4 +1,4 @@
-# Sprint 2 personas for issue #84 / Sprint 2 用户画像（#84 方向）
+# Sprint 1 personas for issue #84 / Sprint 1 用户画像（#84 方向）
 
 2 December 2026 · @77
 
@@ -6,9 +6,9 @@
 
 ## English
 
-This document supports the Sprint 2 main journey: outdoor map → building → 3D floor → card, including contribution and echo. These personas are scenario-based assumptions, not research findings, and need interview or survey validation. People are fictional representatives of user groups.
+This document supports the Sprint 1 main journey: outdoor map → building → 3D floor → card, including contribution and echo. These personas are scenario-based assumptions, not research findings, and need interview or survey validation. People are fictional representatives of user groups.
 
-Relationship to the broad Week 1 personas: [to align after those personas are supplied]. See the companion [user journey](2026-12-02-sprint-2-user-journey.md). Proposed interactions remain subject to team agreement.
+Relationship to the broad Week 1 personas: [to align after those personas are supplied]. See the companion [user journey](2026-12-02-sprint-1-user-journey.md). Proposed interactions remain subject to team agreement.
 
 ### Persona 1: regular student rushing to class (primary user)
 
@@ -68,9 +68,9 @@ Relationship to the broad Week 1 personas: [to align after those personas are su
 
 ## 中文
 
-配套资料见[用户旅程](2026-12-02-sprint-2-user-journey.md)。提议的交互仍需团队确认。
+配套资料见[用户旅程](2026-12-02-sprint-1-user-journey.md)。提议的交互仍需团队确认。
 
-这份文档只服务 Sprint 2 的主旅程：室外地图 → 建筑 → 3D 楼层 → 卡片，以及旅程里的贡献和回声。画像是基于场景的假设，不是调研结论，要用访谈或问卷验证。人物为虚构，只用来代表一类人。
+这份文档只服务 Sprint 1 的主旅程：室外地图 → 建筑 → 3D 楼层 → 卡片，以及旅程里的贡献和回声。画像是基于场景的假设，不是调研结论，要用访谈或问卷验证。人物为虚构，只用来代表一类人。
 
 与第 1 周的宏观画像的关系：\[待补，贴第 1 周画像后对齐\]
 
