@@ -5,10 +5,12 @@
 // floors with their furnished rooms, the trees, lamps and people around it,
 // and the sky, light and weather.
 //
-// Everything comes from the building data by rule (the outline, the floors,
-// each room's shape and kind), so any building gets the same look with no
-// building-specific work, but for the ClockTower, the landmark (clockTower.ts). Plan positions are metres in the building's frame
-// (x east, y north); z is metres up, matching the heights the view animates.
+// The shapes come from the building data (the outline, the floors, each
+// room's shape and kind). The look comes from styles.ts: each building's
+// style, chosen to match the real one, with its own colours or roof where it
+// needs them. The ClockTower, the landmark, has its own model (clockTower.ts).
+// Plan positions are metres in the building's frame (x east, y north); z is
+// metres up, matching the heights the view animates.
 import maplibregl from 'maplibre-gl'
 import * as THREE from 'three'
 import type { Frame, XY } from '../frame'
@@ -304,7 +306,8 @@ export class Diorama {
     // It shares the roof's material, so it goes when the roof does and the floors open.
     if (f < this.options.count - 1 && !this.clockTower?.cover(group, f, this.roofMat, this.slopeMat)) {
       group.add(mesh(extrude(outline, 0.28, STOREY - 0.3, 0.05), this.roofMat))
-      this.addPitch(group, outline, STOREY - 0.02, plan.outlines[f + 1])
+      // A basement wider than the floor above stays flat: no sloped roof underground.
+      if (f >= plan.ground) this.addPitch(group, outline, STOREY - 0.02, plan.outlines[f + 1])
     }
 
     this.scene.add(group)
