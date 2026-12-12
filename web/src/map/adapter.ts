@@ -9,6 +9,7 @@ import { z } from 'zod'
 import type { Building, BuildingData, Floor, LngLat, Room, RoomKind, Shape, ToiletType } from '../shared/types'
 import { readSaved, save } from './saved'
 import { findEntrances, type RouteGraph } from './entrances'
+import { walkingPaths, type WalkingPaths } from './walking'
 
 const SYNC_URL = 'https://api.mapsindoors.com/sync'
 const SOLUTION = 'solutionId=auckland&v=5'
@@ -179,18 +180,20 @@ const graphList = z.array(z.object({ graphId: z.string() }).loose())
 
 function toRouteGraph(graph: z.infer<typeof sourceGraph>, what: string): RouteGraph {
   const barrier = graph.nodeMapping.properties.indexOf('barrier')
+  const highway = graph.edgeMapping.properties.indexOf('highway')
   const context = graph.edgeMapping.properties.indexOf('context')
   const distance = graph.edgeMapping.properties.indexOf('distance')
-  if (barrier < 0 || context < 0 || distance < 0) throw new MapDataError(`Map data for ${what} has no barrier, context or distance`)
+  if (barrier < 0 || highway < 0 || context < 0 || distance < 0) throw new MapDataError(`Map data for ${what} has no barrier, highway, context or distance`)
   const outdoors = graph.edgeMapping.values[context].indexOf('OutsideOnVenue')
+  const steps = graph.edgeMapping.values[highway].indexOf('steps')
   // A path without a length, or to a point that is not there, would send the search round for ever.
   const points = graph.nodeData.length
-  const broken = graph.edgeData.find(([[from, to], props]) => from >= points || to >= points || props.length <= Math.max(context, distance) || !Number.isFinite(props[distance]) || props[distance] < 0)
+  const broken = graph.edgeData.find(([[from, to], props]) => from >= points || to >= points || props.length <= Math.max(highway, context, distance) || !Number.isFinite(props[distance]) || props[distance] < 0)
   if (broken) throw new MapDataError(`Map data for ${what} has a path that is not valid: ${JSON.stringify(broken)}`)
   if (graph.nodeData.some((n) => n.length <= 3 + barrier)) throw new MapDataError(`Map data for ${what} has a point without its gate kind`)
   return {
     nodes: graph.nodeData.map((n) => ({ point: [n[1] / 1e7, n[0] / 1e7], level: n[2], barrier: graph.nodeMapping.values[barrier][n[3 + barrier]] ?? '' })),
-    edges: graph.edgeData.map(([[from, to], props]) => ({ from, to, outside: props[context] === outdoors, metres: props[distance] / 1000 })),
+    edges: graph.edgeData.map(([[from, to], props]) => ({ from, to, outside: props[context] === outdoors, stairs: props[highway] === steps, metres: props[distance] / 1000 })),
   }
 }
 
@@ -206,11 +209,7 @@ export function loadEntrances(code: string, signal?: AbortSignal): Promise<Floor
     if (saved) return saved
     const buildings = await buildingListJson()
     const building = findBuilding(buildings, code)
-    const campuses = check(z.array(z.object({ id: z.string() }).loose()), await campusListJson(), 'the campus list')
-    const campus = check(z.object({ graphId: z.string() }).loose(), campuses.find((c) => c.id === building.venueId), `campus ${building.venueId}`)
-    const what = `the routing graph of campus ${building.venueId}`
-    const raw = check(graphList, await getJson(`${SYNC_URL}/graph?${SOLUTION}`), 'the routing graphs').find((g) => g.graphId === campus.graphId)
-    const graph = toRouteGraph(check(sourceGraph, raw, what), what)
+    const graph = await campusGraph(building.venueId)
     // The map never shows a childcare centre (#77), so no entrance is said to lead into one.
     const neighbours = check(z.array(sourceCampusBuilding), buildings, 'the building list')
       .filter((b) => b.venueId === building.venueId && !CHILDCARE.test(b.buildingInfo.name))
@@ -221,6 +220,52 @@ export function loadEntrances(code: string, signal?: AbortSignal): Promise<Floor
     void save(key, entrances)
     return entrances
   }), signal)
+}
+
+/** Downloads a campus's routing graph. It is large, so it is not kept: callers save only what they find in it. */
+async function campusGraph(venueId: string): Promise<RouteGraph> {
+  const campuses = check(z.array(z.object({ id: z.string() }).loose()), await campusListJson(), 'the campus list')
+  const campus = check(z.object({ graphId: z.string() }).loose(), campuses.find((c) => c.id === venueId), `campus ${venueId}`)
+  const what = `the routing graph of campus ${venueId}`
+  const raw = check(graphList, await getJson(`${SYNC_URL}/graph?${SOLUTION}`), 'the routing graphs').find((g) => g.graphId === campus.graphId)
+  return toRouteGraph(check(sourceGraph, raw, what), what)
+}
+
+// The fields walking routes use from each building on a campus: its outline, and its floors' names by level.
+const sourcePathBuilding = z.object({
+  administrativeId: z.string(),
+  buildingInfo: z.object({ name: z.string() }),
+  geometry: area,
+  floors: z.record(z.string(), z.object({ name: z.string() })),
+})
+const index = z.number().int().nonnegative()
+const savedWalking = z.object({
+  points: z.array(lngLat),
+  paths: z.array(z.object({ from: index, to: index, metres: z.number().nonnegative(), stairs: z.boolean() })),
+  doors: z.array(z.object({ point: index, code: z.string(), floor: z.string() })),
+})
+
+/** The outdoor paths of building `code`'s campus, with its buildings' entrances on them, for walking routes (#161). */
+export function loadWalkingPaths(code: string, signal?: AbortSignal): Promise<WalkingPaths> {
+  return until((async () => {
+    // The building is often saved on the device already, by loadBuilding.
+    const saved = check(z.object({ building: z.unknown() }).loose().nullable(), await readSaved(`building:${code}:${SAVED}`), `the saved copy of building ${code}`)
+    const { venueId } = findBuilding(saved ? [saved.building] : await buildingListJson(), code)
+    return once(`walking:${venueId}`, async () => {
+      const key = `walking:${venueId}:${SAVED}`
+      const known = check(savedWalking.nullable(), await readSaved(key), `the saved paths of campus ${venueId}`)
+      if (known) return known
+      const graph = await campusGraph(venueId)
+      const listed = check(z.array(z.object({ venueId: z.string() }).loose()), await buildingListJson(), 'the building list').filter((b) => b.venueId === venueId)
+      // The map never shows a childcare centre (#77), so no route leads to one.
+      const buildings = check(z.array(sourcePathBuilding), listed, `the buildings of campus ${venueId}`)
+        .filter((b) => !CHILDCARE.test(b.buildingInfo.name))
+        .map((b) => ({ code: b.administrativeId, shape: toShape(b.geometry), floors: Object.fromEntries(Object.entries(b.floors).map(([level, floor]) => [level, floor.name])) }))
+      const walking = walkingPaths(graph, buildings)
+      void save(key, walking)
+      return walking
+    })
+  })(), signal)
 }
 
 /** Finds the floor-plan tiles of a building's floors, for example `loadFloorPlanSource('315')`. */

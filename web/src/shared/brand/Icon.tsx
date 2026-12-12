@@ -68,6 +68,7 @@ const PATHS = {
   rain: <><path d="M7.5 14.5h9.5a4 4 0 0 0 .5-8A6 6 0 0 0 6.2 6.3a4.1 4.1 0 0 0 1.3 8.2z" /><path d="M8.5 17.5l-1 3M12.5 17.5l-1 3M16.5 17.5l-1 3" /></>,
   snow: <><path d="M7.5 13.5h9.5a4 4 0 0 0 .5-8A6 6 0 0 0 6.2 5.3a4.1 4.1 0 0 0 1.3 8.2z" /><path d="M8 17.2v.1M12 19.2v.1M16 17.2v.1M10 21.2v.1M14 21.2v.1" /></>,
   entrance: <><path d="M13 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5" /><path d="M3 12h11M10 8l4 4-4 4" /></>,
+  route: <><circle cx="6" cy="18.5" r="2.5" /><circle cx="18" cy="5.5" r="2.5" /><path d="M8.5 18.5H16a3.25 3.25 0 0 0 0-6.5H8a3.25 3.25 0 0 1 0-6.5h7.5" /></>,
 } as const
 
 export type IconName = keyof typeof PATHS

@@ -1,18 +1,21 @@
 // The outdoor campus map (#125): every University building on an OpenStreetMap
 // base map. Tapping a building selects it in the app, which shows its details
 // and the 3D entry point (#209). Zoomed out, where buildings are too small to
-// see, each campus is named instead.
+// see, each campus is named instead. While a walking route is open (#161),
+// a tap chooses where it starts instead, and the route is drawn on the map.
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import type { FeatureCollection } from 'geojson'
 import type { Campus, CampusBuilding } from '../adapter'
+import type { LngLat } from '../../shared/types'
+import type { Route, RouteStart } from '../walking'
 import '../../theme/tokens.css'
 import './campus.css'
 import { BUILDING_CODES_FROM, type CampusView } from './view'
 import { addLandscapeDetails } from './landscape'
 import { buildingAtPoint } from './selection'
-import { focusCampusBuilding } from './focusBuilding'
+import { fitInView, focusCampusBuilding } from './focusBuilding'
 
 // OpenFreeMap: OpenStreetMap tiles with no key or usage limit, free for public
 // and commercial use with the credit it adds to the map (#77, S1-AC01).
@@ -34,11 +37,15 @@ type Props = {
   buildingsWith3D: ReadonlySet<string>
   onSelectBuilding: (code: string | null) => void
   onOpenBuilding3D: (code: string) => void
+  /** While a walking route is open: where it starts, and the route once found. */
+  route: { start: LngLat | null; found: Route | null } | null
+  /** A tap or Enter on the map while a route is open: the route's start. */
+  onPickStart: (start: RouteStart) => void
 }
 
 export type CampusMapHandle = { getView: () => CampusView; focusBuilding: (code: string) => void }
 
-export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildingsWith3D, onSelectBuilding, onOpenBuilding3D }: Props) {
+export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildingsWith3D, onSelectBuilding, onOpenBuilding3D, route, onPickStart }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<maplibregl.Map | null>(null)
   const [focusRequest, setFocusRequest] = useState<{ code: string } | null>(null)
@@ -140,6 +147,20 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
           'text-opacity': ['interpolate', ['linear'], ['zoom'], BUILDING_CODES_FROM, 0, BUILDING_CODES_FROM + 0.5, 1],
         },
       })
+      // The walking route, under the labels: a dashed approach from the start to the nearest path,
+      // the walk itself on a white casing, and dots at the start and the entrance.
+      m.addSource('route', { type: 'geojson', data: EMPTY })
+      m.addLayer({ id: 'route-approach', type: 'line', source: 'route', filter: ['==', ['get', 'part'], 'approach'],
+        layout: { 'line-cap': 'round' }, paint: { 'line-color': colour('--ink-muted'), 'line-width': 3, 'line-dasharray': [0.5, 2] } }, 'building-label')
+      m.addLayer({ id: 'route-casing', type: 'line', source: 'route', filter: ['==', ['get', 'part'], 'walk'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 10 } }, 'building-label')
+      m.addLayer({ id: 'route-line', type: 'line', source: 'route', filter: ['==', ['get', 'part'], 'walk'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': colour('--primary'), 'line-width': 6 } }, 'building-label')
+      m.addLayer({ id: 'route-ends', type: 'circle', source: 'route', filter: ['==', ['geometry-type'], 'Point'],
+        paint: {
+          'circle-radius': 7, 'circle-stroke-width': 3, 'circle-stroke-color': '#ffffff',
+          'circle-color': ['match', ['get', 'part'], 'door', colour('--primary'), colour('--brand-plum')],
+        } })
       // Campus names on a solid tag, so they stand out from the base map's place names.
       m.addImage('campus-tag', tag(colour('--brand-plum')), { pixelRatio: 2, stretchX: [[16, 24]], stretchY: [[14, 18]], content: [16, 6, 24, 26] })
       const fade = ['interpolate', ['linear'], ['zoom'], CAMPUS_NAMES_FROM, 0, CAMPUS_NAMES_FROM + 0.5, 1, BUILDING_CODES_FROM, 1, BUILDING_CODES_FROM + 0.5, 0] as maplibregl.ExpressionSpecification
@@ -161,9 +182,30 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [buildings, campuses])
 
-  // Tap a building to select it; tap anywhere else to clear.
+  // Tap a building to select it; tap anywhere else to clear. While a route is
+  // open, a tap chooses its start instead, and so does Enter, at the map's middle.
+  const choosingStart = route !== null
   useEffect(() => {
-    if (!map) return
+    if (!map || !choosingStart) return
+    const canvas = map.getCanvas()
+    canvas.style.cursor = 'crosshair'
+    const onClick = (e: maplibregl.MapMouseEvent) => onPickStart({ point: [e.lngLat.lng, e.lngLat.lat], building: buildingAtPoint(map, e.point) })
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter') return
+      const { lng, lat } = map.getCenter()
+      onPickStart({ point: [lng, lat], building: buildingAtPoint(map, map.project([lng, lat])) })
+    }
+    map.on('click', onClick)
+    canvas.addEventListener('keydown', onKey)
+    return () => {
+      canvas.style.cursor = ''
+      map.off('click', onClick)
+      canvas.removeEventListener('keydown', onKey)
+    }
+  }, [map, choosingStart, onPickStart])
+
+  useEffect(() => {
+    if (!map || choosingStart) return
     let selectionTimer: number | undefined
     const cancelSelection = () => window.clearTimeout(selectionTimer)
     const onClick = (e: maplibregl.MapMouseEvent) => {
@@ -200,7 +242,17 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
       map.off('mouseenter', ['building-fill', 'building-label'], enter)
       map.off('mouseleave', ['building-fill', 'building-label'], leave)
     }
-  }, [map, buildingsWith3D, onSelectBuilding, onOpenBuilding3D])
+  }, [map, choosingStart, buildingsWith3D, onSelectBuilding, onOpenBuilding3D])
+
+  // Draw the route, and bring a new one into view, clear of the panels.
+  const start = route?.start ?? null
+  const found = route?.found ?? null
+  useEffect(() => {
+    if (!map) return
+    const source = map.getSource<maplibregl.GeoJSONSource>('route')
+    source?.setData(routeFeatures(start, found))
+    if (found) fitInView(map, [...found.line, ...(found.approach ?? [])], 18)
+  }, [map, start, found])
 
   // Highlight the selected building. No effect cleanup: on unmount the map is
   // removed first, and its feature state goes with it.
@@ -219,11 +271,31 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
 
   return (
     <div className="campus" onKeyDown={(event) => {
-      if (event.key === 'Escape') onSelectBuilding(null)
+      if (event.key === 'Escape' && !choosingStart) onSelectBuilding(null)
     }}>
       <div ref={container} className="campus-map" />
     </div>
   )
+}
+
+const EMPTY: FeatureCollection = { type: 'FeatureCollection', features: [] }
+
+/**
+ * The route's parts as map features: the start, and once found the approach, the walk and the
+ * entrance. A walk that leaves a building starts at its entrance, not where the building was tapped.
+ */
+function routeFeatures(tapped: LngLat | null, found: Route | null): FeatureCollection {
+  const line = (part: string, coordinates: LngLat[]) => ({ type: 'Feature' as const, geometry: { type: 'LineString' as const, coordinates }, properties: { part } })
+  const point = (part: string, coordinates: LngLat) => ({ type: 'Feature' as const, geometry: { type: 'Point' as const, coordinates }, properties: { part } })
+  const start = found ? found.approach?.[0] ?? found.line[0] : tapped
+  return {
+    type: 'FeatureCollection',
+    features: [
+      ...(found?.approach ? [line('approach', found.approach)] : []),
+      ...(found ? [line('walk', found.line), point('door', found.door)] : []),
+      ...(start ? [point('start', start)] : []),
+    ],
+  }
 }
 
 function outlines(buildings: CampusBuilding[]): FeatureCollection {

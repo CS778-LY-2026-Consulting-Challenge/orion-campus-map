@@ -1,0 +1,20 @@
+/* The walking route panel (#161, #162): the building panel's sheet, with the route's summary and steps. */
+.route-body { margin-top: var(--space-4); }
+.route-hint { display: flex; gap: var(--space-2); align-items: flex-start; margin: 0; color: var(--ink); font-size: 14px; line-height: 1.45; }
+.route-hint svg { flex: none; margin-top: 1px; color: var(--primary); }
+.route-hint small { display: block; margin-top: var(--space-1); color: var(--ink-muted); font-size: 12px; }
+.route-summary { margin: 0; color: var(--ink-muted); font-size: 14px; }
+.route-summary strong { color: var(--brand-plum); font: 600 22px var(--font-display); }
+.route-none { margin: 0; color: var(--ink); font-size: 14px; line-height: 1.45; }
+.route-failed p { margin: var(--space-4) 0 var(--space-2); color: var(--ink); font-size: 14px; }
+.route-failed button { min-height: var(--tap-min); padding: 0 var(--space-4); border: 1px solid var(--divider); border-radius: var(--radius-pill); background: var(--surface-raised); color: var(--primary); font: 800 13px var(--font-body); }
+.route-steps { display: grid; gap: 10px; margin: var(--space-4) 0 0; padding: var(--space-4) 0 0 22px; border-top: 1px solid var(--divider); color: var(--ink); font-size: 14px; line-height: 1.4; }
+.route-steps li::marker { color: var(--primary); font-weight: 800; }
+.route-again { margin: var(--space-4) 0 0; color: var(--ink-muted); font-size: 12px; }
+.building-context-actions .building-route-entry { border: 1px solid var(--divider); background: var(--surface-raised); color: var(--primary); }
+.building-context-actions .building-route-entry:hover { background: var(--state-working-card); border-color: var(--state-working-chip); }
+/* With an odd number of actions, the route button takes the whole last row. */
+.building-context-actions .building-route-entry:nth-child(odd):last-child { grid-column: 1 / -1; }
+@media (max-width: 760px) {
+  .app-building-panel:has(.explore-categories.is-focused) .building-route-entry { display: none; }
+}

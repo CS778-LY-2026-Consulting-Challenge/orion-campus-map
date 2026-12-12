@@ -20,6 +20,9 @@ import { useAddFacilityFlow } from './features/add/useAddFacilityFlow'
 import { AddLocationSheet, type AddEntry } from './features/add/AddLocationSheet'
 import { ContributionCelebration } from './features/contributions/ContributionCelebration'
 import { EditFacilitySheet } from './features/places/EditFacilitySheet'
+import { RoutePanel } from './features/route/RoutePanel'
+import { useWalkingRoute, type RouteChoice } from './features/route/useWalkingRoute'
+import type { RouteStart } from './map/walking'
 import type { BuildingData, MapSelection, PickedLocation } from './shared/types'
 
 // The pilot building, Kate Edger Information Commons (#79), the one whose rooms
@@ -94,8 +97,14 @@ function App() {
   const { categoryHighlights, setCategoryHighlights, highlightedFacilityIds, highlightedRoomIds, matchCounts } =
     useFacilityHighlighting(building, facilities, exploreResultsActive && !showingDetails && !adding && !isEditing)
   const selectedBuilding = campus?.buildings.find((item) => item.code === selectedBuildingCode) ?? null
+  // A walking route to the selected building (#161), while its panel is open.
+  const [routeChoice, setRouteChoice] = useState<RouteChoice | null>(null)
+  const walkingRoute = useWalkingRoute(routeChoice)
+  const routeTo = routeChoice && campus?.buildings.find((item) => item.code === routeChoice.to)
+  const pickRouteStart = useCallback((start: RouteStart) => setRouteChoice((choice) => choice && { ...choice, start }), [])
   const selectBuilding = useCallback((code: string | null) => {
     setSelectedBuildingCode(code)
+    setRouteChoice(null)
     if (code !== null) setShowWelcome(false)
   }, [])
   const openBuilding3D = useCallback((code: string) => {
@@ -230,7 +239,13 @@ function App() {
               setShowWelcome(false)
             }}
             onBrowseFacilities={() => { closeAdding(); browseBuilding3D(PILOT_BUILDING_CODE) }}
-            onCloseBuilding={() => setSelectedBuildingCode(null)}
+            onCloseBuilding={() => selectBuilding(null)}
+            onDirections={(code) => setRouteChoice({ to: code, start: null })}
+            routePanel={routeTo && walkingRoute && (
+              <RoutePanel to={routeTo} route={walkingRoute}
+                nameOf={(code) => campus?.buildings.find((item) => item.code === code)?.name ?? `building ${code}`}
+                onClose={() => setRouteChoice(null)} />
+            )}
             onOpenBuildingPlace={(code, selection, _floorId, categoryKey) => {
               setExploreCategoryKey(categoryKey)
               setExploreReturn({ scope: 'building', floorId: null })
@@ -260,6 +275,11 @@ function App() {
                 buildingsWith3D={BUILDINGS_IN_3D}
                 onSelectBuilding={selectBuilding}
                 onOpenBuilding3D={browseBuilding3D}
+                route={routeChoice && {
+                  start: routeChoice.start?.point ?? null,
+                  found: walkingRoute?.status === 'ready' && walkingRoute.result?.found ? walkingRoute.result : null,
+                }}
+                onPickStart={pickRouteStart}
               />
             )}
           </AppShell>

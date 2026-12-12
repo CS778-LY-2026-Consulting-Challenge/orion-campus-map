@@ -350,6 +350,22 @@ it('finds where a building\'s entrances lead, by floor', async () => {
   expect(entrances).toEqual([{ floorId: '900-1', point: [174.76005, -36.85], to: null }])
 })
 
+it('finds a campus\'s outdoor paths and the entrances on them, for walking routes', async () => {
+  const nursery = { ...building, id: 'b-nursery', administrativeId: '901', buildingInfo: { name: 'B901 Early Childhood Centre' } }
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(Response.json(
+    url.includes('/venues') ? [{ ...planVenue(), graphId: 'graph-1' }] : url.includes('/graph') ? [routeGraph()] : [building, nursery]))))
+  const { loadWalkingPaths } = await fresh()
+
+  const walking = await loadWalkingPaths('900')
+
+  expect(walking).toEqual({
+    points: [[174.76005, -36.85], [174.76005, -36.85003]],
+    paths: [{ from: 0, to: 1, metres: 3, stairs: false }],
+    // The childcare centre shares the outline, but no route leads to it.
+    doors: [{ point: 0, code: '900', floor: '1' }],
+  })
+})
+
 it('rejects a routing graph in the wrong shape', async () => {
   const campus = { ...planVenue(), graphId: 'graph-1' }
   vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(Response.json(
