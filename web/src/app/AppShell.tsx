@@ -52,6 +52,10 @@ type Props = {
   onDismissWelcome: () => void
   onCloseBuilding: () => void
   onOpen3D: (code: string) => void
+  /** Opens a walking route to a building (#161). */
+  onDirections: (code: string) => void
+  /** The walking route panel, shown in place of the building panel while a route is open. */
+  routePanel: ReactNode
   onAddFacility: (code: string) => void
   /** The pilot building's rooms for room-code search (#159); null while they load. */
   pilot: BuildingData | null
@@ -62,7 +66,7 @@ type Props = {
   onOpenBuildingPlace: (code: string, selection: NonNullable<MapSelection>, floorId: string, categoryKey: string) => void
 }
 
-export function AppShell({ children, buildings, loading, filter, onChangeFilter, selectedBuilding, has3D, canAdd, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onAddFacility, pilot, pilotFailed, onOpenRoom, onSearchBuilding, onBrowseFacilities, onOpenBuildingPlace, guardianHidden, onToggleGuardian }: Props) {
+export function AppShell({ children, buildings, loading, filter, onChangeFilter, selectedBuilding, has3D, canAdd, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onDirections, routePanel, onAddFacility, pilot, pilotFailed, onOpenRoom, onSearchBuilding, onBrowseFacilities, onOpenBuildingPlace, guardianHidden, onToggleGuardian }: Props) {
   const [section, setSection] = useState<AppSection | 'ask' | 'help' | 'team'>('explore')
   // The team's passphrase, in memory only (#148): a reload or a borrowed phone forgets it.
   const [teamPassphrase, setTeamPassphrase] = useState<string | null>(null)
@@ -116,14 +120,16 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
       <div className="app-selection-status" role="status" aria-atomic="true">
         {selectedBuilding ? `Selected ${selectedBuilding.name}, building ${selectedBuilding.code}` : ''}
       </div>
-      {!overlay && selectedBuilding && (
+      {!overlay && routePanel}
+      {!overlay && !routePanel && selectedBuilding && (
         <BuildingPanel guardianHidden={guardianHidden} onToggleGuardian={onToggleGuardian} key={selectedBuilding.code} building={selectedBuilding} has3D={has3D}
           choice={filter} onChoiceChange={onChangeFilter}
           buildingData={pilot?.building.code === selectedBuilding.code ? pilot : null}
           onClose={() => { searchRef.current?.focus({ preventScroll: true }); onCloseBuilding() }}
           onOpenPlace={(selection, floorId, categoryKey) => onOpenBuildingPlace(selectedBuilding.code, selection, floorId, categoryKey)}
           onAddFacility={canAdd ? () => { setChoosingBuilding(false); onAddFacility(selectedBuilding.code) } : undefined}
-          onOpen3D={() => { setChoosingBuilding(false); onOpen3D(selectedBuilding.code) }} />
+          onOpen3D={() => { setChoosingBuilding(false); onOpen3D(selectedBuilding.code) }}
+          onDirections={() => { setChoosingBuilding(false); onDirections(selectedBuilding.code) }} />
       )}
       {section === 'team' ? (
         <>

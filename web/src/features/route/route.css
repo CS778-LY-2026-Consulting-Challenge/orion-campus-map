@@ -1,0 +1,46 @@
+/* The walking route panel (#161, #162): the building panel's sheet, with the route's summary and steps. */
+.route-body { margin-top: var(--space-4); }
+.route-hint { display: flex; gap: var(--space-2); align-items: flex-start; margin: 0; color: var(--ink); font-size: 14px; line-height: 1.45; }
+.route-hint svg { flex: none; margin-top: 1px; color: var(--primary); }
+.route-hint small { display: block; margin-top: var(--space-1); color: var(--ink-muted); font-size: 12px; }
+.route-summary { margin: 0; color: var(--ink-muted); font-size: 14px; }
+.route-summary strong { color: var(--brand-plum); font: 600 22px var(--font-display); }
+.route-none { margin: 0; color: var(--ink); font-size: 14px; line-height: 1.45; }
+.route-failed p { margin: var(--space-4) 0 var(--space-2); color: var(--ink); font-size: 14px; }
+.route-failed button { min-height: var(--tap-min); padding: 0 var(--space-4); border: 1px solid var(--divider); border-radius: var(--radius-pill); background: var(--surface-raised); color: var(--primary); font: 800 13px var(--font-body); }
+.route-steps { display: grid; gap: 10px; margin: var(--space-4) 0 0; padding: var(--space-4) 0 0 22px; border-top: 1px solid var(--divider); color: var(--ink); font-size: 14px; line-height: 1.4; }
+.route-steps li::marker { color: var(--primary); font-weight: 800; }
+.route-again { margin: var(--space-4) 0 0; color: var(--ink-muted); font-size: 12px; }
+.building-context-actions .building-route-entry { border: 1px solid var(--divider); background: var(--surface-raised); color: var(--primary); }
+.building-context-actions .building-route-entry:hover { background: var(--state-working-card); border-color: var(--state-working-chip); }
+/* With an odd number of actions, the route button takes the whole last row. */
+.building-context-actions .building-route-entry:nth-child(odd):last-child { grid-column: 1 / -1; }
+@media (max-width: 760px) {
+  .app-building-panel:has(.explore-categories.is-focused) .building-route-entry { display: none; }
+}
+/* The walk inside a building (IndoorRouteSheet). */
+.indoor-route-sheet .route-body { margin-top: var(--space-3); }
+.indoor-route-label { margin: var(--space-2) 0 var(--space-2); color: var(--ink-muted); font-size: 12px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.indoor-route-starts { display: flex; flex-wrap: wrap; gap: 8px; }
+.indoor-route-starts button { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: var(--tap-min); padding: 6px 14px; border: 1px solid var(--divider); border-radius: 14px; background: var(--surface-raised); color: var(--primary); font: 700 13px var(--font-body); text-align: left; }
+.indoor-route-starts button:has(svg) { flex-direction: row; align-items: center; gap: 6px; }
+.indoor-route-starts button[aria-pressed="true"] { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+.indoor-route-starts button:disabled { color: var(--ink-muted); opacity: 0.7; }
+.place-route-entry { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.route-inside { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 46px; padding: 8px 16px; text-align: center; margin-top: var(--space-4); border: 1px solid var(--primary); border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary); font: 800 13px var(--font-body); }
+.indoor-route-swap { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap-min); margin: 0 0 var(--space-1); padding: 0; border: 0; background: transparent; color: var(--primary); font: 700 13px var(--font-body); text-align: left; }
+/* The two ends of a walk (RoutePanel): each a row to choose, with a swap button beside them. */
+.route-ends { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
+.route-end-list { display: grid; flex: 1; gap: 6px; min-width: 0; }
+.route-end { display: flex; align-items: center; gap: 10px; min-height: var(--tap-min); padding: 6px 12px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface-raised); color: var(--ink); font: 600 14px var(--font-body); text-align: left; }
+.route-end > span:last-child { display: grid; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.route-end small { color: var(--ink-muted); font-size: 11px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.route-end[aria-pressed="true"] { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.route-end-dot { flex: none; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px var(--divider); }
+.route-end-dot.is-from { background: var(--brand-plum); }
+.route-end-dot.is-to { background: var(--primary); }
+.route-swap { display: grid; flex: none; width: var(--tap-min); height: var(--tap-min); place-items: center; padding: 0; border: 1px solid var(--divider); border-radius: 50%; background: var(--surface-raised); color: var(--primary); }
+.route-choose { margin-top: var(--space-3); }
+.route-choose-row { display: flex; gap: 8px; margin-top: var(--space-2); }
+.route-choose-row input { flex: 1; min-width: 0; min-height: var(--tap-min); padding: 0 12px; border: 1px solid var(--divider); border-radius: 12px; background: var(--surface-raised); color: var(--ink); font: 14px var(--font-body); }
+.route-choose-row button { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: var(--tap-min); padding: 0 12px; border: 1px solid var(--divider); border-radius: var(--radius-pill); background: var(--surface-raised); color: var(--primary); font: 800 13px var(--font-body); }

@@ -16,15 +16,19 @@ export type Pitch = {
 
 /** Metres from a point to an outline's nearest edge: positive inside the outline, negative outside. */
 export function toEdge(p: XY, outline: XY[][][]): number {
+  // Squared distances, with one square root at the end: a roof asks this thousands of times.
   let best = Infinity
   for (const poly of outline) for (const ring of poly) for (let k = 1; k < ring.length; k++) {
     const [ax, ay] = ring[k - 1]
     const dx = ring[k][0] - ax
     const dy = ring[k][1] - ay
     const t = Math.max(0, Math.min(1, ((p[0] - ax) * dx + (p[1] - ay) * dy) / (dx * dx + dy * dy || 1)))
-    best = Math.min(best, Math.hypot(ax + dx * t - p[0], ay + dy * t - p[1]))
+    const ex = ax + dx * t - p[0]
+    const ey = ay + dy * t - p[1]
+    best = Math.min(best, ex * ex + ey * ey)
   }
-  return outline.some((poly) => inPolygon(p, poly)) ? best : -best
+  const d = Math.sqrt(best)
+  return outline.some((poly) => inPolygon(p, poly)) ? d : -d
 }
 
 /** How high the roof is above its eaves at a point. */
@@ -49,8 +53,9 @@ export function hipRoof(outline: XY[][][], shape: Pitch, angle: number, above?: 
   const step = Math.max(0.5, Math.max(w, h) / 90)
   const nx = Math.ceil(w / step)
   const ny = Math.ceil(h / step)
+  const point = (i: number, j: number) => turn([minX + (w * i) / nx, minY + (h * j) / ny], angle)
   const at = (i: number, j: number): Corner => {
-    const p = turn([minX + (w * i) / nx, minY + (h * j) / ny], angle)
+    const p = point(i, j)
     const from = toEdge(p, outline) + eave
     // Clear of the walls above by more than an eave, so a floor the same size shows no ledge.
     const clear = above ? -toEdge(p, above) - eave - 0.5 : Infinity
@@ -82,7 +87,8 @@ export function hipRoof(outline: XY[][][], shape: Pitch, angle: number, above?: 
     const [a, b, c, d] = [grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]]
     if (Math.max(a.keep, b.keep, c.keep, d.keep) < 0) continue
     // Fold the square the way the roof folds there, so hips come out straight.
-    const middle = at(i + 0.5, j + 0.5).z
+    // Only its height counts here, so the floor above is not asked about.
+    const middle = pitch * Math.min(run, toEdge(point(i + 0.5, j + 0.5), outline) + eave)
     if (Math.abs((a.z + c.z) / 2 - middle) <= Math.abs((b.z + d.z) / 2 - middle)) {
       triangle(a, b, c)
       triangle(a, c, d)

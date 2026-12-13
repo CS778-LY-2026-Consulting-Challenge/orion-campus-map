@@ -16,7 +16,7 @@
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import type { CampusMapProps, Floor, MapSelection, PickedLocation } from '../../shared/types'
+import type { CampusMapProps, Floor, LngLat, MapSelection, PickedLocation } from '../../shared/types'
 import { Icon } from '../../shared/brand'
 import '../../theme/tokens.css'
 import './building3d.css'
@@ -55,6 +55,12 @@ type Props = CampusMapProps & {
   pickedLocation: PickedLocation | null
   /** The picked spot's label on the map: 'New facility' unless given, such as 'New position' when moving one. */
   pickLabel?: string
+  /** What the header asks while picking, if not to place a facility, such as where a walk starts. */
+  pickHint?: string
+  /** Opens directions on the floor in view, by its ID. */
+  onDirections?: (floorId: string) => void
+  /** A walk inside the building to draw on its floor while that floor is in view. */
+  route?: { floorId: string; line: LngLat[]; before: [LngLat, LngLat] | null; after: [LngLat, LngLat] | null } | null
   interactionLocked: boolean
   /** The first 3D frame is ready to show. */
   onReady: () => void
@@ -78,7 +84,7 @@ type Props = CampusMapProps & {
   renderPlaceDetails: (mapActions: ReactNode) => ReactNode
 }
 
-export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onError, onClose, renderPlaceDetails, renderBuildingSummary, renderFloorSummary, matchCounts, filterActive = false, highlightedRoomIds, onAddFacility, addOpen = false, pickedLocation, pickLabel = 'New facility', interactionLocked, requestedFloorId, buildingOverviewRequest, facilityTaskOpen, overviewObscured, onShowOverview }: Props) {
+export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onError, onClose, renderPlaceDetails, renderBuildingSummary, renderFloorSummary, matchCounts, filterActive = false, highlightedRoomIds, onAddFacility, addOpen = false, pickedLocation, pickLabel = 'New facility', pickHint, route = null, onDirections, interactionLocked, requestedFloorId, buildingOverviewRequest, facilityTaskOpen, overviewObscured, onShowOverview }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const [floorMenu, setFloorMenu] = useState<{ context: string; open: boolean } | null>(null)
   const floorMenuContext = `${facilityTaskOpen ? 'detail' : 'browse'}:${selected?.id ?? 'all'}`
@@ -265,13 +271,19 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const [selectionRequest, setSelectionRequest] = useState(0)
   const cameraManuallyMoved = useRef(false)
   useEffect(() => { cameraManuallyMoved.current = false }, [selectionKey, selectionRequest])
+  // The floor of the walk drawn, if any (see below).
+  const routeFloor = route ? floorOf.get(route.floorId) : undefined
   const frameSelection = useEffectEvent(() => {
-    if (!map || !selectedTarget || cameraManuallyMoved.current) return
-    const { f } = selectedTarget
+    // A walk on its floor is framed whole, with or without a place selected (a walk from the floor's
+    // Directions button, or between two tapped ends, selects none); otherwise the selected place.
+    const f = routeFloor ?? selectedTarget?.f
+    if (!map || f === undefined || cameraManuallyMoved.current) return
+    const walk = route && routeFloor === f ? [...route.line, ...(route.before ?? []), ...(route.after ?? [])].map(frame.toLocal) : null
+    if (!walk && !selectedTarget) return
     const base = flat ? planCam(f) : insideCam(f)
     moveTo({
       ...base,
-      ...placeFraming(map, frame, selectedTarget, base.zoom + 1.8),
+      ...(walk ? placeFraming(map, frame, { point: walk[0], polygons: [[walk]] }, base.zoom) : placeFraming(map, frame, selectedTarget!, base.zoom + 1.8)),
       bearing: flat ? 0 : map.getBearing(),
       pitch: flat ? 0 : Math.min(map.getPitch(), INSIDE.pitch),
       elevation: floorPoses(count, f, true, flat)[f].o + TILE_TOP,
@@ -364,6 +376,21 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     // A real position, so a facility saved here shows on this spot again (toMap is only where it is drawn).
     onPickLocation({ floorId: floors[f].id, roomId: at.roomId, point: frame.toLngLat(p) })
   }
+  // The walk shows on its floor only while that floor is in view.
+  useEffect(() => {
+    if (!diorama) return
+    diorama.setRoute(route && routeFloor !== undefined && inside && focus === routeFloor
+      ? { f: routeFloor, line: route.line.map(frame.toLocal), before: route.before && [frame.toLocal(route.before[0]), frame.toLocal(route.before[1])], after: route.after && [frame.toLocal(route.after[0]), frame.toLocal(route.after[1])] }
+      : null)
+  }, [diorama, route, routeFloor, inside, focus, frame])
+  // A new walk is brought into view, clear of the cards.
+  const routeKey = route ? `${route.floorId}:${route.line.length}:${route.line[0].join()}:${route.line[route.line.length - 1].join()}` : null
+  useEffect(() => {
+    if (!map || routeKey === null) return
+    cameraManuallyMoved.current = false
+    const scheduled = requestAnimationFrame(() => frameSelection())
+    return () => cancelAnimationFrame(scheduled)
+  }, [map, routeKey])
   const pickedFloor = pickedLocation ? floorOf.get(pickedLocation.floorId) : undefined
   const shownPick = useMemo(() => addOpen && pickedLocation && pickedFloor !== undefined
     ? { f: pickedFloor, xy: frame.toLocal(pickedLocation.point) } : null, [addOpen, pickedLocation, pickedFloor, frame])
@@ -501,6 +528,11 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     <div inert={interactionLocked} className="b3d-map-actions" role="group" aria-label="Map controls">
       {map && <Compass map={map} reset={resetView} motion={buttonMotion} />}
       {map && <TiltButtons map={map} flat={flat} motion={buttonMotion} />}
+      {inside && current && onDirections && (
+        <button type="button" className="b3d-flat b3d-directions" onClick={() => onDirections(current.id)} aria-label="Directions on this floor" title="Directions on this floor">
+          <Icon name="route" size={20} />
+        </button>
+      )}
       {inside && (
         <button type="button" className="b3d-flat" onClick={toggleFlat} aria-label={flat ? 'Show the 3D view' : 'Show the floor plan'} title={flat ? 'Show the 3D view' : 'Show the floor plan'}>
           {flat ? '3D' : '2D'}
@@ -534,7 +566,7 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
             <strong>{current ? `Floor ${current.name}` : 'All floors'}</strong>
             <Icon name={overviewOpen ? 'up' : 'down'} size={16} className="b3d-info-chevron" />
             {!inside && <small>{current ? 'Click or tap again to go in' : 'Choose a floor'}</small>}
-            {inside && pickingLocation && <small>{shownPick?.f === focus ? 'Pin placed. Tap again to move it' : 'Tap the floor to place the facility'}</small>}
+            {inside && pickingLocation && <small>{pickHint ?? (shownPick?.f === focus ? 'Pin placed. Tap again to move it' : 'Tap the floor to place the facility')}</small>}
           </button>
         </div>
         <div className="b3d-compact-navigation">

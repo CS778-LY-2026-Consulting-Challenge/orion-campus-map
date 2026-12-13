@@ -8,8 +8,8 @@ import type { LngLat, Shape } from '../shared/types'
 export type RouteGraph = {
   /** `level` is the floor's level in the map source; `barrier` says what kind of gate a point is, if any. */
   nodes: { point: LngLat; level: number; barrier: string }[]
-  /** `outside` paths run outdoors, on the campus. */
-  edges: { from: number; to: number; outside: boolean; metres: number }[]
+  /** `outside` paths run outdoors, on the campus; `stairs` paths are steps, and `lift` paths ride a lift. */
+  edges: { from: number; to: number; outside: boolean; stairs: boolean; lift: boolean; metres: number }[]
 }
 
 /** An entrance of a building: to the outside, or into the building `to`. */
@@ -19,9 +19,9 @@ type Building = { code: string; shape: Shape }
 type Neighbour = Building & { name: string }
 
 /** The map source marks building entrances with this kind of gate. */
-const ENTRANCE = 'gatebuilding'
+export const ENTRANCE = 'gatebuilding'
 /** A gate this close to the building's outline, in metres, is one of its entrances. */
-const NEAR = 4
+export const NEAR = 4
 /** How far along indoor paths, in metres, a link into another building is followed. */
 const FOLLOW = 20
 /** Gates this close together on a floor are one doorway. */
@@ -38,16 +38,16 @@ function inRing([x, y]: LngLat, ring: LngLat[]) {
   }
   return inside
 }
-const inShape = (p: LngLat, shape: Shape) => shape.some(([outer, ...holes]) => inRing(p, outer) && !holes.some((h) => inRing(p, h)))
+export const inShape = (p: LngLat, shape: Shape) => shape.some(([outer, ...holes]) => inRing(p, outer) && !holes.some((h) => inRing(p, h)))
 
 /** Metres between two points, close together. */
-function metres(a: LngLat, b: LngLat) {
+export function metres(a: LngLat, b: LngLat) {
   const perLng = METRES_PER_DEGREE * Math.cos((a[1] * Math.PI) / 180)
   return Math.hypot((a[0] - b[0]) * perLng, (a[1] - b[1]) * METRES_PER_DEGREE)
 }
 
 /** Metres from a point to the nearest edge of a shape. */
-function toOutline(p: LngLat, shape: Shape) {
+export function toOutline(p: LngLat, shape: Shape) {
   const perLng = METRES_PER_DEGREE * Math.cos((p[1] * Math.PI) / 180)
   const local = ([lng, lat]: LngLat) => [(lng - p[0]) * perLng, (lat - p[1]) * METRES_PER_DEGREE]
   let best = Infinity

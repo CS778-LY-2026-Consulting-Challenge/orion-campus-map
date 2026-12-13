@@ -30,3 +30,29 @@
   outline: var(--focus-ring-width) solid var(--focus-ring-color);
   outline-offset: -3px;
 }
+
+/* The locate button (#161): it pulses while the position is being found. */
+.campus .campus-locate { display: grid; place-items: center; color: var(--primary); }
+.campus .campus-locate[aria-busy="true"] svg { animation: campus-locate-pulse 1s ease-in-out infinite; }
+@keyframes campus-locate-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .campus .campus-locate[aria-busy="true"] svg { animation: none; opacity: 0.5; } }
+.campus-locate-note {
+  position: absolute; z-index: 30; top: calc(var(--map-controls-top, 12px) + 160px); right: 12px;
+  width: min(280px, calc(100vw - 96px)); margin: 0; padding: 10px 14px; border-radius: var(--radius-sm);
+  background: var(--surface-sheet); box-shadow: var(--shadow-float); color: var(--ink); font-size: 13px; line-height: 1.45;
+}
+
+/* Space round the globe when zoomed out (#161): black, with stars of three sizes in tiles that
+   do not line up, so no pattern shows. The map covers it once zoomed in. */
+.campus-map.is-space {
+  background-color: #000;
+  background-image:
+    radial-gradient(1px 1px at 23px 41px, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 131px 97px, rgba(255, 255, 255, 0.8) 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 67px 163px, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 181px 13px, rgba(255, 255, 255, 0.6) 50%, transparent 51%),
+    radial-gradient(2px 2px at 211px 233px, rgba(255, 255, 255, 0.9) 50%, transparent 51%),
+    radial-gradient(1px 1px at 97px 271px, rgba(255, 255, 255, 0.7) 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 289px 149px, rgba(200, 220, 255, 0.9) 50%, transparent 51%);
+  background-size: 197px 211px, 263px 241px, 311px 293px, 229px 251px, 367px 383px, 331px 307px, 419px 401px;
+}

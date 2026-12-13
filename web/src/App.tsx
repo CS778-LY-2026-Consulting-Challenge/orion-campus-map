@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppShell } from './app/AppShell'
 import { BuildingTransition } from './app/BuildingTransition'
 import { rememberWelcomeClosed, welcomeClosed } from './app/welcome'
-import { loadBuilding, loadCampusMap, type CampusMapData } from './map/adapter'
+import { loadBuilding, loadCampusMap, type CampusBuilding, type CampusMapData } from './map/adapter'
 import { CampusMap, type CampusMapHandle } from './map/campus/CampusMap'
 import { START_VIEW, type CampusView } from './map/campus/view'
 import { Building3D } from './map/floor3d/Building3D'
@@ -20,7 +20,14 @@ import { useAddFacilityFlow } from './features/add/useAddFacilityFlow'
 import { AddLocationSheet, type AddEntry } from './features/add/AddLocationSheet'
 import { ContributionCelebration } from './features/contributions/ContributionCelebration'
 import { EditFacilitySheet } from './features/places/EditFacilitySheet'
-import type { BuildingData, MapSelection, PickedLocation } from './shared/types'
+import { RoutePanel } from './features/route/RoutePanel'
+import { useWalkingRoute, type ChosenEnd, type RouteChoice } from './features/route/useWalkingRoute'
+import { IndoorRouteSheet } from './features/route/IndoorRouteSheet'
+import { useIndoorRoute, type IndoorChoice, type IndoorEndChoice } from './features/route/useIndoorRoute'
+import type { RouteEnd } from './map/walking'
+import { inShape, metres } from './map/entrances'
+import type { Located } from './features/route/myLocation'
+import type { BuildingData, LngLat, MapSelection, PickedLocation } from './shared/types'
 
 // The pilot building, Kate Edger Information Commons (#79), the one whose rooms
 // search can find.
@@ -61,6 +68,18 @@ function App() {
   const facilities = shared.facilities
   const details = place && building && resolvePlaceDetails(place.selection, building, facilities)
   const showingDetails = details !== null && place?.showDetails === true
+  // A walk on its floor to the selected room or facility, while its route sheet is open.
+  const [indoorChoice, setIndoorChoice] = useState<IndoorChoice | null>(null)
+  const indoorRoute = useIndoorRoute(building, indoorChoice)
+  // Fills the end being chosen; the next choice goes to the other end while it is empty.
+  const chooseIndoorEnd = (end: IndoorEndChoice) => setIndoorChoice((choice) => {
+    if (!choice) return choice
+    const filled = { ...choice, [choice.picking]: end }
+    const other = choice.picking === 'from' ? 'to' : 'from'
+    return { ...filled, picking: filled[other] === null ? other : choice.picking }
+  })
+  const indoorLine = indoorRoute?.status === 'ready' && indoorRoute.result?.found ? indoorRoute.result : null
+  const drawnRoute = useMemo(() => indoorLine && { floorId: indoorLine.floorId, line: indoorLine.line, before: indoorLine.before, after: indoorLine.after }, [indoorLine])
   // A short thanks after a facility is added, moved or removed.
   const [notice, setNotice] = useState<string | null>(null)
   const [celebration, setCelebration] = useState<{ id: number; kind: 'added' | 'updated' } | null>(null)
@@ -94,8 +113,31 @@ function App() {
   const { categoryHighlights, setCategoryHighlights, highlightedFacilityIds, highlightedRoomIds, matchCounts } =
     useFacilityHighlighting(building, facilities, exploreResultsActive && !showingDetails && !adding && !isEditing)
   const selectedBuilding = campus?.buildings.find((item) => item.code === selectedBuildingCode) ?? null
+  // A walking route (#161), while its panel is open: its two ends, chosen freely.
+  const [routeChoice, setRouteChoice] = useState<RouteChoice | null>(null)
+  // The campus's paths are found by a building on it: an end's, or else the one nearest an end, or the pilot's.
+  const routeCode = routeChoice && (routeChoice.to?.building ?? routeChoice.from?.building
+    ?? nearestBuilding(campus?.buildings ?? [], routeChoice.to?.point ?? routeChoice.from?.point) ?? PILOT_BUILDING_CODE)
+  const walkingRoute = useWalkingRoute(routeCode, routeChoice)
+  const nameOf = useCallback((code: string) => campus?.buildings.find((item) => item.code === code)?.name ?? `building ${code}`, [campus])
+  // Fills the end being chosen; the next choice goes to the other end while it is empty.
+  const chooseEnd = useCallback((end: ChosenEnd) => setRouteChoice((choice) => {
+    if (!choice) return choice
+    const filled = { ...choice, [choice.picking]: end }
+    const other = choice.picking === 'from' ? 'to' : 'from'
+    return { ...filled, picking: filled[other] === null ? other : choice.picking }
+  }), [])
+  const pickRouteEnd = useCallback((end: RouteEnd) => chooseEnd({ ...end, label: end.building ? nameOf(end.building) : 'Point on the map' }), [chooseEnd, nameOf])
+  // The student's position, once they tap the map's locate button (#161).
+  const [myLocation, setMyLocation] = useState<{ point: LngLat; accuracy: number; asked: number } | null>(null)
+  const showLocation = useCallback(({ point, accuracy }: Located) => {
+    setMyLocation((last) => ({ point, accuracy, asked: (last?.asked ?? 0) + 1 }))
+    // With directions open, the position fills the end being chosen; in a building, it is that building's entrances, as a tap there is.
+    if (campus) chooseEnd({ point, building: campus.buildings.find((item) => inShape(point, item.shape))?.code ?? null, label: 'My location' })
+  }, [campus, chooseEnd])
   const selectBuilding = useCallback((code: string | null) => {
     setSelectedBuildingCode(code)
+    setRouteChoice(null)
     if (code !== null) setShowWelcome(false)
   }, [])
   const openBuilding3D = useCallback((code: string) => {
@@ -179,6 +221,7 @@ function App() {
     setBuildingError(false)
     setEntryStage('preparing')
     setPlace(null)
+    setIndoorChoice(null)
     closeAdding()
     setEditing(null)
   }
@@ -230,7 +273,26 @@ function App() {
               setShowWelcome(false)
             }}
             onBrowseFacilities={() => { closeAdding(); browseBuilding3D(PILOT_BUILDING_CODE) }}
-            onCloseBuilding={() => setSelectedBuildingCode(null)}
+            onCloseBuilding={() => selectBuilding(null)}
+            onDirections={(code) => {
+              const to = campus?.buildings.find((item) => item.code === code)
+              if (to) setRouteChoice({ from: null, to: { point: to.point, building: to.code, label: to.name }, picking: 'from' })
+            }}
+            routePanel={routeChoice && walkingRoute && campus && (
+              <RoutePanel choice={routeChoice} route={walkingRoute} buildings={campus.buildings} nameOf={nameOf}
+                onPicking={(end) => setRouteChoice((choice) => choice && { ...choice, picking: end })}
+                onChoose={chooseEnd}
+                onMyLocation={() => mapRef.current?.findMe()}
+                onSwap={() => setRouteChoice((choice) => choice && { ...choice, from: choice.to, to: choice.from })}
+                onClose={() => setRouteChoice(null)}
+                buildingsWith3D={BUILDINGS_IN_3D}
+                onGoInside={(code, floor) => {
+                  // Inside, a room's card offers a walk on that floor from this entrance.
+                  clearExploreContext()
+                  openBuilding3D(code)
+                  setRequestedFloorId(`${code}-${floor}`)
+                }} />
+            )}
             onOpenBuildingPlace={(code, selection, _floorId, categoryKey) => {
               setExploreCategoryKey(categoryKey)
               setExploreReturn({ scope: 'building', floorId: null })
@@ -260,6 +322,16 @@ function App() {
                 buildingsWith3D={BUILDINGS_IN_3D}
                 onSelectBuilding={selectBuilding}
                 onOpenBuilding3D={browseBuilding3D}
+                route={routeChoice && {
+                  from: routeChoice.from?.point ?? null,
+                  to: routeChoice.to?.point ?? null,
+                  found: walkingRoute?.status === 'ready' && walkingRoute.result?.found ? walkingRoute.result : null,
+                }}
+                onPickEnd={pickRouteEnd}
+                onDirections={() => setRouteChoice((choice) => choice ?? { from: null, to: null, picking: 'from' })}
+                myLocation={myLocation}
+                onLocated={showLocation}
+                onMoved={({ point, accuracy }) => setMyLocation((last) => last && { ...last, point, accuracy })}
               />
             )}
           </AppShell>
@@ -277,8 +349,9 @@ function App() {
             selected={selected}
             requestedFloorId={requestedFloorId}
             buildingOverviewRequest={buildingOverviewRequest}
-            facilityTaskOpen={isEditing || showingDetails}
-            overviewObscured={adding || isEditing || showingDetails}
+            facilityTaskOpen={isEditing || showingDetails || indoorChoice !== null}
+            overviewObscured={adding || isEditing || showingDetails || indoorChoice !== null}
+            onDirections={(floorId) => { setPlace(null); setIndoorChoice({ floorId, from: null, to: null, picking: 'from' }) }}
             onShowOverview={() => {
               clearExploreContext()
               setCategoryHighlights([])
@@ -289,6 +362,7 @@ function App() {
             }}
             highlightedFacilityIds={highlightedFacilityIds}
             onSelect={(selection) => {
+              setIndoorChoice(null)
               // Floor navigation clears the old editor, except while choosing
               // a new location: that floor change belongs to the same draft.
               setEditing((current) => current?.picking && selection === null ? current : null)
@@ -299,11 +373,21 @@ function App() {
               } else if (!adding && !editing?.picking) setExploreReturn(null)
               setPlace(selection === null ? null : { selection, showDetails: true })
             }}
-            pickingLocation={adding || (isEditing && editing?.picking === true)}
+            pickingLocation={adding || (isEditing && editing?.picking === true) || indoorChoice !== null}
+            pickHint={indoorChoice ? `Tap a room or spot: the ${indoorChoice.picking === 'from' ? 'start' : 'destination'}` : undefined}
+            route={drawnRoute}
             pickedLocation={editing && isEditing ? editing.picking ? editing.location : null : picked}
             pickLabel={isEditing ? 'New position' : undefined}
             interactionLocked={addLocked || (isEditing && editing?.locked === true)}
             onPickLocation={(location) => {
+              if (indoorChoice) {
+                // A tap in a room is that room; elsewhere, the spot.
+                const room = location?.roomId ? building?.rooms.find((r) => r.id === location.roomId) : undefined
+                if (location) chooseIndoorEnd(room
+                  ? { kind: 'room', floorId: room.floorId, shape: room.shape, point: room.point, name: room.name, label: room.name }
+                  : { kind: 'spot', floorId: location.floorId, shape: null, point: location.point, name: 'the spot you chose', label: 'Spot on the floor' })
+                return
+              }
               if (isEditing) {
                 setEditing((current) => current && current.picking && !current.locked ? { ...current, location } : current)
                 return
@@ -382,6 +466,16 @@ function App() {
                 }}>
                 {mapActions}
               </AddLocationSheet>
+            ) : indoorChoice && indoorRoute && building ? (
+              <IndoorRouteSheet choice={indoorChoice} route={indoorRoute}
+                floorName={building.floors.find((f) => f.id === indoorChoice.floorId)?.name ?? ''}
+                rooms={building.rooms.filter((r) => r.floorId === indoorChoice.floorId)}
+                onPicking={(end) => setIndoorChoice((choice) => choice && { ...choice, picking: end })}
+                onChoose={chooseIndoorEnd}
+                onSwap={() => setIndoorChoice((choice) => choice && { ...choice, from: choice.to, to: choice.from })}
+                onClose={() => setIndoorChoice(null)}>
+                {mapActions}
+              </IndoorRouteSheet>
             ) : details && place?.showDetails ? (
               <PlaceDetailsSheet key={`${details.kind}:${details.item.id}`}
                 details={details} building={building.building}
@@ -404,6 +498,12 @@ function App() {
                     celebrate('updated')
                   }
                   : undefined}
+                onDirections={() => {
+                  const end = details.kind === 'room'
+                    ? { kind: 'room' as const, floorId: details.item.floorId, shape: details.item.shape, point: details.item.point, name: details.item.name, label: details.item.name }
+                    : { kind: 'facility' as const, floorId: details.item.floorId, shape: null, point: details.item.point, name: details.item.name, label: details.item.name }
+                  setIndoorChoice({ floorId: end.floorId, from: null, to: end, picking: 'from' })
+                }}
                 onEdit={details.kind === 'facility' && canAddHere ? () => {
                   setPlace({ ...place, showDetails: false })
                   setEditing({ facilityId: details.item.id, location: null, locked: false, picking: false })
@@ -421,6 +521,12 @@ function App() {
       )}
     </>
   )
+}
+
+/** The code of the building whose point is nearest `point`, if any. */
+function nearestBuilding(buildings: CampusBuilding[], point: LngLat | undefined): string | null {
+  if (!point || !buildings.length) return null
+  return buildings.reduce((best, b) => (metres(b.point, point) < metres(best.point, point) ? b : best)).code
 }
 
 export default App

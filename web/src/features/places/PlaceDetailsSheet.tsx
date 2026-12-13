@@ -9,6 +9,7 @@ import type { SaveReport } from './updateChoices'
 import { FacilityCollection, type FacilityCollectionData } from './FacilityCollection'
 import { StateUpdate } from './StateUpdate'
 import './place-details.css'
+import '../route/route.css'
 
 type Props = {
   details: PlaceDetails
@@ -19,6 +20,8 @@ type Props = {
   onAddHere?: () => void
   /** Correcting a facility record; left out where the facility cannot be saved. */
   onEdit?: () => void
+  /** A walk to the place on its floor. */
+  onDirections?: () => void
   facilityCollection?: FacilityCollectionData
   onSelectFacility?: (id: string) => void
   highlightedFacilityIds?: string[]
@@ -28,7 +31,7 @@ type Props = {
   children?: ReactNode
 }
 
-export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, onAddHere, onEdit, facilityCollection,
+export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, onAddHere, onEdit, onDirections, facilityCollection,
   onSelectFacility, onHighlightFacilities, highlightedFacilityIds = [], onBack, backLabel = 'Back to facilities', children }: Props) {
   const [expanded, setExpanded] = useState(false)
   const [screen, setScreen] = useState<'details' | 'report'>('details')
@@ -92,10 +95,12 @@ export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, o
         <p className="facility-saved" role="status">{saved && 'Thanks! Your update helps the next person.'}</p>
         {onUpdateState && <button ref={reportButton} type="button" className="facility-report-button"
           onClick={() => { setSaved(false); setScreen('report') }}><Icon name="contribute" size={21} />Update &amp; help others</button>}
-        {onEdit && <div className="facility-secondary-actions">
-          <button type="button" onClick={onEdit}><Icon name="present" size={17} />Edit information</button>
+        {(onEdit || onDirections) && <div className="facility-secondary-actions">
+          {onDirections && <button type="button" onClick={onDirections}><Icon name="route" size={17} />Directions</button>}
+          {onEdit && <button type="button" onClick={onEdit}><Icon name="present" size={17} />Edit information</button>}
         </div>}
       </footer> : <footer className="place-sheet-actions">
+        {onDirections && <button type="button" className="place-add-here place-route-entry" onClick={onDirections}><Icon name="route" size={17} />Directions</button>}
         {onAddHere && <button type="button" className="place-add-here" onClick={onAddHere}><Icon name="add" size={17} />Add a facility here</button>}
         <button type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
           {expanded ? 'Collapse' : 'More details'}

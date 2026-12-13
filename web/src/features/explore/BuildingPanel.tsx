@@ -9,6 +9,7 @@ import { BuildingInformation } from './BuildingInformation'
 import { BuildingAbout } from './BuildingAbout'
 import { Icon } from '../../shared/brand'
 import './building-panel.css'
+import '../route/route.css'
 
 type Props = {
   building: CampusBuilding
@@ -18,6 +19,8 @@ type Props = {
   onChoiceChange: (choice: FilterChoice) => void
   onClose: () => void
   onOpen3D: () => void
+  /** Opens a walking route to the building (#161). */
+  onDirections: () => void
   /** Left out where the API takes no new facilities. */
   onAddFacility?: () => void
   onResultsChange?: (showing: boolean) => void
@@ -26,7 +29,7 @@ type Props = {
   onOpenPlace: (selection: NonNullable<MapSelection>, floorId: string, categoryKey: string) => void
 }
 
-export function BuildingPanel({ building, buildingData, has3D, choice, onChoiceChange, onClose, onOpen3D, onAddFacility, onOpenPlace, guardianHidden, onToggleGuardian, onResultsChange }: Props) {
+export function BuildingPanel({ building, buildingData, has3D, choice, onChoiceChange, onClose, onOpen3D, onDirections, onAddFacility, onOpenPlace, guardianHidden, onToggleGuardian, onResultsChange }: Props) {
   const shared = useSharedFacilities(building.code)
   const rooms = buildingData?.rooms ?? []
   const dockRef = useRef<HTMLElement>(null)
@@ -58,13 +61,14 @@ export function BuildingPanel({ building, buildingData, has3D, choice, onChoiceC
       <ExploreCategories choice={choice} onChoiceChange={onChoiceChange} facilities={shared.facilities} rooms={rooms} floors={buildingData?.floors ?? []} scope="building"
         onResultsChange={onResultsChange} guardianHidden={guardianHidden} onToggleGuardian={onToggleGuardian} onAddFacility={onAddFacility}
         status={shared.status} onRetry={shared.retry} onOpen={has3D ? onOpenPlace : undefined} />
-      {has3D && (<div className="building-context-actions explore-dock-actions">
-        <button type="button" className="app-building-open" onClick={onOpen3D}>
+      <div className="building-context-actions explore-dock-actions">
+        {has3D && <button type="button" className="app-building-open" onClick={onOpen3D}>
           <Icon name="floors" size={20} />
           Explore building
-        </button>
-        {onAddFacility && <button type="button" className="building-add-entry explore-primary-add" aria-label="Add facility" onClick={onAddFacility}><Icon name="add" size={18} /><span className="explore-add-full">Add facility</span><span className="explore-add-short">Add</span></button>}
-      </div>)}
+        </button>}
+        {has3D && onAddFacility && <button type="button" className="building-add-entry explore-primary-add" aria-label="Add facility" onClick={onAddFacility}><Icon name="add" size={18} /><span className="explore-add-full">Add facility</span><span className="explore-add-short">Add</span></button>}
+        <button type="button" className="building-route-entry" onClick={onDirections}><Icon name="route" size={18} />Directions</button>
+      </div>
       <details className="explore-about"><summary>About this building</summary><BuildingAbout code={building.code} /></details>
     </section>
   )

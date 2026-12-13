@@ -16,7 +16,7 @@ const B = { code: '901', name: 'Test Commons', shape: box(20, 0, 40, 20) }
 function graph(nodes: [x: number, y: number, level: number, barrier: string][], edges: [from: number, to: number, outside: boolean][]): RouteGraph {
   return {
     nodes: nodes.map(([x, y, level, barrier]) => ({ point: at(x, y), level, barrier })),
-    edges: edges.map(([from, to, outside]) => ({ from, to, outside, metres: 3 })),
+    edges: edges.map(([from, to, outside]) => ({ from, to, outside, stairs: false, lift: false, metres: 3 })),
   }
 }
 

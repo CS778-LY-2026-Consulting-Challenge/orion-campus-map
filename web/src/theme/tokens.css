@@ -42,6 +42,8 @@
   --map-road: #FEE3B6;
   --map-park: #CDE8B5;
   --map-water: #ABD3DF;
+  /* The phone's own position on the outdoor map (#161): the blue every map app uses for "you are here". */
+  --map-my-location: #2F7BEA;
   --map-context-building: #EBE4F6;
   --map-context-building-edge: #DED5EC;
   --map-campus-building: #CEB8EA;
