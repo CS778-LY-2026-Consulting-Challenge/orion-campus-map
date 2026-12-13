@@ -238,8 +238,8 @@ S2-AC13. Checked on 14 December 2026 on `main` at 24aeff8, in the code and the l
 |---|---|---|
 | Permission to use the University map data | ☒ Recorded | #80 records who gave it and what it covers: public deployment, screenshots and redrawing. The checklist in the [release plan](../research/2026-11-29-release-plan-proposal.md#data-use-and-permission) is still blank and should link to #80. |
 | OpenStreetMap credit, laptop | ☒ Pass | "OpenFreeMap © OpenMapTiles Data from OpenStreetMap" shows at the bottom right. |
-| OpenStreetMap credit, phone | **☒ Fail** | **The bottom menu covers the whole credit**, checked at 375 × 812. The licence needs it to be seen. Issue: to be created. |
-| Credit for the University map data | **Team decision** | No screen names the University or MapsIndoors as the source, including the 3D view. S2-AC13 asks for attribution to be shown. Issue: to be created. |
+| OpenStreetMap credit, phone | **☒ Fail** | **The bottom menu covers the whole credit**, checked at 375 × 812. The licence needs it to be seen. Issue: #289. |
+| Credit for the University map data | **Team decision** | No screen names the University or MapsIndoors as the source, including the 3D view. S2-AC13 asks for attribution to be shown. Issue: #290. |
 | No raw map data in the repository | ☒ Pass | No map data file is tracked. The app reads the data while it runs. |
 | No secrets in the repository | ☒ Pass | A search of `main` and its history for common key and connection-string patterns found only test values. |
 | Team screen is protected | ☒ Pass | The live server refuses the updates list without the passphrase (401). |
