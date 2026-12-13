@@ -23,6 +23,8 @@ const found = (route: ReturnType<typeof findRoute>): Route => {
   if (!route.found) throw new Error(`No route: ${route.reason}`)
   return route
 }
+// Building 900's own point, inside it; its entrance is at (100, 60).
+const hall = { point: at(100, 70), building: '900' }
 const names = (code: string) => ({ '900': 'Test Hall', '901': 'Test Commons' })[code] ?? code
 
 describe('walkingPaths', () => {
@@ -53,11 +55,11 @@ describe('findRoute', () => {
   const l = paths([[0, 0], [50, 0], [100, 0], [100, 30], [100, 60]], [[0, 1], [1, 2], [2, 3], [3, 4]], [{ point: 4, code: '900', floor: 'G' }])
 
   it('walks along the paths to the building\'s entrance, with directions', () => {
-    const route = found(findRoute(l, { point: at(10, -5), building: null }, '900'))
+    const route = found(findRoute(l, { point: at(10, -5), building: null }, hall))
 
     expect(route.line[0][0]).toBeCloseTo(at(10, 0)[0], 9)
     expect(route.line.at(-1)).toEqual(at(100, 60))
-    expect(route.door).toEqual(at(100, 60))
+    expect(route.end).toEqual(at(100, 60))
     expect(route.metres).toBeCloseTo(150, 0)
     expect(route.minutes).toBe(2)
     // The chosen point is 5 m off the path: that bit is shown apart, not as the walk.
@@ -72,16 +74,16 @@ describe('findRoute', () => {
   it('takes the nearer of two entrances', () => {
     const two = { ...l, doors: [...l.doors, { point: 2, code: '900', floor: '1' }] }
 
-    const route = found(findRoute(two, { point: at(10, 0), building: null }, '900'))
+    const route = found(findRoute(two, { point: at(10, 0), building: null }, hall))
 
-    expect(route.door).toEqual(at(100, 0))
+    expect(route.end).toEqual(at(100, 0))
     expect(route.steps.at(-1)).toEqual({ kind: 'arrive', code: '900', floor: '1' })
   })
 
   it('leaves the building the walk starts in by its entrance', () => {
     const from = { ...l, doors: [...l.doors, { point: 0, code: '901', floor: '2' }] }
 
-    const route = found(findRoute(from, { point: at(-5, 3), building: '901' }, '900'))
+    const route = found(findRoute(from, { point: at(-5, 3), building: '901' }, hall))
 
     expect(route.approach).toBeNull()
     expect(route.line[0]).toEqual(at(0, 0))
@@ -91,7 +93,7 @@ describe('findRoute', () => {
   it('says when the walk takes outdoor steps', () => {
     const stairs = paths([[0, 0], [100, 0], [100, 40]], [[0, 1], [1, 2, true]], [{ point: 2, code: '900', floor: 'G' }])
 
-    const route = found(findRoute(stairs, { point: at(0, 0), building: null }, '900'))
+    const route = found(findRoute(stairs, { point: at(0, 0), building: null }, hall))
 
     expect(describeStep(route.steps[1], names)).toBe('Turn left and walk 40 m, taking the steps')
   })
@@ -99,7 +101,7 @@ describe('findRoute', () => {
   it('does not count small jogs in a path as turns', () => {
     const wiggly = paths([[0, 0], [40, 0], [42, 3], [44, 0], [100, 0]], [[0, 1], [1, 2], [2, 3], [3, 4]], [{ point: 4, code: '900', floor: 'G' }])
 
-    const route = found(findRoute(wiggly, { point: at(0, 0), building: null }, '900'))
+    const route = found(findRoute(wiggly, { point: at(0, 0), building: null }, hall))
 
     expect(route.steps.map((s) => s.kind)).toEqual(['head', 'arrive'])
   })
@@ -107,19 +109,38 @@ describe('findRoute', () => {
   it('finds no route, and draws no line, where no path joins the start to the building', () => {
     const apart = paths([[0, 0], [50, 0], [100, 0], [150, 0]], [[0, 1], [2, 3]], [{ point: 3, code: '900', floor: 'G' }])
 
-    expect(findRoute(apart, { point: at(0, 0), building: null }, '900')).toEqual({ found: false, reason: 'not-connected' })
+    expect(findRoute(apart, { point: at(0, 0), building: null }, hall)).toEqual({ found: false, reason: 'not-connected' })
   })
 
   it('finds no route from a start far from every path', () => {
-    expect(findRoute(l, { point: at(0, -200), building: null }, '900')).toEqual({ found: false, reason: 'too-far' })
+    expect(findRoute(l, { point: at(0, -200), building: null }, hall)).toEqual({ found: false, reason: 'too-far' })
   })
 
-  it('finds no route to a building with no entrance on the paths', () => {
-    expect(findRoute(l, { point: at(0, 0), building: null }, '901')).toEqual({ found: false, reason: 'no-doors' })
+  it('goes as near as the paths come to a building with no entrance on them', () => {
+    const route = found(findRoute(l, { point: at(0, 0), building: null }, { point: at(50, 6), building: '901' }))
+
+    expect(route.after).toEqual([at(50, 0), at(50, 6)])
+    expect(describeStep(route.steps.at(-1)!, names)).toBe('Arrive by Test Commons')
   })
 
-  it('says so when the start is in the building itself', () => {
-    expect(findRoute(l, { point: at(100, 70), building: '900' }, '900')).toEqual({ found: false, reason: 'already-there' })
+  it('walks between two points on the map, either way', () => {
+    const there = found(findRoute(l, { point: at(0, 0), building: null }, { point: at(100, 30), building: null }))
+    const back = found(findRoute(l, { point: at(100, 30), building: null }, { point: at(0, 0), building: null }))
+
+    expect(there.metres).toBeCloseTo(130, 0)
+    expect(back.metres).toBeCloseTo(130, 0)
+    expect(describeStep(there.steps.at(-1)!, names)).toBe('Arrive at your destination')
+  })
+
+  it('walks out of a building to a point', () => {
+    const route = found(findRoute(l, hall, { point: at(0, 0), building: null }))
+
+    expect(describeStep(route.steps[0], names)).toBe('Leave Test Hall by its level G entrance')
+  })
+
+  it('says so when both ends are in the same building, or the same place', () => {
+    expect(findRoute(l, { point: at(100, 70), building: '900' }, hall)).toEqual({ found: false, reason: 'already-there' })
+    expect(findRoute(l, { point: at(0, 0), building: null }, { point: at(3, 3), building: null })).toEqual({ found: false, reason: 'already-there' })
   })
 })
 

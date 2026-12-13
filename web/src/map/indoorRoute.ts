@@ -186,9 +186,17 @@ export function placeChoices(indoor: IndoorPaths, floorId: string, near: LngLat)
     .sort((a, b) => metres(indoor.points[a.place.point], near) - metres(indoor.points[b.place.point], near))[0]
   const lift = nearest('lift')
   const stairs = nearest('stairs')
+  // Entrances are told apart by the side of the floor they are on, or by the building they link to,
+  // and numbered where two are on the same side.
+  const seen = new Map<string, number>()
+  const entrances = here.filter(({ place }) => place.kind === 'entrance').map(({ index }) => {
+    const label = capital(placeName(indoor, index).replace(/^the /, ''))
+    const n = (seen.get(label) ?? 0) + 1
+    seen.set(label, n)
+    return { place: index, label: n > 1 ? `${label} ${n}` : label }
+  })
   return [
-    // Entrances are told apart by the side of the floor they are on, or by the building they link to.
-    ...here.filter(({ place }) => place.kind === 'entrance').map(({ index }) => ({ place: index, label: capital(placeName(indoor, index).replace(/^the /, '')) })),
+    ...entrances,
     ...(lift ? [{ place: lift.index, label: 'Nearest lift' }] : []),
     ...(stairs ? [{ place: stairs.index, label: 'Nearest stairs' }] : []),
   ]

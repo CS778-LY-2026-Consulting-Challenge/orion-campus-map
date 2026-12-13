@@ -1,29 +1,32 @@
 import { useEffect, useMemo, useState } from 'react'
 import { loadIndoorPaths } from '../../map/adapter'
 import { findIndoorRoute, placeChoices, type IndoorEnd, type IndoorPaths, type IndoorRoute, type NoIndoorRoute } from '../../map/indoorRoute'
-import type { BuildingData, Facility, MapSelection } from '../../shared/types'
+import type { BuildingData } from '../../shared/types'
+
+/** One end of a walk inside, as the sheet shows it. */
+export type IndoorEndChoice = IndoorEnd & { label: string }
 
 /**
- * A walk on its floor to or from the selected room or facility (`place`).
- * `other` is the walk's other end, once chosen; `reverse` walks from the place
- * instead of to it; `picking` while a room or spot on the floor is being tapped.
+ * A walk on one floor of the open building: its two ends, either still empty,
+ * and which one the next choice fills. No position is known indoors, so each
+ * end is chosen by hand: a room or spot tapped on the floor, a room found by
+ * code or name, or one of the floor's entrances, lifts and stairs.
  */
-export type IndoorChoice = { place: NonNullable<MapSelection>; other: IndoorEnd | null; reverse: boolean; picking: boolean }
+export type IndoorChoice = { floorId: string; from: IndoorEndChoice | null; to: IndoorEndChoice | null; picking: 'from' | 'to' }
 
 export type IndoorRouteView =
   | { status: 'loading' }
   | { status: 'failed'; retry: () => void }
   | {
     status: 'ready'
-    /** The entrances, lift and stairs offered as the other end, and whether a walk on the floor joins each to the place. */
-    choices: { place: number; label: string; found: boolean }[]
-    /** The other end used: the one chosen, or else the first offered place that a walk joins (none while tapping). */
-    other: IndoorEnd | null
+    /** The floor's entrances, and the lift and stairs nearest the other end, ready to choose. */
+    places: IndoorEndChoice[]
+    /** Null until both ends are chosen. */
     result: IndoorRoute | NoIndoorRoute | null
   }
 
-/** Loads the building's paths when a walk inside opens, and finds the walk between its two ends. */
-export function useIndoorRoute(building: BuildingData | null, facilities: Facility[], choice: IndoorChoice | null): IndoorRouteView | null {
+/** Loads the building's paths when a walk inside opens, and finds the walk between its ends. */
+export function useIndoorRoute(building: BuildingData | null, choice: IndoorChoice | null): IndoorRouteView | null {
   const code = choice && building ? building.building.code : null
   const [attempt, setAttempt] = useState(0)
   const [loaded, setLoaded] = useState<{ code: string; attempt: number; paths: IndoorPaths | null } | null>(null)
@@ -37,31 +40,21 @@ export function useIndoorRoute(building: BuildingData | null, facilities: Facili
     return () => controller.abort()
   }, [code, attempt])
 
-  const selection = choice?.place ?? null
-  const place = useMemo((): IndoorEnd | null => {
-    if (!selection || !building) return null
-    if (selection.kind === 'room') {
-      const room = building.rooms.find((r) => r.id === selection.id)
-      return room ? { floorId: room.floorId, shape: room.shape, point: room.point, name: room.name, room: true } : null
-    }
-    const facility = facilities.find((f) => f.id === selection.id)
-    return facility ? { floorId: facility.floorId, shape: null, point: facility.point, name: facility.name, room: false } : null
-  }, [selection, building, facilities])
-
-  const chosen = choice?.other ?? null
-  const reverse = choice?.reverse ?? false
-  const picking = choice?.picking ?? false
+  const floorId = choice?.floorId ?? null
+  const from = choice?.from ?? null
+  const to = choice?.to ?? null
+  const picking = choice?.picking ?? 'from'
   return useMemo((): IndoorRouteView | null => {
-    if (code === null || !place || !('floorId' in place)) return null
+    if (code === null || floorId === null) return null
     if (loaded?.code !== code || loaded.attempt !== attempt) return { status: 'loading' }
     const { paths } = loaded
     if (!paths) return { status: 'failed', retry: () => setAttempt((n) => n + 1) }
-    const floorId = place.floorId
-    const walk = (other: IndoorEnd) => (reverse ? findIndoorRoute(paths, place, other, floorId) : findIndoorRoute(paths, other, place, floorId))
-    const choices = placeChoices(paths, floorId, place.point).map((c) => ({ ...c, found: walk({ place: c.place }).found }))
-    const first = choices.find((c) => c.found)
-    // While a room or spot is being tapped, there is no walk until it is tapped.
-    const other = chosen ?? (first && !picking ? { place: first.place } : null)
-    return { status: 'ready', choices, other, result: other ? walk(other) : null }
-  }, [code, place, loaded, attempt, chosen, reverse, picking])
+    // The lift and stairs nearest the other end, or else the middle of the floor's paths.
+    const other = picking === 'from' ? to : from
+    const onFloor = paths.points.filter((_, i) => paths.floors[i] === floorId)
+    const middle = onFloor.length ? onFloor[Math.floor(onFloor.length / 2)] : null
+    const near = other && 'point' in other ? other.point : other && 'place' in other ? paths.points[paths.places[other.place].point] : middle
+    const places = near ? placeChoices(paths, floorId, near) : []
+    return { status: 'ready', places, result: from && to ? findIndoorRoute(paths, from, to, floorId) : null }
+  }, [code, floorId, loaded, attempt, from, to, picking])
 }

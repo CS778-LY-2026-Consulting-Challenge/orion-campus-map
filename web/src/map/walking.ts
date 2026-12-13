@@ -4,7 +4,7 @@
 // A route only follows the paths: where none joins the start to the building,
 // there is no route, never a straight line.
 import type { LngLat, Shape } from '../shared/types'
-import { ENTRANCE, NEAR, inShape, toOutline, type RouteGraph } from './entrances'
+import { ENTRANCE, NEAR, inShape, metres, toOutline, type RouteGraph } from './entrances'
 import { describeLeg, directions, fromPathAt, lineMetres, nearestPath, shortest, type Leg, type Network } from './paths'
 
 /** A campus's outdoor paths, and the building entrances that open onto them. */
@@ -41,67 +41,85 @@ export function walkingPaths(graph: RouteGraph, buildings: PathBuilding[]): Walk
   return { points, paths, doors }
 }
 
-/** Where a walk starts: a point chosen on the map, and the building it is in, if any. */
-export type RouteStart = { point: LngLat; building: string | null }
+/**
+ * One end of a walk: a point (tapped on the map, the student's position, or a
+ * building's own point), and the building it is in, if any. A building with
+ * entrances on the paths is left or reached by one of them.
+ */
+export type RouteEnd = { point: LngLat; building: string | null }
 
 /** One step of the directions. */
 export type Step =
   | { kind: 'leave'; code: string; floor: string }
   | Leg
+  /** At an entrance of the building, on its floor. */
   | { kind: 'arrive'; code: string; floor: string }
+  /** By a building whose entrances are not on the paths. */
+  | { kind: 'near'; code: string }
+  /** At a point on the map. */
+  | { kind: 'reach' }
 
 export type Route = {
   found: true
   /** The walk, along the paths. */
   line: LngLat[]
-  /** From the chosen point to the nearest path, when it is off the paths. Not part of the walk. */
+  /** From the start to the nearest path, and from the path to the end, when they are off the paths. Not part of the walk. */
   approach: [LngLat, LngLat] | null
+  after: [LngLat, LngLat] | null
   metres: number
   minutes: number
   steps: Step[]
-  /** The entrance the walk ends at. */
-  door: LngLat
+  /** Where the walk ends: an entrance, or the end's point. */
+  end: LngLat
 }
 
-/** Why there is no route: the building has no entrance on the paths, the start is too far from them, nothing joins the two, or the start is in the building. */
-export type NoRoute = { found: false; reason: 'no-doors' | 'too-far' | 'not-connected' | 'already-there' }
+/** Why there is no route: one end is too far from the paths, nothing joins the two, or both ends are in the same place. */
+export type NoRoute = { found: false; reason: 'too-far' | 'not-connected' | 'already-there' }
 
-/** How far a start can be from the nearest path, in metres. */
+/** How far an end can be from the nearest path, in metres. */
 export const MAX_APPROACH = 80
+/** Ends closer than this, in metres, are the same place. */
+const SAME_PLACE = 10
 /** Metres walked in a minute, about 4.8 km/h. */
 const WALK_PER_MINUTE = 80
 
-/** The shortest walk from `start` to an entrance of building `to`. */
-export function findRoute(walking: WalkingPaths, start: RouteStart, to: string): Route | NoRoute {
-  if (start.building === to) return { found: false, reason: 'already-there' }
-  const targets = new Map(walking.doors.filter((d) => d.code === to).map((d) => [d.point, d.floor]))
-  if (targets.size === 0) return { found: false, reason: 'no-doors' }
+/** How a walk joins the paths at one end: by the building's entrances, or from its point to the nearest path. */
+function join(walking: WalkingPaths, end: RouteEnd) {
+  const doors = new Map(walking.doors.filter((d) => d.code === end.building).map((d) => [d.point, d.floor]))
+  if (doors.size) return { doors, access: null, points: [...doors.keys()].map((point) => ({ point, cost: 0 })) }
+  const access = nearestPath(walking, end.point)
+  if (!access || access.metres > MAX_APPROACH) return null
+  return { doors, access, points: fromPathAt(access) }
+}
 
-  // From inside a building with entrances on the paths, the walk leaves by one of them.
-  const exits = new Map(walking.doors.filter((d) => d.code === start.building).map((d) => [d.point, d.floor]))
-  const access = exits.size ? null : nearestPath(walking, start.point)
-  if (!exits.size && (!access || access.metres > MAX_APPROACH)) return { found: false, reason: 'too-far' }
-  const sources = access ? fromPathAt(access) : [...exits.keys()].map((point) => ({ point, cost: 0 }))
+/** The shortest walk between two ends. */
+export function findRoute(walking: WalkingPaths, from: RouteEnd, to: RouteEnd): Route | NoRoute {
+  const sameBuilding = from.building !== null && from.building === to.building
+  if (sameBuilding || (from.building === null && to.building === null && metres(from.point, to.point) < SAME_PLACE)) return { found: false, reason: 'already-there' }
+  const [start, end] = [join(walking, from), join(walking, to)]
+  if (!start || !end) return { found: false, reason: 'too-far' }
 
-  const walk = shortest(walking, sources, new Set(targets.keys()))
+  const walk = shortest(walking, start.points, new Set(end.points.map((p) => p.point)))
   if (!walk) return { found: false, reason: 'not-connected' }
-  const line = [...(access ? [access.at] : []), ...walk.points.map((p) => walking.points[p])]
-  const stairs = [...(access ? [access.path.stairs] : []), ...walk.stairs]
-  const end = walk.points[walk.points.length - 1]
+  const line = [...(start.access ? [start.access.at] : []), ...walk.points.map((p) => walking.points[p]), ...(end.access ? [end.access.at] : [])]
+  const stairs = [...(start.access ? [start.access.path.stairs] : []), ...walk.stairs, ...(end.access ? [end.access.path.stairs] : [])]
+  const last = walk.points[walk.points.length - 1]
   const total = lineMetres(line)
-  const steps: Step[] = [
-    ...(access ? [] : [{ kind: 'leave' as const, code: start.building!, floor: exits.get(walk.points[0])! }]),
-    ...directions(line, stairs),
-    { kind: 'arrive', code: to, floor: targets.get(end)! },
-  ]
+  const arrival: Step = end.doors.size ? { kind: 'arrive', code: to.building!, floor: end.doors.get(last)! }
+    : to.building !== null ? { kind: 'near', code: to.building } : { kind: 'reach' }
   return {
     found: true,
     line,
-    approach: access && access.metres > 2 ? [start.point, access.at] : null,
+    approach: start.access && start.access.metres > 2 ? [from.point, start.access.at] : null,
+    after: end.access && end.access.metres > 2 ? [end.access.at, to.point] : null,
     metres: total,
     minutes: Math.max(1, Math.round(total / WALK_PER_MINUTE)),
-    steps,
-    door: walking.points[end],
+    steps: [
+      ...(start.doors.size ? [{ kind: 'leave' as const, code: from.building!, floor: start.doors.get(walk.points[0])! }] : []),
+      ...directions(line, stairs),
+      arrival,
+    ],
+    end: end.access ? to.point : walking.points[last],
   }
 }
 
@@ -110,6 +128,8 @@ export function describeStep(step: Step, nameOf: (code: string) => string): stri
   switch (step.kind) {
     case 'leave': return `Leave ${nameOf(step.code)} by its level ${step.floor} entrance`
     case 'arrive': return `Arrive at the level ${step.floor} entrance of ${nameOf(step.code)}`
+    case 'near': return `Arrive by ${nameOf(step.code)}`
+    case 'reach': return 'Arrive at your destination'
     default: return describeLeg(step)
   }
 }

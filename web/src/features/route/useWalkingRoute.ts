@@ -1,39 +1,47 @@
 import { useEffect, useMemo, useState } from 'react'
 import { loadWalkingPaths } from '../../map/adapter'
-import { findRoute, type NoRoute, type Route, type RouteStart, type WalkingPaths } from '../../map/walking'
+import { findRoute, type NoRoute, type Route, type RouteEnd, type WalkingPaths } from '../../map/walking'
 
-/** A walking route being chosen (#161): to building `to`, from `start` once it is chosen on the map. */
-export type RouteChoice = { to: string; start: RouteStart | null }
+/** One end of a walk as the panel shows it: a building, the student's position or a point on the map. */
+export type ChosenEnd = RouteEnd & { label: string }
+
+/**
+ * A walking route being chosen (#161): its two ends, either still empty, and
+ * which one the next tap on the map, building or position fills.
+ */
+export type RouteChoice = { from: ChosenEnd | null; to: ChosenEnd | null; picking: 'from' | 'to' }
 
 export type WalkingRoute =
   | { status: 'loading' }
   | { status: 'failed'; retry: () => void }
-  /** `result` is null until a start is chosen, unless the building has no entrance on the paths. */
+  /** `result` is null until both ends are chosen. */
   | { status: 'ready'; result: Route | NoRoute | null }
 
-/** Loads the campus's paths when a route opens, and finds the route once its start is chosen. */
-export function useWalkingRoute(choice: RouteChoice | null): WalkingRoute | null {
-  const to = choice?.to ?? null
+/**
+ * Loads the campus's paths when a route opens, by building `code` on the
+ * campus, and finds the walk once both ends are chosen.
+ */
+export function useWalkingRoute(code: string | null, choice: RouteChoice | null): WalkingRoute | null {
   const [attempt, setAttempt] = useState(0)
-  const [loaded, setLoaded] = useState<{ to: string; attempt: number; paths: WalkingPaths | null } | null>(null)
+  const [loaded, setLoaded] = useState<{ code: string; attempt: number; paths: WalkingPaths | null } | null>(null)
   useEffect(() => {
-    if (to === null) return
+    if (code === null) return
     const controller = new AbortController()
-    loadWalkingPaths(to, controller.signal).then(
-      (paths) => setLoaded({ to, attempt, paths }),
-      () => { if (!controller.signal.aborted) setLoaded({ to, attempt, paths: null }) },
+    loadWalkingPaths(code, controller.signal).then(
+      (paths) => setLoaded({ code, attempt, paths }),
+      () => { if (!controller.signal.aborted) setLoaded({ code, attempt, paths: null }) },
     )
     return () => controller.abort()
-  }, [to, attempt])
+  }, [code, attempt])
 
-  const start = choice?.start ?? null
+  const from = choice?.from ?? null
+  const to = choice?.to ?? null
   return useMemo((): WalkingRoute | null => {
-    if (to === null) return null
-    if (loaded?.to !== to || loaded.attempt !== attempt) return { status: 'loading' }
+    if (code === null) return null
+    // Paths for a campus already loaded serve the walk while another loads.
+    if (!loaded || loaded.attempt !== attempt) return { status: 'loading' }
     const { paths } = loaded
     if (!paths) return { status: 'failed', retry: () => setAttempt((n) => n + 1) }
-    // Known before a start is chosen: the building has no entrance on the paths.
-    if (!paths.doors.some((d) => d.code === to)) return { status: 'ready', result: { found: false, reason: 'no-doors' } }
-    return { status: 'ready', result: start ? findRoute(paths, start, to) : null }
-  }, [to, start, loaded, attempt])
+    return { status: 'ready', result: from && to ? findRoute(paths, from, to) : null }
+  }, [code, loaded, attempt, from, to])
 }

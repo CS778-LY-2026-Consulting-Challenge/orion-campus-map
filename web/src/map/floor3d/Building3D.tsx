@@ -57,6 +57,8 @@ type Props = CampusMapProps & {
   pickLabel?: string
   /** What the header asks while picking, if not to place a facility, such as where a walk starts. */
   pickHint?: string
+  /** Opens directions on the floor in view, by its ID. */
+  onDirections?: (floorId: string) => void
   /** A walk inside the building to draw on its floor while that floor is in view. */
   route?: { floorId: string; line: LngLat[]; before: [LngLat, LngLat] | null; after: [LngLat, LngLat] | null } | null
   interactionLocked: boolean
@@ -82,7 +84,7 @@ type Props = CampusMapProps & {
   renderPlaceDetails: (mapActions: ReactNode) => ReactNode
 }
 
-export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onError, onClose, renderPlaceDetails, renderBuildingSummary, renderFloorSummary, matchCounts, filterActive = false, highlightedRoomIds, onAddFacility, addOpen = false, pickedLocation, pickLabel = 'New facility', pickHint, route = null, interactionLocked, requestedFloorId, buildingOverviewRequest, facilityTaskOpen, overviewObscured, onShowOverview }: Props) {
+export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onError, onClose, renderPlaceDetails, renderBuildingSummary, renderFloorSummary, matchCounts, filterActive = false, highlightedRoomIds, onAddFacility, addOpen = false, pickedLocation, pickLabel = 'New facility', pickHint, route = null, onDirections, interactionLocked, requestedFloorId, buildingOverviewRequest, facilityTaskOpen, overviewObscured, onShowOverview }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const [floorMenu, setFloorMenu] = useState<{ context: string; open: boolean } | null>(null)
   const floorMenuContext = `${facilityTaskOpen ? 'detail' : 'browse'}:${selected?.id ?? 'all'}`
@@ -524,6 +526,11 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     <div inert={interactionLocked} className="b3d-map-actions" role="group" aria-label="Map controls">
       {map && <Compass map={map} reset={resetView} motion={buttonMotion} />}
       {map && <TiltButtons map={map} flat={flat} motion={buttonMotion} />}
+      {inside && current && onDirections && (
+        <button type="button" className="b3d-flat b3d-directions" onClick={() => onDirections(current.id)} aria-label="Directions on this floor" title="Directions on this floor">
+          <Icon name="route" size={20} />
+        </button>
+      )}
       {inside && (
         <button type="button" className="b3d-flat" onClick={toggleFlat} aria-label={flat ? 'Show the 3D view' : 'Show the floor plan'} title={flat ? 'Show the 3D view' : 'Show the floor plan'}>
           {flat ? '3D' : '2D'}

@@ -108,6 +108,11 @@ describe('findIndoorRoute', () => {
 })
 
 describe('placeChoices', () => {
+  it('numbers entrances on the same side of the floor', () => {
+    const two = indoorPaths(graph, building, [{ level: 0, point: at(0, 10), to: null }, { level: 0, point: at(10, 10), to: null }])
+    expect(placeChoices(two, '900-G', roomA.point).map((c) => c.label).slice(0, 2)).toEqual(['West entrance', 'West entrance 2'])
+  })
+
   it('offers the floor\'s entrances and its nearest lift and stairs', () => {
     expect(placeChoices(indoor, '900-G', roomA.point).map((c) => c.label)).toEqual(['West entrance', 'Nearest lift', 'Nearest stairs'])
     expect(placeChoices(indoor, '900-1', roomA.point).map((c) => c.label)).toEqual(['Nearest lift', 'Nearest stairs'])

@@ -1,25 +1,25 @@
-// A walk inside a building, on one floor, to or from a room or facility. The
-// other end is an entrance, the nearest lift or stairs, or any room or spot
-// tapped on the floor, and the two ends can be swapped. Then the walk's
-// length and steps. A rough layout until the route screens are designed (#140).
-import { useEffect, useRef, type ReactNode } from 'react'
-import { describeIndoorStep, type IndoorEnd, type NoIndoorRoute } from '../../map/indoorRoute'
+// A walk inside a building, on the floor in view. Each end is chosen freely:
+// a room or spot tapped on the floor, a room found by code or name, or one of
+// the floor's entrances, lifts and stairs, and the ends can be swapped. No
+// position is known indoors, so nothing is located. Then the walk's length and
+// steps. A rough layout until the route screens are designed (#140).
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { describeIndoorStep, type NoIndoorRoute } from '../../map/indoorRoute'
 import { distance } from '../../map/paths'
 import { Icon } from '../../shared/brand'
-import type { IndoorRouteView } from './useIndoorRoute'
+import type { Room } from '../../shared/types'
+import type { IndoorChoice, IndoorEndChoice, IndoorRouteView } from './useIndoorRoute'
 import '../places/place-details.css'
 import './route.css'
 
 type Props = {
-  /** The room or facility selected. */
-  name: string
+  choice: IndoorChoice
   floorName: string
   route: IndoorRouteView
-  /** The walk starts at the selected place instead of ending there. */
-  reverse: boolean
-  picking: boolean
-  onOther: (other: IndoorEnd) => void
-  onPick: () => void
+  /** The rooms on the floor, to find by code or name. */
+  rooms: Room[]
+  onPicking: (end: 'from' | 'to') => void
+  onChoose: (end: IndoorEndChoice) => void
   onSwap: () => void
   onClose: () => void
   children?: ReactNode
@@ -31,16 +31,22 @@ const NO_ROUTE: Record<NoIndoorRoute['reason'], string> = {
   'not-connected': 'No path on this floor joins the two. One of them may be reached from another floor.',
 }
 
-export function IndoorRouteSheet({ name, floorName, route, reverse, picking, onOther, onPick, onSwap, onClose, children }: Props) {
+/** A room as the search lists it: code, then name. */
+const listed = (room: Room) => (room.code && room.code !== room.name ? `${room.code} · ${room.name}` : room.name)
+
+export function IndoorRouteSheet({ choice, floorName, route, rooms, onPicking, onChoose, onSwap, onClose, children }: Props) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   useEffect(() => { headingRef.current?.focus({ preventScroll: true }) }, [])
+  const listId = useId()
+  const [search, setSearch] = useState('')
   const ready = route.status === 'ready' ? route : null
   const result = ready?.result ?? null
-  const other = ready?.other ?? null
-  const tapped = other && 'floorId' in other ? other : null
+  const ends = [['from', 'Start', choice.from], ['to', 'Destination', choice.to]] as const
+  const picking = choice.picking === 'from' ? 'start' : 'destination'
+  const current = choice[choice.picking]
 
   return (
-    <section className="place-sheet indoor-route-sheet" aria-label={`Route ${reverse ? 'from' : 'to'} ${name}`}
+    <section className="place-sheet indoor-route-sheet" aria-label={`Directions on floor ${floorName}`}
       onKeyDown={(event) => {
         // The 3D map listens on the window. Keep its shortcuts out of the sheet.
         event.stopPropagation()
@@ -50,10 +56,49 @@ export function IndoorRouteSheet({ name, floorName, route, reverse, picking, onO
         }
       }}>
       <header className="place-sheet-heading">
-        <div><span className="place-sheet-eyebrow">Route on floor {floorName}</span><h2 ref={headingRef} tabIndex={-1}>{reverse ? 'From' : 'To'} {name}</h2></div>
-        <button type="button" className="place-sheet-close" aria-label="Close route" onClick={onClose}><Icon name="close" size={22} /></button>
+        <div><span className="place-sheet-eyebrow">Floor {floorName}</span><h2 ref={headingRef} tabIndex={-1}>Directions</h2></div>
+        <button type="button" className="place-sheet-close" aria-label="Close directions" onClick={onClose}><Icon name="close" size={22} /></button>
       </header>
       <div className="place-sheet-scroll" role="region" aria-label="Route">
+        <div className="route-ends">
+          <div className="route-end-list">
+            {ends.map(([key, word, end]) => (
+              <button key={key} type="button" className="route-end" aria-pressed={choice.picking === key} onClick={() => onPicking(key)}>
+                <span className={`route-end-dot is-${key}`} aria-hidden="true" />
+                <span><small>{word}</small>{end ? end.label : `Choose a ${word.toLowerCase()}`}</span>
+              </button>
+            ))}
+          </div>
+          <button type="button" className="route-swap" aria-label="Swap start and destination" onClick={onSwap}><Icon name="rotate" size={18} /></button>
+        </div>
+
+        <div className="route-choose">
+          <p className="route-hint"><span>Choose the {picking}: tap a room or a spot on the floor, or pick one below.</span></p>
+          <div className="route-choose-row">
+            <input type="search" list={listId} value={search} placeholder="Room code or name" aria-label={`Search for a room as the ${picking}`}
+              onChange={(event) => {
+                const value = event.target.value
+                const room = rooms.find((r) => r.shape && (listed(r) === value || r.code?.toLowerCase() === value.trim().toLowerCase()))
+                if (room) {
+                  onChoose({ floorId: room.floorId, shape: room.shape, point: room.point, name: room.name, room: true, label: room.name })
+                  setSearch('')
+                } else setSearch(value)
+              }} />
+            <datalist id={listId}>{rooms.filter((r) => r.shape).map((r) => <option key={r.id} value={listed(r)} />)}</datalist>
+          </div>
+          {ready && ready.places.length > 0 && (
+            <div className="indoor-route-starts" role="group" aria-label={`Places on this floor, as the ${picking}`}>
+              {ready.places.map((place) => (
+                <button key={'place' in place ? place.place : place.label} type="button"
+                  aria-pressed={current !== null && 'place' in current && 'place' in place && current.place === place.place}
+                  onClick={() => onChoose(place)}>
+                  {place.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
         {route.status === 'loading' && <p className="route-hint" role="status">Loading the building’s paths…</p>}
         {route.status === 'failed' && (
           <div className="route-failed" role="alert">
@@ -61,37 +106,16 @@ export function IndoorRouteSheet({ name, floorName, route, reverse, picking, onO
             <button type="button" onClick={route.retry}>Try again</button>
           </div>
         )}
-        {ready && (<>
-          <button type="button" className="indoor-route-swap" onClick={onSwap}>
-            <Icon name="rotate" size={16} />{reverse ? `Walk to ${name} instead` : `Walk from ${name} instead`}
-          </button>
-          <p className="indoor-route-label" id="indoor-route-other">{reverse ? 'Go to' : 'Start from'}</p>
-          <div className="indoor-route-starts" role="group" aria-labelledby="indoor-route-other">
-            {/* Only the places a walk on this floor joins to the selected one. */}
-            {ready.choices.filter((choice) => choice.found).map((choice) => (
-              <button key={choice.place} type="button"
-                aria-pressed={!picking && other !== null && 'place' in other && other.place === choice.place}
-                onClick={() => onOther({ place: choice.place })}>
-                {choice.label}
-              </button>
-            ))}
-            <button type="button" aria-pressed={picking} onClick={onPick}>
-              <Icon name="locate" size={16} />{tapped ? (tapped.room ? tapped.name : 'Your spot') : 'Tap a room or spot'}
-            </button>
-          </div>
-          <div className="route-body" role="status" aria-atomic="true">
-            {picking && other === null ? <p className="route-hint">Tap a room, or a spot, on the floor.</p>
-              : result === null ? <p className="route-none">No entrance, lift or stairs on this floor joins {name}. Tap a room or spot on the floor instead.</p>
-              : result.found ? <p className="route-summary"><strong>{distance(result.metres)}</strong> on this floor</p>
-              : <p className="route-none">{NO_ROUTE[result.reason]}</p>}
-          </div>
-          {result?.found && (
-            <ol className="route-steps">
-              {result.steps.map((step, i) => <li key={i}>{describeIndoorStep(step)}</li>)}
-            </ol>
-          )}
-          {picking && other !== null && <p className="route-again">Tap the floor again to choose another room or spot.</p>}
-        </>)}
+        <div className="route-body" role="status" aria-atomic="true">
+          {result === null ? null
+            : result.found ? <p className="route-summary"><strong>{distance(result.metres)}</strong> on this floor</p>
+            : <p className="route-none">{NO_ROUTE[result.reason]}</p>}
+        </div>
+        {result?.found && (
+          <ol className="route-steps">
+            {result.steps.map((step, i) => <li key={i}>{describeIndoorStep(step)}</li>)}
+          </ol>
+        )}
       </div>
       {children}
     </section>
