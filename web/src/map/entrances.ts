@@ -8,8 +8,8 @@ import type { LngLat, Shape } from '../shared/types'
 export type RouteGraph = {
   /** `level` is the floor's level in the map source; `barrier` says what kind of gate a point is, if any. */
   nodes: { point: LngLat; level: number; barrier: string }[]
-  /** `outside` paths run outdoors, on the campus; `stairs` paths are steps. */
-  edges: { from: number; to: number; outside: boolean; stairs: boolean; metres: number }[]
+  /** `outside` paths run outdoors, on the campus; `stairs` paths are steps, and `lift` paths ride a lift. */
+  edges: { from: number; to: number; outside: boolean; stairs: boolean; lift: boolean; metres: number }[]
 }
 
 /** An entrance of a building: to the outside, or into the building `to`. */

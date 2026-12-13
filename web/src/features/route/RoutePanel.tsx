@@ -3,7 +3,8 @@
 // screens are designed (#140).
 import { useEffect, useRef } from 'react'
 import type { CampusBuilding } from '../../map/adapter'
-import { describeStep, distance, type NoRoute } from '../../map/walking'
+import { distance } from '../../map/paths'
+import { describeStep, type NoRoute } from '../../map/walking'
 import { Icon } from '../../shared/brand'
 import type { WalkingRoute } from './useWalkingRoute'
 import '../explore/building-panel.css'
@@ -15,6 +16,8 @@ type Props = {
   /** The building's name by code, for the steps. */
   nameOf: (code: string) => string
   onClose: () => void
+  /** Opens the building in 3D on the floor the walk arrives at; left out for a building with no 3D view. */
+  onGoInside?: (floor: string) => void
 }
 
 const NO_ROUTE: Record<NoRoute['reason'], (name: string) => string> = {
@@ -24,7 +27,7 @@ const NO_ROUTE: Record<NoRoute['reason'], (name: string) => string> = {
   'already-there': (name) => `That start is inside ${name}.`,
 }
 
-export function RoutePanel({ to, route, nameOf, onClose }: Props) {
+export function RoutePanel({ to, route, nameOf, onClose, onGoInside }: Props) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   // The sheet is fixed over the map: focusing its heading must not scroll the page under it.
   useEffect(() => { headingRef.current?.focus({ preventScroll: true }) }, [to.code])
@@ -66,6 +69,15 @@ export function RoutePanel({ to, route, nameOf, onClose }: Props) {
           {result.steps.map((step, i) => <li key={i}>{describeStep(step, nameOf)}</li>)}
         </ol>
       )}
+      {result?.found && onGoInside && (() => {
+        // The last step says which floor the entrance is on.
+        const arrive = result.steps[result.steps.length - 1]
+        return arrive.kind === 'arrive' && (
+          <button type="button" className="route-inside" onClick={() => onGoInside(arrive.floor)}>
+            <Icon name="floors" size={18} />Go inside {to.name}, level {arrive.floor}
+          </button>
+        )
+      })()}
       {askAgain && <p className="route-again">Tap the map again to change the start.</p>}
     </section>
   )

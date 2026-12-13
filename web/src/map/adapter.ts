@@ -10,6 +10,10 @@ import type { Building, BuildingData, Floor, LngLat, Room, RoomKind, Shape, Toil
 import { readSaved, save } from './saved'
 import { findEntrances, type RouteGraph } from './entrances'
 import { walkingPaths, type WalkingPaths } from './walking'
+import { walkable, withStreets, type StreetLine } from './streets'
+import { VectorTile } from '@mapbox/vector-tile'
+import Pbf from 'pbf'
+import { indoorPaths, type IndoorPaths } from './indoorRoute'
 
 const SYNC_URL = 'https://api.mapsindoors.com/sync'
 const SOLUTION = 'solutionId=auckland&v=5'
@@ -186,6 +190,7 @@ function toRouteGraph(graph: z.infer<typeof sourceGraph>, what: string): RouteGr
   if (barrier < 0 || highway < 0 || context < 0 || distance < 0) throw new MapDataError(`Map data for ${what} has no barrier, highway, context or distance`)
   const outdoors = graph.edgeMapping.values[context].indexOf('OutsideOnVenue')
   const steps = graph.edgeMapping.values[highway].indexOf('steps')
+  const elevator = graph.edgeMapping.values[highway].indexOf('elevator')
   // A path without a length, or to a point that is not there, would send the search round for ever.
   const points = graph.nodeData.length
   const broken = graph.edgeData.find(([[from, to], props]) => from >= points || to >= points || props.length <= Math.max(highway, context, distance) || !Number.isFinite(props[distance]) || props[distance] < 0)
@@ -193,7 +198,7 @@ function toRouteGraph(graph: z.infer<typeof sourceGraph>, what: string): RouteGr
   if (graph.nodeData.some((n) => n.length <= 3 + barrier)) throw new MapDataError(`Map data for ${what} has a point without its gate kind`)
   return {
     nodes: graph.nodeData.map((n) => ({ point: [n[1] / 1e7, n[0] / 1e7], level: n[2], barrier: graph.nodeMapping.values[barrier][n[3 + barrier]] ?? '' })),
-    edges: graph.edgeData.map(([[from, to], props]) => ({ from, to, outside: props[context] === outdoors, stairs: props[highway] === steps, metres: props[distance] / 1000 })),
+    edges: graph.edgeData.map(([[from, to], props]) => ({ from, to, outside: props[context] === outdoors, stairs: props[highway] === steps, lift: props[highway] === elevator, metres: props[distance] / 1000 })),
   }
 }
 
@@ -210,16 +215,96 @@ export function loadEntrances(code: string, signal?: AbortSignal): Promise<Floor
     const buildings = await buildingListJson()
     const building = findBuilding(buildings, code)
     const graph = await campusGraph(building.venueId)
-    // The map never shows a childcare centre (#77), so no entrance is said to lead into one.
-    const neighbours = check(z.array(sourceCampusBuilding), buildings, 'the building list')
-      .filter((b) => b.venueId === building.venueId && !CHILDCARE.test(b.buildingInfo.name))
-      .map((b) => ({ code: b.administrativeId, name: buildingName(b.buildingInfo.name), shape: toShape(b.geometry) }))
-    const levels = Object.keys(building.floors).map(Number)
-    const entrances = findEntrances(graph, { code, shape: toShape(building.geometry), levels }, neighbours)
+    const entrances = buildingEntrances(graph, building, buildings)
       .map((e): FloorEntrance => ({ floorId: `${code}-${building.floors[String(e.level)].name}`, point: e.point, to: e.to }))
     void save(key, entrances)
     return entrances
   }), signal)
+}
+
+/** A building's entrances on its floors, and the buildings they lead into. */
+function buildingEntrances(graph: RouteGraph, building: z.infer<typeof sourceBuilding>, buildings: unknown) {
+  // The map never shows a childcare centre (#77), so no entrance is said to lead into one.
+  const neighbours = check(z.array(sourceCampusBuilding), buildings, 'the building list')
+    .filter((b) => b.venueId === building.venueId && !CHILDCARE.test(b.buildingInfo.name))
+    .map((b) => ({ code: b.administrativeId, name: buildingName(b.buildingInfo.name), shape: toShape(b.geometry) }))
+  const levels = Object.keys(building.floors).map(Number)
+  return findEntrances(graph, { code: building.administrativeId, shape: toShape(building.geometry), levels }, neighbours)
+}
+
+const savedIndoor = z.object({
+  points: z.array(lngLat),
+  floors: z.array(z.string()),
+  paths: z.array(z.object({ from: z.number().int().nonnegative(), to: z.number().int().nonnegative(), metres: z.number().nonnegative(), stairs: z.boolean() })),
+  places: z.array(z.object({ point: z.number().int().nonnegative(), kind: z.enum(['entrance', 'lift', 'stairs']), to: z.string().nullable() })),
+})
+
+/** A building's paths on each floor, with its entrances, lifts and stairs, for walks inside it. */
+export function loadIndoorPaths(code: string, signal?: AbortSignal): Promise<IndoorPaths> {
+  return until(once(`indoor:${code}`, async () => {
+    const key = `indoor:${code}:${SAVED}`
+    const saved = check(savedIndoor.nullable(), await readSaved(key), `the saved paths of building ${code}`)
+    if (saved) return saved
+    const buildings = await buildingListJson()
+    const building = findBuilding(buildings, code)
+    const graph = await campusGraph(building.venueId)
+    const floors = Object.fromEntries(Object.entries(building.floors).map(([level, floor]) => [level, { name: floor.name, shape: toShape(floor.geometry) }]))
+    const indoor = indoorPaths(graph, { code, floors }, buildingEntrances(graph, building, buildings))
+    void save(key, indoor)
+    return indoor
+  }), signal)
+}
+
+// The base map's vector tiles (OpenFreeMap, OpenStreetMap data), read for their streets.
+const BASE_TILES = 'https://tiles.openfreemap.org/planet'
+const tileJson = z.object({ tiles: z.array(z.string().startsWith('https://').includes('{z}')).min(1) })
+/** The zoom whose tiles have every street and footpath. */
+const STREET_ZOOM = 14
+/** How far past the campus paths streets are kept, in degrees (about 200 m). */
+const STREET_MARGIN = 0.002
+
+/** The streets and footpaths round some points, from the base map's tiles. */
+async function loadStreets(points: LngLat[]): Promise<StreetLine[]> {
+  if (!points.length) return []
+  const { tiles: [template] } = check(tileJson, await getJson(BASE_TILES), 'the base map\'s tile list')
+  const tileX = (lng: number) => Math.floor(((lng + 180) / 360) * 2 ** STREET_ZOOM)
+  const tileY = (lat: number) => {
+    const r = (lat * Math.PI) / 180
+    return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** STREET_ZOOM)
+  }
+  const lngs = points.map((p) => p[0])
+  const lats = points.map((p) => p[1])
+  const [x0, x1] = [tileX(Math.min(...lngs) - STREET_MARGIN), tileX(Math.max(...lngs) + STREET_MARGIN)]
+  const box = { west: Math.min(...lngs) - STREET_MARGIN, east: Math.max(...lngs) + STREET_MARGIN, south: Math.min(...lats) - STREET_MARGIN, north: Math.max(...lats) + STREET_MARGIN }
+  const inBox = ([lng, lat]: LngLat) => lng >= box.west && lng <= box.east && lat >= box.south && lat <= box.north
+  const [y0, y1] = [tileY(Math.max(...lats) + STREET_MARGIN), tileY(Math.min(...lats) - STREET_MARGIN)]
+  const lines: StreetLine[] = []
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+    const url = template.replace('{z}', String(STREET_ZOOM)).replace('{x}', String(x)).replace('{y}', String(y))
+    const response = await fetch(url)
+    if (!response.ok) throw new MapDataError(`Base map tile request failed: ${response.status} for ${url}`)
+    const layer = new VectorTile(new Pbf(new Uint8Array(await response.arrayBuffer()))).layers.transportation
+    if (!layer) continue
+    for (let i = 0; i < layer.length; i++) {
+      const feature = layer.feature(i)
+      // Lines only: squares and platforms are areas.
+      if (feature.type !== 2 || !walkable(feature.properties)) continue
+      const { geometry } = feature.toGeoJSON(x, y, STREET_ZOOM)
+      const parts = geometry.type === 'LineString' ? [geometry.coordinates] : geometry.type === 'MultiLineString' ? geometry.coordinates : []
+      // Each stretch of the line inside the box round the campus.
+      for (const part of parts) {
+        let run: LngLat[] = []
+        for (const [lng, lat] of [...part, [NaN, NaN]]) {
+          if (inBox([lng, lat])) run.push([lng, lat])
+          else {
+            if (run.length > 1) lines.push({ points: run, stairs: feature.properties.subclass === 'steps' })
+            run = []
+          }
+        }
+      }
+    }
+  }
+  return lines
 }
 
 /** Downloads a campus's routing graph. It is large, so it is not kept: callers save only what they find in it. */
@@ -252,7 +337,8 @@ export function loadWalkingPaths(code: string, signal?: AbortSignal): Promise<Wa
     const saved = check(z.object({ building: z.unknown() }).loose().nullable(), await readSaved(`building:${code}:${SAVED}`), `the saved copy of building ${code}`)
     const { venueId } = findBuilding(saved ? [saved.building] : await buildingListJson(), code)
     return once(`walking:${venueId}`, async () => {
-      const key = `walking:${venueId}:${SAVED}`
+      // With the streets (#161): copies saved before them are not read.
+      const key = `walking:${venueId}:streets:${SAVED}`
       const known = check(savedWalking.nullable(), await readSaved(key), `the saved paths of campus ${venueId}`)
       if (known) return known
       const graph = await campusGraph(venueId)
@@ -261,7 +347,15 @@ export function loadWalkingPaths(code: string, signal?: AbortSignal): Promise<Wa
       const buildings = check(z.array(sourcePathBuilding), listed, `the buildings of campus ${venueId}`)
         .filter((b) => !CHILDCARE.test(b.buildingInfo.name))
         .map((b) => ({ code: b.administrativeId, shape: toShape(b.geometry), floors: Object.fromEntries(Object.entries(b.floors).map(([level, floor]) => [level, floor.name])) }))
-      const walking = walkingPaths(graph, buildings)
+      const paths = walkingPaths(graph, buildings)
+      // Without the streets the campus's own paths still make routes, only longer ones:
+      // they are shown, but not saved, so the next visit tries the streets again.
+      const streets = await loadStreets(paths.points).catch((error: unknown) => {
+        console.warn('The streets could not be loaded', error)
+        return null
+      })
+      if (!streets) return paths
+      const walking = withStreets(paths, streets)
       void save(key, walking)
       return walking
     })

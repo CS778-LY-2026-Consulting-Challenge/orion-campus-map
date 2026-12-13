@@ -128,6 +128,29 @@ const SILL = 0.5
 /** A highlighted area on one floor: a polygon (outer ring, then holes) in the building's plan. */
 export type Patch = { f: number; polygon: XY[][] }
 
+/** A walk drawn on floor `f`: its line in the building's plan, and the dashed stretches to and from spots off the paths. */
+export type RouteDrawing = { f: number; line: XY[]; before: [XY, XY] | null; after: [XY, XY] | null }
+
+/** How wide the drawn walk is, in metres. */
+const ROUTE_W = 0.9
+/** Drawn over everything on its floor, so walls never hide where the walk goes. */
+const ROUTE_LAST = 10
+
+/** A circle of radius `r` round a point, as a polygon. */
+function disc([x, y]: XY, r: number, sides = 16): XY[][] {
+  const ring = Array.from({ length: sides + 1 }, (_, i): XY => [x + r * Math.cos((2 * Math.PI * i) / sides), y + r * Math.sin((2 * Math.PI * i) / sides)])
+  return [ring]
+}
+
+/** Dashes `width` wide along a segment: `dash` metres on, as much off. */
+function dashes([a, b]: Segment, width: number, dash: number): XY[][][] {
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1])
+  const along = (t: number): XY => [a[0] + ((b[0] - a[0]) * t) / length, a[1] + ((b[1] - a[1]) * t) / length]
+  const out: XY[][][] = []
+  for (let t = 0; t < length; t += 2 * dash) out.push(strip([along(t), along(Math.min(length, t + dash))], width))
+  return out
+}
+
 
 // ------------------------------------------------------------ the diorama
 
@@ -181,6 +204,8 @@ export class Diorama {
   private matched = new Set<string>()
   private filtering = false
   private selection: { f: number; group: THREE.Group; mats: THREE.MeshStandardMaterial[] } | null = null
+  /** The walk drawn on a floor (setRoute). */
+  private route: { f: number; group: THREE.Group; mats: THREE.MeshBasicMaterial[] } | null = null
   private selected: string | null = null
   /** Each floor's walls read from its floor plan, once they arrive (setPlanWalls). */
   private readonly planWalls = new Map<number, FloorWalls>()
@@ -516,6 +541,7 @@ export class Diorama {
       parts.edge.color.set(on ? PALETTE.edgeCurrent : PALETTE.edgeOther).lerp(this.edgeWhole, roof)
       fade(parts.edge, together(on ? a : inside ? a : Math.min(0.3, a * 2), a))
       if (this.selection?.f === f) for (const m of this.selection.mats) fade(m, solid)
+      if (this.route?.f === f) this.route.group.visible = a > 0.5
     })
     const top = poses[poses.length - 1]
     this.roof.position.z = top.o + STOREY
@@ -593,6 +619,49 @@ export class Diorama {
       this.floors[room.f].group.add(group)
       this.selection = { f: room.f, group, mats: [tile, wall] }
       for (const m of this.selection.mats) fade(m, this.poses[room.f]?.a ?? 1)
+    }
+    this.repaint()
+  }
+
+  /**
+   * Draw a walk on its floor (an indoor route): a band along the line, dashed stretches to and from
+   * spots off the paths, a dark dot where it starts and a green one where it ends. It is drawn over the
+   * floor's walls and furniture. Replaces the walk drawn before; null clears it.
+   */
+  setRoute(route: RouteDrawing | null) {
+    if (this.route) {
+      this.floors[this.route.f].group.remove(this.route.group)
+      this.route.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose())
+      for (const m of this.route.mats) m.dispose()
+      this.route = null
+    }
+    if (route && route.line.length) {
+      const z = TILE_TOP + 0.36
+      const flat = (polys: XY[][][], height: number) => mergeAll(polys.map((poly) => new THREE.ShapeGeometry(shapeOf(poly), 2).translate(0, 0, z + height)))
+      const basic = (colour: string) => new THREE.MeshBasicMaterial({ color: colour, depthTest: false, depthWrite: false, transparent: true })
+      const [band, approach, white, start, end] = [basic(PALETTE.route), basic(PALETTE.routeApproach), basic('#ffffff'), basic(PALETTE.routeStart), basic(PALETTE.route)]
+      const group = new THREE.Group()
+      const line = route.line
+      const first = route.before?.[0] ?? line[0]
+      const last = route.after?.[1] ?? line[line.length - 1]
+      const segments = line.slice(1).map((p, i): Segment => [line[i], p])
+      const parts: [XY[][][], THREE.MeshBasicMaterial, number][] = [
+        // The band, with round joints so its corners have no gaps.
+        [[...segments.map((s) => strip(s, ROUTE_W)), ...line.map((p) => disc(p, ROUTE_W / 2, 10))], band, 0],
+        [[route.before, route.after].flatMap((stretch) => (stretch ? dashes(stretch, ROUTE_W * 0.5, 0.6) : [])), approach, 0],
+        [[disc(first, 1), disc(last, 1)], white, 0.01],
+        [[disc(first, 0.7)], start, 0.02],
+        [[disc(last, 0.7)], end, 0.02],
+      ]
+      parts.forEach(([polys, mat, height], order) => {
+        if (!polys.length) return
+        const m = mesh(flat(polys, height), mat, false)
+        m.renderOrder = ROUTE_LAST + order
+        group.add(m)
+      })
+      this.floors[route.f].group.add(group)
+      group.visible = (this.poses[route.f]?.a ?? 1) > 0.5
+      this.route = { f: route.f, group, mats: [band, approach, white, start, end] }
     }
     this.repaint()
   }

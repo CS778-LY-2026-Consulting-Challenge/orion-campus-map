@@ -366,6 +366,24 @@ it('finds a campus\'s outdoor paths and the entrances on them, for walking route
   })
 })
 
+it('finds a building\'s paths on each floor, with its entrances, for walks inside it', async () => {
+  // Inside building 900 on floor 1 (level 0): from its south entrance north to a point in the middle.
+  const graph = { ...routeGraph(), nodeData: [[-368500000, 1747600500, 0, 0, 1], [-368500800, 1747600500, 0, 0, 0], [-368499500, 1747600500, 0, 0, 0]],
+    edgeData: [[[0, 1], [0, 1, 3000]], [[0, 2], [0, 0, 5000]]] }
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(Response.json(
+    url.includes('/venues') ? [{ ...planVenue(), graphId: 'graph-1' }] : url.includes('/graph') ? [graph] : [{ ...building, anchor: at(174.76005, -36.84995) }]))))
+  const { loadIndoorPaths } = await fresh()
+
+  const indoor = await loadIndoorPaths('900')
+
+  expect(indoor).toEqual({
+    points: [[174.76005, -36.85], [174.76005, -36.84995]],
+    floors: ['900-1', '900-1'],
+    paths: [{ from: 0, to: 1, metres: 5, stairs: false }],
+    places: [{ point: 0, kind: 'entrance', to: null }],
+  })
+})
+
 it('rejects a routing graph in the wrong shape', async () => {
   const campus = { ...planVenue(), graphId: 'graph-1' }
   vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(Response.json(

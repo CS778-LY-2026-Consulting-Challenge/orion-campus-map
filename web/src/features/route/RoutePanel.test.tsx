@@ -34,6 +34,11 @@ it('shows the walk\'s time, length and steps', () => {
   expect(html).toContain('Tap the map again to change the start')
 })
 
+it('names the building the walk goes into, and its floor', () => {
+  const html = renderToStaticMarkup(<RoutePanel to={to} route={{ status: 'ready', result: route }} nameOf={names} onClose={() => {}} onGoInside={() => {}} />)
+  expect(html).toContain('Go inside Test Hall, level 1')
+})
+
 it('says plainly when there is no route, with no steps', () => {
   const html = render({ status: 'ready', result: { found: false, reason: 'not-connected' } })
   expect(html).toContain('No walking route joins that start to the building')

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { LngLat, Shape } from '../shared/types'
 import type { RouteGraph } from './entrances'
-import { describeStep, distance, findRoute, walkingPaths, type PathBuilding, type Route, type WalkingPaths } from './walking'
+import { distance } from './paths'
+import { describeStep, findRoute, walkingPaths, type PathBuilding, type Route, type WalkingPaths } from './walking'
 
 // Made-up paths and buildings near 174.76 E, 36.85 S. No University data is stored here.
 const M_LNG = 1 / (111_320 * Math.cos((36.85 * Math.PI) / 180))
@@ -28,7 +29,7 @@ describe('walkingPaths', () => {
   const building: PathBuilding = { code: '900', shape: box(0, 0, 20, 20), floors: { '0': 'G', '10': '1' } }
   const graph = (barriers: string[], levels: number[], outside: boolean[]): RouteGraph => ({
     nodes: [at(10, 0), at(10, -10), at(40, -10)].map((point, i) => ({ point, level: levels[i] ?? 0, barrier: barriers[i] ?? '' })),
-    edges: [{ from: 0, to: 1, outside: outside[0], stairs: false, metres: 10 }, { from: 1, to: 2, outside: outside[1], stairs: true, metres: 30 }],
+    edges: [{ from: 0, to: 1, outside: outside[0], stairs: false, lift: false, metres: 10 }, { from: 1, to: 2, outside: outside[1], stairs: true, lift: false, metres: 30 }],
   })
 
   it('keeps only the outdoor paths, with the entrances of each building on them', () => {

@@ -23,6 +23,10 @@ export const PALETTE_TOKENS = {
   match: ['--accent-star', '#FED24D'],
   /** Rooms that do not match while the filter is on (#94: the rest fade). */
   dimmed: ['--room-dimmed', '#F3F0F5'],
+  /** A walk inside the building: its band and end, its start, and the dashed approach from a chosen spot. */
+  route: ['--primary', '#1F7A4E'],
+  routeStart: ['--brand-plum', '#351942'],
+  routeApproach: ['--ink-muted', '#6B5B5B'],
 } as const satisfies Record<string, readonly [string, string]>
 
 /** Room colours by kind, from the #112 room tokens. */
