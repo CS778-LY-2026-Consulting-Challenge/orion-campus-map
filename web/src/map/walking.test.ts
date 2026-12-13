@@ -138,6 +138,19 @@ describe('findRoute', () => {
     expect(describeStep(route.steps[0], names)).toBe('Leave Test Hall by its level G entrance')
   })
 
+  it('does not go round by a path\'s end when both ends are on the path', () => {
+    const one = paths([[0, 0], [100, 0]], [[0, 1]], [])
+    const route = found(findRoute(one, { point: at(40, 0), building: null }, { point: at(60, 0), building: null }))
+    expect(route.metres).toBeCloseTo(20, 0)
+  })
+
+  it('counts the stretch on from a path\'s point to the end, so a point reached first is not taken if it leaves further to go', () => {
+    // From S, A is 300 m and B about 316 m; the end is on A–B, 10 m from B.
+    const two = paths([[0, 0], [100, 0], [0, -300]], [[0, 1], [2, 0], [2, 1]], [])
+    const route = found(findRoute(two, { point: at(0, -300), building: null }, { point: at(90, 0), building: null }))
+    expect(route.metres).toBeCloseTo(326, 0)
+  })
+
   it('says so when both ends are in the same building, or the same place', () => {
     expect(findRoute(l, { point: at(100, 70), building: '900' }, hall)).toEqual({ found: false, reason: 'already-there' })
     expect(findRoute(l, { point: at(0, 0), building: null }, { point: at(3, 3), building: null })).toEqual({ found: false, reason: 'already-there' })

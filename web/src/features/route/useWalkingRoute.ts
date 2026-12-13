@@ -38,8 +38,8 @@ export function useWalkingRoute(code: string | null, choice: RouteChoice | null)
   const to = choice?.to ?? null
   return useMemo((): WalkingRoute | null => {
     if (code === null) return null
-    // Paths for a campus already loaded serve the walk while another loads.
-    if (!loaded || loaded.attempt !== attempt) return { status: 'loading' }
+    // Another campus's paths, or a failed load of them, are not this campus's.
+    if (loaded?.code !== code || loaded.attempt !== attempt) return { status: 'loading' }
     const { paths } = loaded
     if (!paths) return { status: 'failed', retry: () => setAttempt((n) => n + 1) }
     return { status: 'ready', result: from && to ? findRoute(paths, from, to) : null }

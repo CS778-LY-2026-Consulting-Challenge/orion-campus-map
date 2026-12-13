@@ -37,6 +37,8 @@ const CAMPUS_NAMES_FROM = 8
 // Zoomed out, the map is a globe in NASA's Blue Marble colours (public domain, credited on the
 // map), which fades into the street map between these zoom levels. Its tiles go to zoom 8.
 const BLUE_MARBLE = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg'
+/** How long the dot keeps following after the locate button, in milliseconds: then GPS and the compass rest. */
+const SENSORS_FOR = 15 * 60_000
 const EARTH_UNTIL = 5
 const STREETS_FROM = 8
 /** Web Mercator stops short of the poles: the whole-earth picture spans these latitudes. */
@@ -95,9 +97,24 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
   const stopHeading = useRef<(() => void) | null>(null)
   const following = useRef(false)
   const [heading, setHeading] = useState<number | null>(null)
-  useEffect(() => () => {
+  // GPS and the compass cost battery: they stop when the page is put away, after a while, and when
+  // the map closes. The dot stays where it was; the locate button starts them again.
+  const stopTimer = useRef(0)
+  const stopSensors = () => {
+    window.clearTimeout(stopTimer.current)
     stopFollowing.current?.()
     stopHeading.current?.()
+    stopFollowing.current = null
+    stopHeading.current = null
+    following.current = false
+  }
+  useEffect(() => {
+    const putAway = () => { if (document.hidden) stopSensors() }
+    document.addEventListener('visibilitychange', putAway)
+    return () => {
+      document.removeEventListener('visibilitychange', putAway)
+      stopSensors()
+    }
   }, [])
   const findMe = () => {
     if (locating?.state === 'finding') return
@@ -109,6 +126,8 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
       following.current = true
       onLocated(located)
       stopFollowing.current ??= followLocation((fix) => latestOnMoved.current(fix))
+      window.clearTimeout(stopTimer.current)
+      stopTimer.current = window.setTimeout(stopSensors, SENSORS_FOR)
       void compass?.then((allowed) => {
         if (!allowed || stopHeading.current) return
         // Small wobbles of the compass are not redrawn.
@@ -433,9 +452,11 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
     map.getSource<maplibregl.GeoJSONSource>('my-location')?.setData(myLocation ? locationFeature(myLocation, heading) : EMPTY)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, myLocation?.point, myLocation?.accuracy, heading])
-  // While following, the map keeps the dot in view as the student walks.
+  // While following, the map keeps the dot in view as the student walks; not for a new request,
+  // which the flight below takes there (an ease started now would end it at once).
+  const flownFor = useRef<number | null>(null)
   useEffect(() => {
-    if (map && myLocation && following.current && !flying.current) map.easeTo({ center: myLocation.point, duration: 600 })
+    if (map && myLocation && following.current && !flying.current && myLocation.asked === flownFor.current) map.easeTo({ center: myLocation.point, duration: 600 })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, myLocation?.point])
   // Moving the map by hand stops it following; the locate button starts it again.
@@ -447,7 +468,11 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
   }, [map])
   useEffect(() => {
     if (!map || located === null || !myLocation) return
-    const landed = () => {
+    flownFor.current = located
+    // Only the flight's own end counts: another move ending meanwhile does not land it.
+    const landed = (event: { locateFlight?: boolean }) => {
+      if (!event.locateFlight) return
+      map.off('moveend', landed)
       flying.current = false
       const next = afterFlight.current
       afterFlight.current = null
@@ -455,13 +480,13 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
     }
     flying.current = true
     afterFlight.current = null
-    map.once('moveend', landed)
+    map.on('moveend', landed)
     // The flight takes longer the further out it starts, up to 4.5 s: MapLibre's own timing would
     // take far longer from the whole world, and its maxDuration jumps instead. MapLibre also jumps
     // where the system asks for reduced motion.
     const zoom = 17.5
     const duration = Math.min(4500, 1200 + Math.abs(zoom - map.getZoom()) * 200)
-    map.flyTo({ center: myLocation.point, zoom, bearing: 0, pitch: 0, curve: 1.42, duration })
+    map.flyTo({ center: myLocation.point, zoom, bearing: 0, pitch: 0, curve: 1.42, duration }, { locateFlight: true })
     return () => { map.off('moveend', landed) }
     // Only a new request flies, not the dot moving.
     // eslint-disable-next-line react-hooks/exhaustive-deps

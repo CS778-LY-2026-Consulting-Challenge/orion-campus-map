@@ -14,7 +14,7 @@ const walk: IndoorRoute = {
 }
 const places = [{ place: 0, label: 'West entrance' }, { place: 1, label: 'Nearest lift' }]
 const empty: IndoorChoice = { floorId: '900-2', from: null, to: null, picking: 'from' }
-const chosen: IndoorChoice = { floorId: '900-2', from: { place: 0, label: 'West entrance' }, to: { floorId: '900-2', shape: null, point: [0, 0], name: 'Study area', room: true, label: 'Study area' }, picking: 'to' }
+const chosen: IndoorChoice = { floorId: '900-2', from: { place: 0, label: 'West entrance' }, to: { kind: 'room', floorId: '900-2', shape: null, point: [0, 0], name: 'Study area', label: 'Study area' }, picking: 'to' }
 const render = (choice: IndoorChoice, route: IndoorRouteView) => renderToStaticMarkup(
   <IndoorRouteSheet choice={choice} floorName="2" route={route} rooms={[room]} onPicking={() => {}} onChoose={() => {}} onSwap={() => {}} onClose={() => {}} />)
 

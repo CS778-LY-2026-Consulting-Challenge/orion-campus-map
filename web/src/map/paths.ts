@@ -81,11 +81,12 @@ function linksOf(network: Network) {
 }
 
 /**
- * The shortest walk along the paths from any source to any target (Dijkstra):
- * its points, and whether each step between them takes stairs. Null when no
- * path joins them.
+ * The shortest walk along the paths from any source to any target (Dijkstra),
+ * each with what it costs to get to it or on from it: its points, whether each
+ * step between them takes stairs, and its whole cost. Null when no path joins
+ * them.
  */
-export function shortest(network: Network, sources: { point: number; cost: number }[], targets: ReadonlySet<number>) {
+function shortest(network: Network, sources: { point: number; cost: number }[], targets: ReadonlyMap<number, number>) {
   const links = linksOf(network)
   const cost = new Map<number, number>()
   const previous = new Map<number, { from: number; stairs: boolean }>()
@@ -97,21 +98,18 @@ export function shortest(network: Network, sources: { point: number; cost: numbe
     }
   }
   const done = new Set<number>()
+  // A target reached first is not the best end while getting on from it costs more than
+  // getting to another: the search goes on until nothing cheaper is left to reach.
+  let best: { point: number; total: number } | null = null
   while (queue.size) {
-    const point = queue.pop()
+    const { point, cost: reached } = queue.pop()
+    if (best && reached >= best.total) break
     if (done.has(point)) continue
     done.add(point)
-    if (targets.has(point)) {
-      const points = [point]
-      const stairs: boolean[] = []
-      for (let step = previous.get(point); step; step = previous.get(step.from)) {
-        points.unshift(step.from)
-        stairs.unshift(step.stairs)
-      }
-      return { points, stairs }
-    }
+    const onward = targets.get(point)
+    if (onward !== undefined && reached + onward < (best?.total ?? Infinity)) best = { point, total: reached + onward }
     for (const link of links.get(point) ?? []) {
-      const c = cost.get(point)! + link.metres
+      const c = reached + link.metres
       if (c < (cost.get(link.to) ?? Infinity)) {
         cost.set(link.to, c)
         previous.set(link.to, { from: point, stairs: link.stairs })
@@ -119,7 +117,42 @@ export function shortest(network: Network, sources: { point: number; cost: numbe
       }
     }
   }
-  return null
+  if (!best) return null
+  const points = [best.point]
+  const stairs: boolean[] = []
+  for (let step = previous.get(best.point); step; step = previous.get(step.from)) {
+    points.unshift(step.from)
+    stairs.unshift(step.stairs)
+  }
+  return { points, stairs, cost: best.total }
+}
+
+/**
+ * How a walk joins the paths at one end: the points it leaves or reaches them
+ * by, each with what the stretch to it costs, and, for an end off the paths'
+ * points, the place on the path it joins at.
+ */
+export type Join = { points: { point: number; cost: number }[]; access: NonNullable<ReturnType<typeof nearestPath>> | null }
+
+/**
+ * The shortest walk between two ends: its line, whether each piece of it takes
+ * stairs, and the paths' points it starts and ends at (null for a walk along
+ * a single path, between two places on it). Null when no path joins them.
+ */
+export function walkBetween(network: Network, start: Join, end: Join) {
+  const walk = shortest(network, start.points, new Map(end.points.map((p) => [p.point, p.cost])))
+  // Two ends on the same path can just walk along it.
+  const along = start.access && end.access && start.access.path === end.access.path ? Math.abs(start.access.t - end.access.t) * start.access.path.metres : Infinity
+  if (start.access && end.access && along <= (walk?.cost ?? Infinity)) {
+    return { line: [start.access.at, end.access.at], stairs: [start.access.path.stairs], first: null, last: null }
+  }
+  if (!walk) return null
+  return {
+    line: [...(start.access ? [start.access.at] : []), ...walk.points.map((p) => network.points[p]), ...(end.access ? [end.access.at] : [])],
+    stairs: [...(start.access ? [start.access.path.stairs] : []), ...walk.stairs, ...(end.access ? [end.access.path.stairs] : [])],
+    first: walk.points[0],
+    last: walk.points[walk.points.length - 1],
+  }
 }
 
 /** A small binary heap of points by cost, cheapest first. */
@@ -138,7 +171,7 @@ class Heap {
       i = up
     }
   }
-  pop(): number {
+  pop(): { point: number; cost: number } {
     const items = this.items
     const top = items[0]
     const last = items.pop()!
@@ -154,7 +187,7 @@ class Heap {
         i = least
       }
     }
-    return top.point
+    return top
   }
 }
 

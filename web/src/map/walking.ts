@@ -5,7 +5,7 @@
 // there is no route, never a straight line.
 import type { LngLat, Shape } from '../shared/types'
 import { ENTRANCE, NEAR, inShape, metres, toOutline, type RouteGraph } from './entrances'
-import { describeLeg, directions, fromPathAt, lineMetres, nearestPath, shortest, type Leg, type Network } from './paths'
+import { describeLeg, directions, fromPathAt, lineMetres, nearestPath, walkBetween, type Leg, type Network } from './paths'
 
 /** A campus's outdoor paths, and the building entrances that open onto them. */
 export type WalkingPaths = Network & {
@@ -99,13 +99,12 @@ export function findRoute(walking: WalkingPaths, from: RouteEnd, to: RouteEnd): 
   const [start, end] = [join(walking, from), join(walking, to)]
   if (!start || !end) return { found: false, reason: 'too-far' }
 
-  const walk = shortest(walking, start.points, new Set(end.points.map((p) => p.point)))
+  const walk = walkBetween(walking, start, end)
   if (!walk) return { found: false, reason: 'not-connected' }
-  const line = [...(start.access ? [start.access.at] : []), ...walk.points.map((p) => walking.points[p]), ...(end.access ? [end.access.at] : [])]
-  const stairs = [...(start.access ? [start.access.path.stairs] : []), ...walk.stairs, ...(end.access ? [end.access.path.stairs] : [])]
-  const last = walk.points[walk.points.length - 1]
+  const { line, stairs, first, last } = walk
   const total = lineMetres(line)
-  const arrival: Step = end.doors.size ? { kind: 'arrive', code: to.building!, floor: end.doors.get(last)! }
+  // An end with entrances joins the paths at one of them, so the walk has its first and last points.
+  const arrival: Step = end.doors.size ? { kind: 'arrive', code: to.building!, floor: end.doors.get(last!)! }
     : to.building !== null ? { kind: 'near', code: to.building } : { kind: 'reach' }
   return {
     found: true,
@@ -115,11 +114,11 @@ export function findRoute(walking: WalkingPaths, from: RouteEnd, to: RouteEnd): 
     metres: total,
     minutes: Math.max(1, Math.round(total / WALK_PER_MINUTE)),
     steps: [
-      ...(start.doors.size ? [{ kind: 'leave' as const, code: from.building!, floor: start.doors.get(walk.points[0])! }] : []),
+      ...(start.doors.size ? [{ kind: 'leave' as const, code: from.building!, floor: start.doors.get(first!)! }] : []),
       ...directions(line, stairs),
       arrival,
     ],
-    end: end.access ? to.point : walking.points[last],
+    end: end.access ? to.point : walking.points[last!],
   }
 }
 

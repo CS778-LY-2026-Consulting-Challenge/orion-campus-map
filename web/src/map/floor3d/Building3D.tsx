@@ -274,14 +274,16 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   // The floor of the walk drawn, if any (see below).
   const routeFloor = route ? floorOf.get(route.floorId) : undefined
   const frameSelection = useEffectEvent(() => {
-    if (!map || !selectedTarget || cameraManuallyMoved.current) return
-    const { f } = selectedTarget
-    const base = flat ? planCam(f) : insideCam(f)
-    // With a walk to the place on its floor, the whole walk is framed.
+    // A walk on its floor is framed whole, with or without a place selected (a walk from the floor's
+    // Directions button, or between two tapped ends, selects none); otherwise the selected place.
+    const f = routeFloor ?? selectedTarget?.f
+    if (!map || f === undefined || cameraManuallyMoved.current) return
     const walk = route && routeFloor === f ? [...route.line, ...(route.before ?? []), ...(route.after ?? [])].map(frame.toLocal) : null
+    if (!walk && !selectedTarget) return
+    const base = flat ? planCam(f) : insideCam(f)
     moveTo({
       ...base,
-      ...(walk ? placeFraming(map, frame, { point: walk[0], polygons: [[walk]] }, base.zoom) : placeFraming(map, frame, selectedTarget, base.zoom + 1.8)),
+      ...(walk ? placeFraming(map, frame, { point: walk[0], polygons: [[walk]] }, base.zoom) : placeFraming(map, frame, selectedTarget!, base.zoom + 1.8)),
       bearing: flat ? 0 : map.getBearing(),
       pitch: flat ? 0 : Math.min(map.getPitch(), INSIDE.pitch),
       elevation: floorPoses(count, f, true, flat)[f].o + TILE_TOP,

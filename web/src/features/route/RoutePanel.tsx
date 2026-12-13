@@ -27,8 +27,10 @@ type Props = {
   onMyLocation: () => void
   onSwap: () => void
   onClose: () => void
-  /** Opens a building in 3D on the floor the walk arrives at; left out where it has no 3D view. */
-  onGoInside?: (code: string, floor: string) => void
+  /** Buildings that open in 3D: only they offer to go inside. */
+  buildingsWith3D: ReadonlySet<string>
+  /** Opens a building in 3D on the floor the walk arrives at. */
+  onGoInside: (code: string, floor: string) => void
 }
 
 const NO_ROUTE: Record<NoRoute['reason'], string> = {
@@ -40,7 +42,7 @@ const NO_ROUTE: Record<NoRoute['reason'], string> = {
 /** A building as the search lists it: code, then name. */
 const listed = (b: CampusBuilding) => `${b.code} · ${b.name}`
 
-export function RoutePanel({ choice, route, buildings, nameOf, onPicking, onChoose, onMyLocation, onSwap, onClose, onGoInside }: Props) {
+export function RoutePanel({ choice, route, buildings, nameOf, onPicking, onChoose, onMyLocation, onSwap, onClose, buildingsWith3D, onGoInside }: Props) {
   const headingRef = useRef<HTMLHeadingElement>(null)
   // The sheet is fixed over the map: focusing its heading must not scroll the page under it.
   useEffect(() => { headingRef.current?.focus({ preventScroll: true }) }, [])
@@ -48,6 +50,10 @@ export function RoutePanel({ choice, route, buildings, nameOf, onPicking, onChoo
   const [search, setSearch] = useState('')
   const result = route.status === 'ready' ? route.result : null
   const ends = [['from', 'Start', choice.from], ['to', 'Destination', choice.to]] as const
+  const choose = (building: CampusBuilding) => {
+    onChoose({ point: building.point, building: building.code, label: building.name })
+    setSearch('')
+  }
   const picking = choice.picking === 'from' ? 'start' : 'destination'
 
   return (
@@ -77,16 +83,25 @@ export function RoutePanel({ choice, route, buildings, nameOf, onPicking, onChoo
       </div>
 
       <div className="route-choose">
-        <p className="route-hint"><span>Choose the {picking}: tap the map, or a building on it.<small>With a keyboard, press Enter on the map to choose its middle.</small></span></p>
+        <p className="route-hint"><span>Choose the {picking}: tap the map or a building on it, or find a building by code or name.<small>With a keyboard, press Enter on the map to choose its middle.</small></span></p>
         <div className="route-choose-row">
           <input type="search" list={listId} value={search} placeholder="Building name or code" aria-label={`Search for a building as the ${picking}`}
+            // A building is chosen from the list, or by its whole code and Enter: a code typed so far
+            // can be the start of a longer one (303, then 303S).
             onChange={(event) => {
               const value = event.target.value
-              const building = buildings.find((b) => listed(b) === value || b.code.toLowerCase() === value.trim().toLowerCase())
+              const building = buildings.find((b) => listed(b) === value)
+              if (building) choose(building)
+              else setSearch(value)
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') return
+              const typed = search.trim().toLowerCase()
+              const building = buildings.find((b) => b.code.toLowerCase() === typed || b.name.toLowerCase() === typed)
               if (building) {
-                onChoose({ point: building.point, building: building.code, label: building.name })
-                setSearch('')
-              } else setSearch(value)
+                event.preventDefault()
+                choose(building)
+              }
             }} />
           <datalist id={listId}>{buildings.map((b) => <option key={b.code} value={listed(b)} />)}</datalist>
           <button type="button" onClick={onMyLocation}><Icon name="locate" size={18} />My location</button>
@@ -110,10 +125,10 @@ export function RoutePanel({ choice, route, buildings, nameOf, onPicking, onChoo
           {result.steps.map((step, i) => <li key={i}>{describeStep(step, nameOf)}</li>)}
         </ol>
       )}
-      {result?.found && onGoInside && (() => {
-        // The last step says which floor the entrance is on.
+      {result?.found && (() => {
+        // The last step says which building and floor the entrance is on.
         const arrive = result.steps[result.steps.length - 1]
-        return arrive.kind === 'arrive' && (
+        return arrive.kind === 'arrive' && buildingsWith3D.has(arrive.code) && (
           <button type="button" className="route-inside" onClick={() => onGoInside(arrive.code, arrive.floor)}>
             <Icon name="floors" size={18} />Go inside {nameOf(arrive.code)}, level {arrive.floor}
           </button>

@@ -285,8 +285,8 @@ function App() {
                 onMyLocation={() => mapRef.current?.findMe()}
                 onSwap={() => setRouteChoice((choice) => choice && { ...choice, from: choice.to, to: choice.from })}
                 onClose={() => setRouteChoice(null)}
+                buildingsWith3D={BUILDINGS_IN_3D}
                 onGoInside={(code, floor) => {
-                  if (!BUILDINGS_IN_3D.has(code)) return
                   // Inside, a room's card offers a walk on that floor from this entrance.
                   clearExploreContext()
                   openBuilding3D(code)
@@ -384,8 +384,8 @@ function App() {
                 // A tap in a room is that room; elsewhere, the spot.
                 const room = location?.roomId ? building?.rooms.find((r) => r.id === location.roomId) : undefined
                 if (location) chooseIndoorEnd(room
-                  ? { floorId: room.floorId, shape: room.shape, point: room.point, name: room.name, room: true, label: room.name }
-                  : { floorId: location.floorId, shape: null, point: location.point, name: 'the spot you chose', room: false, label: 'Spot on the floor' })
+                  ? { kind: 'room', floorId: room.floorId, shape: room.shape, point: room.point, name: room.name, label: room.name }
+                  : { kind: 'spot', floorId: location.floorId, shape: null, point: location.point, name: 'the spot you chose', label: 'Spot on the floor' })
                 return
               }
               if (isEditing) {
@@ -500,8 +500,8 @@ function App() {
                   : undefined}
                 onDirections={() => {
                   const end = details.kind === 'room'
-                    ? { floorId: details.item.floorId, shape: details.item.shape, point: details.item.point, name: details.item.name, room: true, label: details.item.name }
-                    : { floorId: details.item.floorId, shape: null, point: details.item.point, name: details.item.name, room: false, label: details.item.name }
+                    ? { kind: 'room' as const, floorId: details.item.floorId, shape: details.item.shape, point: details.item.point, name: details.item.name, label: details.item.name }
+                    : { kind: 'facility' as const, floorId: details.item.floorId, shape: null, point: details.item.point, name: details.item.name, label: details.item.name }
                   setIndoorChoice({ floorId: end.floorId, from: null, to: end, picking: 'from' })
                 }}
                 onEdit={details.kind === 'facility' && canAddHere ? () => {

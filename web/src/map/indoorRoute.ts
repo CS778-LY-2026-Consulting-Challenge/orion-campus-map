@@ -5,7 +5,7 @@
 // hand. Walks between floors are left out: a route never changes floor.
 import type { LngLat, Shape } from '../shared/types'
 import { NEAR, inShape, metres, toOutline, type Entrance, type RouteGraph } from './entrances'
-import { compassFrom, describeLeg, directions, fromPathAt, lineMetres, nearestPath, shortest, type Compass, type Leg, type Network } from './paths'
+import { compassFrom, describeLeg, directions, fromPathAt, lineMetres, nearestPath, walkBetween, type Compass, type Join, type Leg, type Network } from './paths'
 
 export type PlaceKind = 'entrance' | 'lift' | 'stairs'
 
@@ -95,7 +95,7 @@ function boxAround(shape: Shape) {
  * `places`), or an area: a room (its shape), a facility or a spot tapped on
  * the floor (a point), named for the directions.
  */
-export type IndoorEnd = { place: number } | { floorId: string; shape: Shape | null; point: LngLat; name: string; room: boolean }
+export type IndoorEnd = { place: number } | { kind: 'room' | 'facility' | 'spot'; floorId: string; shape: Shape | null; point: LngLat; name: string }
 
 export type IndoorStep =
   /** Leave a room, or start at a place or a spot. */
@@ -114,21 +114,28 @@ export type IndoorRoute = {
   steps: IndoorStep[]
 }
 
-/** Why there is no route: the paths do not reach one end, a spot is too far from them, or nothing joins the two on this floor. */
-export type NoIndoorRoute = { found: false; reason: 'no-paths' | 'too-far' | 'not-connected' }
-
-/** How a walk joins the paths at one end: the points it can leave or reach, and the stretch from a spot off the paths. */
-type Join = { points: { point: number; cost: number }[]; access: ReturnType<typeof nearestPath> }
+/**
+ * Why there is no route: the paths do not reach a room or facility, a tapped spot is too far from
+ * them, nothing joins the two on this floor, or both ends are the same place.
+ */
+export type NoIndoorRoute = { found: false; reason: 'no-paths' | 'too-far' | 'not-connected' | 'already-there' }
 
 function join(indoor: IndoorPaths, end: IndoorEnd, floorId: string): Join | NoIndoorRoute {
   if ('place' in end) return { points: [{ point: indoor.places[end.place].point, cost: 0 }], access: null }
   // A room the paths enter is left or reached at any of its points.
   const inside = end.shape ? [...indoor.points.keys()].filter((i) => indoor.floors[i] === floorId && inShape(indoor.points[i], end.shape!)) : []
   if (inside.length) return { points: inside.map((point) => ({ point, cost: 0 })), access: null }
+  // A room or facility must be beside a path; a tapped spot may be further off one.
+  const spot = end.kind === 'spot'
   const access = nearestPath(indoor, end.point, (path) => indoor.floors[path.from] === floorId)
-  if (!access) return { found: false, reason: 'no-paths' }
-  if (access.metres > (end.shape ? NEAR_TARGET : MAX_APPROACH)) return { found: false, reason: end.shape ? 'no-paths' : 'too-far' }
+  if (!access || access.metres > (spot ? MAX_APPROACH : NEAR_TARGET)) return { found: false, reason: spot ? 'too-far' : 'no-paths' }
   return { points: fromPathAt(access), access }
+}
+
+/** Whether two ends are the same place: the same entrance, lift or stairs, or the same room, facility or spot. */
+function samePlace(a: IndoorEnd, b: IndoorEnd) {
+  if ('place' in a || 'place' in b) return 'place' in a && 'place' in b && a.place === b.place
+  return a.kind === b.kind && metres(a.point, b.point) < 1
 }
 
 /** The name of a place for the directions, such as 'the west entrance' or 'the lift'. */
@@ -140,14 +147,14 @@ export function placeName(indoor: IndoorPaths, index: number): string {
 
 /** The shortest walk on floor `floorId` between two ends. */
 export function findIndoorRoute(indoor: IndoorPaths, from: IndoorEnd, to: IndoorEnd, floorId: string): IndoorRoute | NoIndoorRoute {
+  if (samePlace(from, to)) return { found: false, reason: 'already-there' }
   const start = join(indoor, from, floorId)
   if ('found' in start) return start
   const end = join(indoor, to, floorId)
   if ('found' in end) return end
-  const walk = shortest(indoor, start.points, new Set(end.points.map((p) => p.point)))
+  const walk = walkBetween(indoor, start, end)
   if (!walk) return { found: false, reason: 'not-connected' }
-  const line = [...(start.access ? [start.access.at] : []), ...walk.points.map((p) => indoor.points[p]), ...(end.access ? [end.access.at] : [])]
-  const stairs = [...(start.access ? [start.access.path.stairs] : []), ...walk.stairs, ...(end.access ? [end.access.path.stairs] : [])]
+  const { line, stairs } = walk
   const off = (end: IndoorEnd, access: Join['access']) => access && 'point' in end && !end.shape && access.metres > 1 ? access : null
   const before = off(from, start.access)
   const after = off(to, end.access)
@@ -160,7 +167,7 @@ export function findIndoorRoute(indoor: IndoorPaths, from: IndoorEnd, to: Indoor
     after: after && 'point' in to ? [after.at, to.point] : null,
     metres: lineMetres(line),
     steps: [
-      { kind: 'from', name: name(from), room: 'room' in from && from.room },
+      { kind: 'from', name: name(from), room: 'kind' in from && from.kind === 'room' },
       ...directions(line, stairs),
       { kind: 'reach', name: name(to) },
     ],

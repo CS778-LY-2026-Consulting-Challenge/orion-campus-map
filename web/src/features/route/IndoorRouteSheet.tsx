@@ -26,9 +26,10 @@ type Props = {
 }
 
 const NO_ROUTE: Record<NoIndoorRoute['reason'], string> = {
-  'no-paths': 'The map has no paths into that room.',
+  'no-paths': 'The map has no paths to that room or facility.',
   'too-far': 'That spot is too far from the paths on this floor. Tap nearer a corridor.',
   'not-connected': 'No path on this floor joins the two. One of them may be reached from another floor.',
+  'already-there': 'The start and the destination are the same place.',
 }
 
 /** A room as the search lists it: code, then name. */
@@ -44,6 +45,10 @@ export function IndoorRouteSheet({ choice, floorName, route, rooms, onPicking, o
   const ends = [['from', 'Start', choice.from], ['to', 'Destination', choice.to]] as const
   const picking = choice.picking === 'from' ? 'start' : 'destination'
   const current = choice[choice.picking]
+  const choose = (room: Room) => {
+    onChoose({ kind: 'room', floorId: room.floorId, shape: room.shape, point: room.point, name: room.name, label: room.name })
+    setSearch('')
+  }
 
   return (
     <section className="place-sheet indoor-route-sheet" aria-label={`Directions on floor ${floorName}`}
@@ -76,13 +81,22 @@ export function IndoorRouteSheet({ choice, floorName, route, rooms, onPicking, o
           <p className="route-hint"><span>Choose the {picking}: tap a room or a spot on the floor, or pick one below.</span></p>
           <div className="route-choose-row">
             <input type="search" list={listId} value={search} placeholder="Room code or name" aria-label={`Search for a room as the ${picking}`}
+              // A room is chosen from the list, or by its whole code and Enter: a code typed so far
+              // can be the start of a longer one (G01, then G010).
               onChange={(event) => {
                 const value = event.target.value
-                const room = rooms.find((r) => r.shape && (listed(r) === value || r.code?.toLowerCase() === value.trim().toLowerCase()))
+                const room = rooms.find((r) => r.shape && listed(r) === value)
+                if (room) choose(room)
+                else setSearch(value)
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter') return
+                const typed = search.trim().toLowerCase()
+                const room = rooms.find((r) => r.shape && (r.code?.toLowerCase() === typed || r.name.toLowerCase() === typed))
                 if (room) {
-                  onChoose({ floorId: room.floorId, shape: room.shape, point: room.point, name: room.name, room: true, label: room.name })
-                  setSearch('')
-                } else setSearch(value)
+                  event.preventDefault()
+                  choose(room)
+                }
               }} />
             <datalist id={listId}>{rooms.filter((r) => r.shape).map((r) => <option key={r.id} value={listed(r)} />)}</datalist>
           </div>

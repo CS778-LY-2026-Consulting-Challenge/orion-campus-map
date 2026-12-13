@@ -25,8 +25,8 @@ const graph: RouteGraph = {
   edges: edges.map(([from, to, kind]) => ({ from, to, outside: kind === 'outside', lift: kind === 'lift', stairs: kind === 'stairs', metres: Math.hypot(nodes[to][0] - nodes[from][0], nodes[to][1] - nodes[from][1]) })),
 }
 const indoor = indoorPaths(graph, building, [{ level: 0, point: at(0, 10), to: null }])
-const roomA: IndoorEnd = { floorId: '900-G', shape: box(25, 18, 35, 26), point: at(30, 22), name: 'Room A', room: true }
-const spot = (x: number, y: number): IndoorEnd => ({ floorId: '900-G', shape: null, point: at(x, y), name: 'the spot you chose', room: false })
+const roomA: IndoorEnd = { kind: 'room', floorId: '900-G', shape: box(25, 18, 35, 26), point: at(30, 22), name: 'Room A' }
+const spot = (x: number, y: number): IndoorEnd => ({ kind: 'spot', floorId: '900-G', shape: null, point: at(x, y), name: 'the spot you chose' })
 const found = (route: ReturnType<typeof findIndoorRoute>): IndoorRoute => {
   if (!route.found) throw new Error(`No route: ${route.reason}`)
   return route
@@ -82,7 +82,7 @@ describe('findIndoorRoute', () => {
   })
 
   it('walks to a facility, to the path nearest it', () => {
-    const printer: IndoorEnd = { floorId: G, shape: null, point: at(31, 12), name: 'the printer', room: false }
+    const printer: IndoorEnd = { kind: 'facility', floorId: G, shape: null, point: at(31, 12), name: 'the printer' }
     const route = found(findIndoorRoute(indoor, { place: place('lift', G) }, printer, G))
 
     expect(route.after).toEqual([route.line.at(-1), at(31, 12)])
@@ -90,18 +90,33 @@ describe('findIndoorRoute', () => {
     expect(words(route).at(-1)).toBe('Arrive at the printer')
   })
 
+  it('says so when both ends are the same room', () => {
+    expect(findIndoorRoute(indoor, roomA, { ...roomA }, G)).toEqual({ found: false, reason: 'already-there' })
+  })
+
+  it('holds a facility to the paths beside it, not to how far a tapped spot may be', () => {
+    const off: IndoorEnd = { kind: 'facility', floorId: G, shape: null, point: at(20, 22), name: 'the printer' }
+    expect(findIndoorRoute(indoor, { place: place('entrance', G) }, off, G)).toEqual({ found: false, reason: 'no-paths' })
+    expect(findIndoorRoute(indoor, { place: place('entrance', G) }, { ...off, kind: 'spot' }, G).found).toBe(true)
+  })
+
+  it('walks straight along a corridor between two spots on it', () => {
+    const route = found(findIndoorRoute(indoor, spot(12, 10), spot(18, 10), G))
+    expect(route.metres).toBeCloseTo(6, 0)
+  })
+
   it('never changes floor', () => {
     expect(findIndoorRoute(indoor, { place: place('lift', '900-1') }, roomA, G)).toEqual({ found: false, reason: 'not-connected' })
   })
 
   it('finds no route where nothing joins the two on the floor', () => {
-    const store: IndoorEnd = { floorId: G, shape: box(36, 0, 40, 8), point: at(38, 4), name: 'Store', room: true }
+    const store: IndoorEnd = { kind: 'room', floorId: G, shape: box(36, 0, 40, 8), point: at(38, 4), name: 'Store' }
 
     expect(findIndoorRoute(indoor, { place: place('entrance', G) }, store, G)).toEqual({ found: false, reason: 'not-connected' })
   })
 
   it('finds no route to a place the paths do not reach, or from a spot far from them', () => {
-    const far: IndoorEnd = { floorId: '900-1', shape: box(30, 25, 40, 30), point: at(35, 28), name: 'Room B', room: true }
+    const far: IndoorEnd = { kind: 'room', floorId: '900-1', shape: box(30, 25, 40, 30), point: at(35, 28), name: 'Room B' }
     expect(findIndoorRoute(indoor, { place: place('lift', '900-1') }, far, '900-1')).toEqual({ found: false, reason: 'no-paths' })
     expect(findIndoorRoute(indoor, spot(2, 28), roomA, G)).toEqual({ found: false, reason: 'too-far' })
   })
