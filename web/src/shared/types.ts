@@ -128,6 +128,10 @@ export const facilitySchema = z.object({
    */
   version: z.number().int().min(1),
   state: facilityStateSchema,
+  /** A student added it and the team has not checked it yet (#305). Missing on older APIs. */
+  unconfirmed: z.boolean().optional(),
+  /** How many corrections and removal requests wait for the team's check; the old values show until then. Missing on older APIs. */
+  waitingChanges: z.number().int().min(0).optional(),
 }).refine(({ quantity, state }) => state.condition !== 'partial' || (
   state.presence === 'present' && state.workingCount != null && state.faultyCount !== null
   && state.workingCount < quantity && state.workingCount + state.faultyCount <= quantity
@@ -182,10 +186,10 @@ export const stateChangeSchema = z.discriminatedUnion('condition', [
 ])
 export type StateChange = z.infer<typeof stateChangeSchema>
 
-/** Total and location are corrected in one save; a changed total needs a fresh report. */
 /**
- * A correction from Edit information (#261). The name changes only for an Other
- * facility; empty details clear them.
+ * A correction from Edit information (#261), sent as one change for the team to
+ * check (#305). The name changes only for an Other facility; empty details
+ * clear them. An approved new total needs a fresh report.
  */
 export const facilityEditSchema = z.object({
   quantity: newFacilitySchema.shape.quantity, floorId: z.string(), roomId: z.string().nullable(), point: lngLatSchema,
@@ -193,14 +197,26 @@ export const facilityEditSchema = z.object({
 })
 export type FacilityEdit = z.infer<typeof facilityEditSchema>
 
-/** The server's answer to a removal. */
-export const removalReceiptSchema = z.object({
+/** What a lasting change does: a new facility, a correction, or a removal (#305). */
+const lastingChangeKindSchema = z.enum(['added', 'edited', 'removed'])
+
+/** A lasting change waiting for the team's check (#306), with the facility as everyone sees it now. */
+export const waitingChangeSchema = z.object({
   id: z.string(),
-  removed: z.literal(true),
-  removedAt: z.iso.datetime(),
-  version: z.number().int().min(1),
+  kind: lastingChangeKindSchema,
+  /** UTC time the student sent it, as an ISO string. */
+  at: z.iso.datetime(),
+  facility: facilitySchema,
+  /** What a correction would change; null in it means that value stays. Null for an addition or a removal. */
+  proposed: z.object({
+    quantity: z.number().int().min(1).nullable(),
+    place: z.object({ floorId: z.string(), roomId: z.string().nullable(), point: lngLatSchema }).nullable(),
+    name: z.string().nullable(),
+    /** Empty clears the details. */
+    details: z.string().nullable(),
+  }).nullable(),
 })
-export type RemovalReceipt = z.infer<typeof removalReceiptSchema>
+export type WaitingChange = z.infer<typeof waitingChangeSchema>
 
 const stateValuesSchema = facilityStateSchema.pick({ condition: true, presence: true, faultyCount: true, workingCount: true })
 
@@ -209,8 +225,14 @@ export const facilityUpdateSchema = z.object({
   id: z.string(),
   facilityId: z.string(),
   facilityName: z.string(),
-  /** An undo restores the values from before the update it undoes. */
-  kind: z.enum(['added', 'state', 'moved', 'edited', 'removed', 'undo']),
+  /**
+   * An undo restores the values from before the update it undoes. Approved and
+   * rejected are the team's decisions on a lasting change (#306); moved, edited
+   * and removed were saved before such changes waited for a check.
+   */
+  kind: z.enum(['added', 'state', 'moved', 'edited', 'removed', 'undo', 'approved', 'rejected']),
+  /** What the decided change does; null for other updates. Missing on older APIs. */
+  change: lastingChangeKindSchema.nullable().optional(),
   /** Null for a newly added facility. */
   previous: stateValuesSchema.nullable(),
   /** Null when a facility is removed, or its addition undone, which takes it off the map for everyone. */

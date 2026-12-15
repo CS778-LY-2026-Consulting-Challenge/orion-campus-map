@@ -19,6 +19,8 @@ import { NO_FILTER, type FilterChoice } from './features/filter/filter'
 import { useAddFacilityFlow } from './features/add/useAddFacilityFlow'
 import { AddLocationSheet, type AddEntry } from './features/add/AddLocationSheet'
 import { ContributionCelebration } from './features/contributions/ContributionCelebration'
+import { TeamAlert } from './features/team/TeamAlert'
+import { useTeamCheck } from './features/team/useTeamCheck'
 import { EditFacilitySheet } from './features/places/EditFacilitySheet'
 import { RoutePanel } from './features/route/RoutePanel'
 import { useWalkingRoute, type ChosenEnd, type RouteChoice } from './features/route/useWalkingRoute'
@@ -48,6 +50,14 @@ function App() {
   const [pilotFailed, setPilotFailed] = useState(false)
   // A room found by search, opened once its building has loaded.
   const pendingRoom = useRef<string | null>(null)
+  // The team's check of waiting changes (#306). Opening or closing its screen counts as having seen what arrived.
+  const team = useTeamCheck(pilot?.building.id ?? null)
+  const { clearArrived } = team
+  const [teamOpen, setTeamOpen] = useState(false)
+  const showTeam = useCallback((show: boolean) => {
+    setTeamOpen(show)
+    clearArrived()
+  }, [clearArrived])
   // Where the outdoor map was, so back from 3D returns to the same place (#126).
   const [view, setView] = useState<CampusView>(START_VIEW)
   const mapRef = useRef<CampusMapHandle>(null)
@@ -88,7 +98,7 @@ function App() {
     const show = shownFloor?.key === indoorKey ? shownFloor : { floorId: walked.floorId, request: 0 }
     return { legs: indoorLine.legs, before: indoorLine.before, after: indoorLine.after, show }
   }, [indoorLine, indoorKey, shownFloor])
-  // A short thanks after a facility is added, moved or removed.
+  // A short answer after a change is sent for a check.
   const [notice, setNotice] = useState<string | null>(null)
   const [celebration, setCelebration] = useState<{ id: number; kind: 'added' | 'updated' } | null>(null)
   const celebrationId = useRef(0)
@@ -311,6 +321,7 @@ function App() {
             onOpen3D={browseBuilding3D}
             onSearchBuilding={(code) => { selectBuilding(code); mapRef.current?.focusBuilding(code) }}
             pilot={pilot} pilotFailed={pilotFailed}
+            team={team} teamOpen={teamOpen} onTeamOpen={showTeam}
             onOpenRoom={(roomId) => {
               clearExploreContext()
               pendingRoom.current = roomId
@@ -447,18 +458,14 @@ function App() {
                 onSave={async (values, version, requestId) => {
                   await shared.edit(editingFacility.id, version, values, requestId)
                   setEditing(null)
-                  setNotice(values.quantity !== editingFacility.quantity ? 'Total corrected. Please report usage again.' : 'Information updated. Thanks!')
+                  setNotice('Sent, thanks! The current information stays until the team approves your change.')
                   setPlace({ selection: { kind: 'facility', id: editingFacility.id }, showDetails: true })
                 }}
                 onRemove={async (version, requestId) => {
                   await shared.remove(editingFacility.id, version, requestId)
-                  clearExploreContext()
-                  setCategoryHighlights([])
-                  setReturnRoom(null)
-                  overviewFocus.current = 'any'
-                  setPlace(null)
                   setEditing(null)
-                  setNotice('Removed. The map and lists no longer show it. The team can undo a mistaken removal.')
+                  setNotice('Sent, thanks! It stays on the map until the team approves your request.')
+                  setPlace({ selection: { kind: 'facility', id: editingFacility.id }, showDetails: true })
                 }}>
                 {mapActions}
               </EditFacilitySheet>
@@ -531,6 +538,11 @@ function App() {
       )}
       {celebration && open !== null && <ContributionCelebration key={celebration.id} kind={celebration.kind} onDone={finishCelebration} />}
       {notice && open !== null && <p className="add-success" role="status">{notice}</p>}
+      <TeamAlert arrived={teamOpen ? 0 : team.arrived} onDismiss={clearArrived}
+        onReview={() => {
+          if (open !== null) close3D()
+          showTeam(true)
+        }} />
       {open !== null && entryStage !== 'visible' && (
         <BuildingTransition failed={buildingError} revealing={entryStage === 'revealing'} onBack={close3D} />
       )}

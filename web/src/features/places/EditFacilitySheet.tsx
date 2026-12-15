@@ -7,6 +7,12 @@ import { describeLocation, placesPin } from '../add/location'
 import { otherFacilityNames } from '../add/form'
 import { RemoveFacilitySheet } from './RemoveFacilitySheet'
 
+/** The server would have nothing to send to the team. */
+const isUnchanged = (facility: Facility, edit: FacilityEdit) =>
+  edit.quantity === facility.quantity && edit.name === facility.name && edit.details === (facility.details ?? '')
+  && edit.floorId === facility.floorId && edit.roomId === facility.roomId
+  && edit.point[0] === facility.point[0] && edit.point[1] === facility.point[1]
+
 type Submission = { values: FacilityEdit; version: number; requestId: string }
 type Props = {
   building: BuildingData
@@ -25,7 +31,10 @@ type Props = {
   children?: ReactNode
 }
 
-/** One draft and one save for the total, location, name and details; returning from the map keeps the draft. */
+/**
+ * One draft and one change for the total, location, name and details; returning
+ * from the map keeps the draft. The change waits for the team's check (#305).
+ */
 export function EditFacilitySheet({ building, facility, facilities, location, picking, onStartPicking, onFinishPicking, onCancelPicking,
   onLockChange, onSave, onRemove, onClose, children }: Props) {
   const sheet = useSheetViewport()
@@ -46,6 +55,7 @@ export function EditFacilitySheet({ building, facility, facilities, location, pi
   useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [picking])
   const locked = saving || pending !== null
   const shown = pending?.values ?? location ?? facility
+  const waiting = facility.waitingChanges ?? 0
   const changedQuantity = Number(quantity) !== facility.quantity
 
   const save = async () => {
@@ -60,6 +70,7 @@ export function EditFacilitySheet({ building, facility, facilities, location, pi
           : `Enter a whole number from 1 to ${MAX_QUANTITY}.`)
         return
       }
+      if (isUnchanged(facility, parsed.data)) { setError('Nothing is changed yet.'); return }
       submission = { values: parsed.data, version: seenVersion ?? facility.version, requestId: newRequestId() }
       setPending(submission)
     }
@@ -71,7 +82,7 @@ export function EditFacilitySheet({ building, facility, facilities, location, pi
     } catch (cause) {
       if (!(cause instanceof ApiError)) throw cause
       if (canRetry(cause)) {
-        setError('Could not confirm the save. Your changes are kept; retry sends them once.')
+        setError('Could not confirm that it was sent. Your changes are kept; retry sends them once.')
       } else {
         setPending(null)
         setSeenVersion(null)
@@ -123,15 +134,16 @@ export function EditFacilitySheet({ building, facility, facilities, location, pi
           <p className="state-update-note">Correct the recorded total here. If some are missing today, report usage instead.</p>
           <div className="facility-edit-location"><span>Location</span><strong>{describeLocation(building, shown)}</strong>
             <button type="button" disabled={locked} onClick={() => { previousLocation.current = location; onStartPicking() }}><Icon name="present" size={17} />Change location</button></div>
-          {changedQuantity && <p className="facility-edit-warning">Changing the total resets the current usage to not checked. Earlier reports stay in the history.</p>}
+          {changedQuantity && <p className="facility-edit-warning">If the team approves a new total, the current usage goes back to not checked. Earlier reports stay in the history.</p>}
+          <p className="state-update-note">The team checks each change. Everyone keeps seeing the current information until then.{waiting > 0 && ` ${waiting === 1 ? 'Another change is' : `${waiting} other changes are`} already waiting; yours is checked as well.`}</p>
           {error && <p role="alert" className="facility-task-error">{error}</p>}
-          <p className="state-update-status" role="status">{saving && 'Saving changes…'}</p>
+          <p className="state-update-status" role="status">{saving && 'Sending your change…'}</p>
           {onRemove && <div className="facility-edit-removal">
-            <button ref={deleteButton} type="button" disabled={locked} onClick={() => setConfirmingRemoval(true)}>Delete record</button>
-            <small>Remove this entire record from the map.</small>
+            <button ref={deleteButton} type="button" disabled={locked} onClick={() => setConfirmingRemoval(true)}>Ask to remove this record</button>
+            <small>It leaves the map once the team agrees.</small>
           </div>}
         </div>
-        <footer className="facility-task-actions"><button type="submit" disabled={saving}>{saving ? 'Saving…' : pending ? 'Retry saving' : 'Save changes'}</button></footer>
+        <footer className="facility-task-actions"><button type="submit" disabled={saving}>{saving ? 'Sending…' : pending ? 'Retry sending' : 'Send for a check'}</button></footer>
       </form>}
       {children}
     </section>

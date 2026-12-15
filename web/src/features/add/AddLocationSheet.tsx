@@ -171,6 +171,7 @@ export function AddLocationSheet({ building, location, entry, facilities, onClos
               <span>These are a different group. Add them as a new record.</span>
             </label>
           </div>}
+          <p className="add-help">Everyone sees it at once, marked Unconfirmed until the team checks it.</p>
           {error && <p className="add-error" role="alert">{error}</p>}
           <div className="add-actions">
             <button className="add-primary" type="submit" disabled={saving || !shownLocation || (related.length > 0 && !separate && !pending)}>

@@ -220,6 +220,11 @@
 .place-return { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--primary); font-size: 12px !important; margin-bottom: 8px; }
 .place-heading-back { display: none; }
 .room-facility-updated { font-size: 11px; color: var(--ink-muted); }
+/* Added by a student and not checked by the team yet (#305). */
+.room-facility-name .facility-unconfirmed, .explore-results .facility-unconfirmed { justify-self: start; width: max-content; padding: 1px 7px; border: 1px dotted currentColor; border-radius: var(--radius-pill); color: var(--state-uncertain-ink); font-size: 11px; font-weight: 700; }
+.facility-check-note { display: grid; gap: 6px; margin-top: 12px; padding: 10px 12px; border: 1px dotted var(--state-uncertain-ink); border-radius: 12px; color: var(--ink); font-size: 12px; line-height: 1.5; }
+.facility-check-note p { margin: 0; }
+.facility-check-note strong { display: block; color: var(--state-uncertain-ink); font-size: 13px; }
  .facility-category-rows button[aria-pressed="true"] { background: var(--state-working-card); border-radius: 12px; }
 .facility-category-rows button { padding-inline: 8px; }
 .facility-category-total { display: grid; place-items: center; min-width: 28px; height: 28px; border-radius: 8px; background: var(--state-unknown-card); color: var(--primary); font-size: 14px; font-weight: 800; }

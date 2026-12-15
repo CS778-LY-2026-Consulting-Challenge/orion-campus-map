@@ -7,14 +7,13 @@ import {
   facilitySchema,
   facilityTypeSchema,
   facilityUpdateSchema,
-  removalReceiptSchema,
+  waitingChangeSchema,
   type Facility,
   type FacilityEdit,
   type FacilityUpdate,
   type NewFacility,
-  type PickedLocation,
-  type RemovalReceipt,
   type StateChange,
+  type WaitingChange,
 } from '../shared/types'
 
 /** Empty in local development, where Vite forwards /api to the C# API. */
@@ -150,25 +149,43 @@ export async function updateFacilityState(facilityId: string, version: number, c
   return responseFacilitySchema.parse(body)
 }
 
-/** Corrects where a facility is recorded, in its building (#261). Its state and report time stay as they are. */
-export async function moveFacility(facilityId: string, version: number, location: PickedLocation, requestId: string): Promise<Facility> {
-  const body = await request(`${facilityPath(facilityId)}/location`, sendJson('PATCH', location, requestId, version))
-  return responseFacilitySchema.parse(body)
-}
+/**
+ * A correction or a removal waits for the team's check (#305). The app says it
+ * knows that; the server refuses one from a page that would call it done.
+ */
+const waitingPath = (facilityId: string) => `${facilityPath(facilityId)}?waits=true`
 
-/** Corrects the total, location, name and details together, preserving the event history. */
+/** Sends a correction of the total, location, name and details. Returns the facility as everyone still sees it. */
 export async function editFacility(facilityId: string, version: number, edit: FacilityEdit, requestId: string): Promise<Facility> {
-  return responseFacilitySchema.parse(await request(facilityPath(facilityId), sendJson('PATCH', edit, requestId, version)))
+  return responseFacilitySchema.parse(await request(waitingPath(facilityId), sendJson('PATCH', edit, requestId, version)))
 }
 
-/** Takes a whole group off the map for everyone, such as one added by mistake. The team can undo it (#148). */
-export async function removeFacility(facilityId: string, version: number, requestId: string): Promise<RemovalReceipt> {
-  const body = await request(facilityPath(facilityId), {
+/** Asks to take a whole group off the map, such as one that is gone for good. Returns the facility as everyone still sees it. */
+export async function removeFacility(facilityId: string, version: number, requestId: string): Promise<Facility> {
+  const body = await request(waitingPath(facilityId), {
     method: 'DELETE',
     headers: saveHeaders(requestId, version),
     signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
   })
-  return removalReceiptSchema.parse(body)
+  return responseFacilitySchema.parse(body)
+}
+
+/** The building's changes waiting for a check, the longest waiting first, for the team (#306). */
+export async function listWaitingChanges(buildingId: string, passphrase: string): Promise<WaitingChange[]> {
+  const body = await request(`/api/waiting-changes?building=${encodeURIComponent(buildingId)}`, { headers: teamHeaders(passphrase) })
+  return z.array(waitingChangeSchema.extend({ facility: responseFacilitySchema })).parse(body)
+}
+
+/**
+ * Approves or rejects a waiting change for everyone (#306). Sends the version
+ * of the facility the team saw; refused with status 412 if it changed since,
+ * and with 409 when someone else already decided.
+ */
+export async function decideChange(change: WaitingChange, decision: 'approve' | 'reject', passphrase: string): Promise<void> {
+  await request(`/api/waiting-changes/${encodeURIComponent(change.id)}/${decision}`, {
+    method: 'POST',
+    headers: { ...teamHeaders(passphrase), 'If-Match': `"${change.facility.version}"` },
+  })
 }
 
 /** The building's recent updates, newest first, for the team (#148). */

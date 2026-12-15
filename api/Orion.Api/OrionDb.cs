@@ -8,6 +8,7 @@ public class OrionDb(DbContextOptions<OrionDb> options) : DbContext(options)
 {
     public DbSet<Facility> Facilities => Set<Facility>();
     public DbSet<FacilityEvent> FacilityEvents => Set<FacilityEvent>();
+    public DbSet<LastingChange> LastingChanges => Set<LastingChange>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -28,6 +29,16 @@ public class OrionDb(DbContextOptions<OrionDb> options) : DbContext(options)
             // A save is recorded at most once, however often it is retried.
             e.HasIndex(x => x.RequestId).IsUnique();
             e.Property(x => x.RequestFingerprint).HasMaxLength(64);
+        });
+
+        model.Entity<LastingChange>(change =>
+        {
+            change.HasOne(c => c.Facility).WithMany(f => f.Changes);
+            change.HasIndex(c => c.RequestId).IsUnique();
+            change.Property(c => c.RequestFingerprint).HasMaxLength(64);
+            change.Property(c => c.Name).HasMaxLength(60);
+            change.Property(c => c.Details).HasMaxLength(200);
+            change.Ignore(c => c.IsEmpty);
         });
     }
 }

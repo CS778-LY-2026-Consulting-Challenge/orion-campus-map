@@ -1,11 +1,20 @@
 import { roomWayfinding } from '../../shared/roomPresentation'
 import { useNow } from './useNow'
 import { Icon } from '../../shared/brand'
-import type { Building } from '../../shared/types'
+import type { Building, Facility } from '../../shared/types'
 import type { PlaceDetails } from './placeDetails'
 import { reportSummary, updatedLabel } from './updateChoices'
 import { markerState, markerStateIcons } from '../../map/floor3d/facilityState'
 import { facilityReviewReason } from './facilityReview'
+
+/** What the team has not checked yet: the facility itself, or changes to it (#305). */
+function FacilityCheckNote({ facility: { unconfirmed, waitingChanges = 0 } }: { facility: Facility }) {
+  if (!unconfirmed && waitingChanges === 0) return null
+  return <div className="facility-check-note">
+    {unconfirmed && <p><strong>Unconfirmed</strong> A student added this. The team has not checked it yet.</p>}
+    {waitingChanges > 0 && <p><strong>{waitingChanges === 1 ? '1 change is' : `${waitingChanges} changes are`} waiting for a check</strong> This shows the current information until the team approves.</p>}
+  </div>
+}
 
 export function PlaceCardContent({ details, building, typeLabel, expanded }: {
   details: PlaceDetails
@@ -40,6 +49,7 @@ export function PlaceCardContent({ details, building, typeLabel, expanded }: {
           {state?.updatedAt && <small><time dateTime={state.updatedAt}>{updatedLabel(state.updatedAt, now)}</time>{review === 'overdue' && ' · Needs update'}</small>}
         </div>
       </div>}
+      {details.kind === 'facility' && <FacilityCheckNote facility={details.item} />}
       {(item.details !== null || details.kind === 'room') && <p className="place-description">
         {item.details ?? 'No details recorded yet.'}
       </p>}
