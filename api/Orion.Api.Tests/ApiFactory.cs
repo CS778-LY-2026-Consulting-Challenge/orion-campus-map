@@ -63,6 +63,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // All the tests share one address, so the normal limits would refuse later tests.
         builder.UseSetting("RateLimits:WritesPerMinute", "10000");
         builder.UseSetting("RateLimits:TeamPerMinute", "10000");
+        builder.UseSetting("RateLimits:CountsPerMinute", "10000");
     }
 
     /// <summary>Deletes every facility and event, after checking the API uses the database made for this run.</summary>
@@ -72,6 +73,6 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<OrionDb>();
         if (new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString()).Database != databaseName)
             throw new InvalidOperationException("The API is not using the database made for the tests.");
-        await db.Database.ExecuteSqlRawAsync("""TRUNCATE "Confirmations", "FacilityEvents", "LastingChanges", "Facilities" RESTART IDENTITY""");
+        await db.Database.ExecuteSqlRawAsync("""TRUNCATE "ReportCounts", "Confirmations", "FacilityEvents", "LastingChanges", "Facilities" RESTART IDENTITY""");
     }
 }

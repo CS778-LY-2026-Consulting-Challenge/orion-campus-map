@@ -101,6 +101,12 @@ namespace Orion.Api.Migrations
                     b.Property<string>("RoomId")
                         .HasColumnType("text");
 
+                    b.Property<int>("Seen")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Thanks")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasColumnType("text");
@@ -334,6 +340,28 @@ namespace Orion.Api.Migrations
                     b.ToTable("LastingChanges");
                 });
 
+            modelBuilder.Entity("Orion.Api.Facilities.ReportCount", b =>
+                {
+                    b.Property<Guid>("FacilityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ReportVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Confirmations")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Seen")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Thanks")
+                        .HasColumnType("integer");
+
+                    b.HasKey("FacilityId", "ReportVersion");
+
+                    b.ToTable("ReportCounts");
+                });
+
             modelBuilder.Entity("Orion.Api.Facilities.Confirmation", b =>
                 {
                     b.HasOne("Orion.Api.Facilities.Facility", null)
@@ -369,6 +397,15 @@ namespace Orion.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("Facility");
+                });
+
+            modelBuilder.Entity("Orion.Api.Facilities.ReportCount", b =>
+                {
+                    b.HasOne("Orion.Api.Facilities.Facility", null)
+                        .WithMany()
+                        .HasForeignKey("FacilityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Orion.Api.Facilities.Facility", b =>

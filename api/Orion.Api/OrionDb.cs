@@ -10,6 +10,7 @@ public class OrionDb(DbContextOptions<OrionDb> options) : DbContext(options)
     public DbSet<FacilityEvent> FacilityEvents => Set<FacilityEvent>();
     public DbSet<LastingChange> LastingChanges => Set<LastingChange>();
     public DbSet<Confirmation> Confirmations => Set<Confirmation>();
+    public DbSet<ReportCount> ReportCounts => Set<ReportCount>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -48,6 +49,12 @@ public class OrionDb(DbContextOptions<OrionDb> options) : DbContext(options)
             confirmation.HasKey(c => new { c.FacilityId, c.ReportVersion, c.BrowserKey });
             confirmation.Property(c => c.BrowserKey).HasMaxLength(64);
             confirmation.HasOne<Facility>().WithMany().HasForeignKey(c => c.FacilityId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<ReportCount>(count =>
+        {
+            count.HasKey(c => new { c.FacilityId, c.ReportVersion });
+            count.HasOne<Facility>().WithMany().HasForeignKey(c => c.FacilityId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

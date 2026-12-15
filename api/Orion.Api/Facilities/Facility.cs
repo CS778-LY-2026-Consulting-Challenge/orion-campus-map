@@ -50,6 +50,10 @@ public class Facility
     public int? ReportVersion { get; set; }
     /// <summary>How many other phones confirmed the shown report (#296). A new report starts it again at 0.</summary>
     public int Confirmations { get; set; }
+    /// <summary>How many phones opened the card while the shown report was shown (#297). A new report starts it again at 0.</summary>
+    public int Seen { get; set; }
+    /// <summary>How many thanks the shown report got (#297). A new report starts it again at 0.</summary>
+    public int Thanks { get; set; }
     /// <summary>Its lasting changes. Queries load only the waiting ones.</summary>
     public List<LastingChange> Changes { get; set; } = [];
 
@@ -159,6 +163,8 @@ public class Facility
         {
             copy.ReportVersion = saved.After.UpdatedAt is null ? null : saved.Version;
             copy.Confirmations = 0;
+            copy.Seen = 0;
+            copy.Thanks = 0;
         }
         return copy;
     }

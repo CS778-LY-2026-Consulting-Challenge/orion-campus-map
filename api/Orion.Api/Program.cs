@@ -44,12 +44,16 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 var limits = builder.Configuration.GetSection("RateLimits");
 var writesPerMinute = limits.GetValue<int>("WritesPerMinute");
 var teamPerMinute = limits.GetValue<int>("TeamPerMinute");
-if (writesPerMinute < 1 || teamPerMinute < 1)
+// Seen and thanks (#297) have their own limit: every card a student opens
+// counts once, and those must not use up the writes of everyone on campus Wi-Fi.
+var countsPerMinute = limits.GetValue<int>("CountsPerMinute");
+if (writesPerMinute < 1 || teamPerMinute < 1 || countsPerMinute < 1)
     throw new InvalidOperationException("Set RateLimits in appsettings.json.");
 builder.Services.AddRateLimiter(options =>
 {
     options.AddPolicy(FacilityEndpoints.WritePolicy, http => PerAddress(http, writesPerMinute));
     options.AddPolicy(FacilityEndpoints.TeamPolicy, http => PerAddress(http, teamPerMinute));
+    options.AddPolicy(FacilityEndpoints.CountsPolicy, http => PerAddress(http, countsPerMinute));
     options.OnRejected = (context, cancel) => new ValueTask(
         FacilityEndpoints.Error(StatusCodes.Status429TooManyRequests, "too-many-requests", "Too many requests. Try again in a minute.")
             .ExecuteAsync(context.HttpContext));
