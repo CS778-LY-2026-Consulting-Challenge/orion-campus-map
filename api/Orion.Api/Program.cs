@@ -81,11 +81,6 @@ using (var scope = app.Services.CreateScope())
     scope.ServiceProvider.GetRequiredService<OrionDb>().Database.Migrate();
 }
 
-var demoBuildings = new[]
-{
-    new DemoBuilding("demo-building", "D01", "Demo Building", 3),
-};
-
 // The host's health check: answers without the database, so a sleeping
 // database does not stop a deploy. It also says which commit is deployed:
 // Render sets RENDER_GIT_COMMIT, so a teammate can check the API matches the
@@ -96,7 +91,6 @@ app.MapGet("/api/health/database", async (OrionDb db, CancellationToken cancel) 
     await db.Database.CanConnectAsync(cancel)
         ? Results.Ok(new { status = "ok" })
         : Results.Problem("The database cannot be reached.", statusCode: StatusCodes.Status503ServiceUnavailable));
-app.MapGet("/api/demo/buildings", () => Results.Ok(demoBuildings));
 app.MapFacilityEndpoints();
 
 app.Run();
@@ -107,8 +101,6 @@ static RateLimitPartition<string> PerAddress(HttpContext http, int permitPerMinu
         PermitLimit = permitPerMinute,
         Window = TimeSpan.FromMinutes(1),
     });
-
-record DemoBuilding(string Id, string Code, string Name, int Floors);
 
 /// <summary>Lets the tests start the API.</summary>
 public partial class Program;
