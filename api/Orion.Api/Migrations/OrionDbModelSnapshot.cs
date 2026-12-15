@@ -117,6 +117,9 @@ namespace Orion.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<long?>("LastingChangeId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("RequestFingerprint")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
@@ -232,6 +235,8 @@ namespace Orion.Api.Migrations
 
                     b.HasIndex("FacilityId");
 
+                    b.HasIndex("LastingChangeId");
+
                     b.HasIndex("RequestId")
                         .IsUnique();
 
@@ -239,6 +244,68 @@ namespace Orion.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("FacilityEvents");
+                });
+
+            modelBuilder.Entity("Orion.Api.Facilities.LastingChange", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Details")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("FacilityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FloorId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<double?>("Lat")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("Lng")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<int?>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("RequestFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid?>("RequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RoomId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FacilityId");
+
+                    b.HasIndex("RequestId")
+                        .IsUnique();
+
+                    b.ToTable("LastingChanges");
                 });
 
             modelBuilder.Entity("Orion.Api.Facilities.FacilityEvent", b =>
@@ -249,7 +316,29 @@ namespace Orion.Api.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("Orion.Api.Facilities.LastingChange", "LastingChange")
+                        .WithMany()
+                        .HasForeignKey("LastingChangeId");
+
                     b.Navigation("Facility");
+
+                    b.Navigation("LastingChange");
+                });
+
+            modelBuilder.Entity("Orion.Api.Facilities.LastingChange", b =>
+                {
+                    b.HasOne("Orion.Api.Facilities.Facility", "Facility")
+                        .WithMany("Changes")
+                        .HasForeignKey("FacilityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Facility");
+                });
+
+            modelBuilder.Entity("Orion.Api.Facilities.Facility", b =>
+                {
+                    b.Navigation("Changes");
                 });
 #pragma warning restore 612, 618
         }

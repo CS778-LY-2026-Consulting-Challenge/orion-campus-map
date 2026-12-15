@@ -2,8 +2,8 @@
 // loads them when a building opens, loads them again every 30 seconds while the
 // page is in view, and shows a student's own save at once.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, editFacility, listFacilities, moveFacility, removeFacility, updateFacilityState } from '../../api/facilities'
-import type { Facility, FacilityEdit, PickedLocation, RemovalReceipt, StateChange } from '../../shared/types'
+import { ApiError, editFacility, listFacilities, removeFacility, updateFacilityState } from '../../api/facilities'
+import type { Facility, FacilityEdit, StateChange } from '../../shared/types'
 
 /** How often other people's updates are fetched (#147, decided at #104). */
 export const REFRESH_MS = 30_000
@@ -18,15 +18,11 @@ const newer = (shown: Facility | undefined, incoming: Facility) => shown && show
 /**
  * Keeps one building's facility list. Nothing older replaces what is shown:
  * a refresh sent before a save finished is dropped, and a facility whose
- * version is lower than the one shown is kept as shown, so a state, a place
- * or a removal never goes back.
+ * version is lower than the one shown is kept as shown, so a state or a place
+ * never goes back.
  */
 export function createFacilityFeed(load: Load, onChange: (facilities: Facility[]) => void, onStatus: (status: FacilityLoadStatus) => void = () => {}) {
   let facilities: Facility[] = []
-  // Keep the version even while a removed facility is absent from the list.
-  // A historical save or list cannot bring it back; a newer undo can.
-  const removals = new Map<string, number>()
-  const isRemoved = (facility: Facility) => (removals.get(facility.id) ?? 0) >= facility.version
   let hasLoaded = false
   let saves = 0
   let loading: AbortController | null = null
@@ -51,7 +47,7 @@ export function createFacilityFeed(load: Load, onChange: (facilities: Facility[]
         if (!controller.signal.aborted && saves === savesAtStart) {
           hasLoaded = true
           const shown = new Map(facilities.map((facility) => [facility.id, facility]))
-          show(next.map((facility) => newer(shown.get(facility.id), facility)).filter((facility) => !isRemoved(facility)))
+          show(next.map((facility) => newer(shown.get(facility.id), facility)))
         }
       } catch (error) {
         if (controller.signal.aborted) return
@@ -60,24 +56,17 @@ export function createFacilityFeed(load: Load, onChange: (facilities: Facility[]
       }
     },
 
-    /** Shows a saved change, such as a report or a move, unless a newer version is already shown. */
+    /** Shows a saved report, or that a change is waiting for a check, unless a newer version is already shown. */
     acceptChange(saved: Facility) {
       saves += 1
       show(facilities.map((facility) => facility.id === saved.id ? newer(facility, saved) : facility))
-    },
-
-    /** Hides a removed facility at once and prevents an older refresh from showing it again. */
-    acceptRemoval(receipt: RemovalReceipt) {
-      saves += 1
-      removals.set(receipt.id, Math.max(removals.get(receipt.id) ?? 0, receipt.version))
-      show(facilities.filter((facility) => !isRemoved(facility)))
     },
 
     /** Shows an addition at once and prevents an older refresh from hiding it. */
     acceptAddition(saved: Facility) {
       saves += 1
       const shown = facilities.find((facility) => facility.id === saved.id)
-      if (!isRemoved(saved)) show([...facilities.filter((facility) => facility.id !== saved.id), newer(shown, saved)])
+      show([...facilities.filter((facility) => facility.id !== saved.id), newer(shown, saved)])
       if (!hasLoaded && !stopped) void feed.refresh()
     },
 
@@ -141,14 +130,11 @@ export function useSharedFacilities(buildingId: string | null) {
   const updateState = useCallback((facilityId: string, version: number, change: StateChange, requestId: string) =>
     send(() => updateFacilityState(facilityId, version, change, requestId), (list, saved) => list.acceptChange(saved)), [send])
 
-  const move = useCallback((facilityId: string, version: number, location: PickedLocation, requestId: string) =>
-    send(() => moveFacility(facilityId, version, location, requestId), (list, saved) => list.acceptChange(saved)), [send])
-
   const edit = useCallback((facilityId: string, version: number, values: FacilityEdit, requestId: string) =>
     send(() => editFacility(facilityId, version, values, requestId), (list, saved) => list.acceptChange(saved)), [send])
 
   const remove = useCallback((facilityId: string, version: number, requestId: string) =>
-    send(() => removeFacility(facilityId, version, requestId), (list, receipt) => list.acceptRemoval(receipt)), [send])
+    send(() => removeFacility(facilityId, version, requestId), (list, saved) => list.acceptChange(saved)), [send])
 
   const acceptAddition = useCallback((facility: Facility) => {
     const current = feed.current
@@ -159,5 +145,5 @@ export function useSharedFacilities(buildingId: string | null) {
   const retry = useCallback(() => { void feed.current?.refresh() }, [])
   const facilities = snapshot.buildingId === buildingId ? snapshot.facilities : []
   const status = snapshot.buildingId === buildingId ? snapshot.status : 'loading'
-  return { facilities, status, retry, updateState, acceptAddition, move, edit, remove }
+  return { facilities, status, retry, updateState, acceptAddition, edit, remove }
 }

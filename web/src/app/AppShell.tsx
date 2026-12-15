@@ -6,7 +6,8 @@ import type { FilterChoice } from '../features/filter/filter'
 import { FacilityTypeChips } from '../features/explore/FacilityTypeChips'
 import { BuildingPanel } from '../features/explore/BuildingPanel'
 import { SearchBar } from '../features/explore/SearchBar'
-import { TeamUpdates } from '../features/team/TeamUpdates'
+import { TeamScreen } from '../features/team/TeamScreen'
+import type { TeamCheck } from '../features/team/useTeamCheck'
 import { DesktopSidebar } from './DesktopSidebar'
 import { MobileNav } from './MobileNav'
 import type { AppSection, PlaceholderSection } from './navigation'
@@ -61,15 +62,18 @@ type Props = {
   pilot: BuildingData | null
   pilotFailed: boolean
   onOpenRoom: (roomId: string) => void
+  team: TeamCheck
+  /** Whether the team's screen is open. The alert about new changes opens it too. */
+  teamOpen: boolean
+  onTeamOpen: (open: boolean) => void
   onSearchBuilding: (code: string) => void
   onBrowseFacilities: () => void
   onOpenBuildingPlace: (code: string, selection: NonNullable<MapSelection>, floorId: string, categoryKey: string) => void
 }
 
-export function AppShell({ children, buildings, loading, filter, onChangeFilter, selectedBuilding, has3D, canAdd, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onDirections, routePanel, onAddFacility, pilot, pilotFailed, onOpenRoom, onSearchBuilding, onBrowseFacilities, onOpenBuildingPlace, guardianHidden, onToggleGuardian }: Props) {
-  const [section, setSection] = useState<AppSection | 'ask' | 'help' | 'team'>('explore')
-  // The team's passphrase, in memory only (#148): a reload or a borrowed phone forgets it.
-  const [teamPassphrase, setTeamPassphrase] = useState<string | null>(null)
+export function AppShell({ children, buildings, loading, filter, onChangeFilter, selectedBuilding, has3D, canAdd, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onDirections, routePanel, onAddFacility, pilot, pilotFailed, onOpenRoom, team, teamOpen, onTeamOpen, onSearchBuilding, onBrowseFacilities, onOpenBuildingPlace, guardianHidden, onToggleGuardian }: Props) {
+  const [chosenSection, setSection] = useState<AppSection | 'ask' | 'help'>('explore')
+  const section = teamOpen ? 'team' : chosenSection
   const [choosingBuilding, setChoosingBuilding] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
   const shellRef = useRef<HTMLElement>(null)
@@ -94,13 +98,16 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
   useEffect(() => {
     if (section === 'explore') return
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSection('explore')
+      if (event.key !== 'Escape') return
+      onTeamOpen(false)
+      setSection('explore')
     }
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
-  }, [section])
+  }, [section, onTeamOpen])
 
-  const openSection = (next: AppSection | 'ask' | 'help' | 'team') => {
+  const openSection = (next: AppSection | 'ask' | 'help') => {
+    onTeamOpen(false)
     setSection(next)
     if (next !== 'explore') onDismissWelcome()
   }
@@ -133,9 +140,8 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
       )}
       {section === 'team' ? (
         <>
-          <button className="app-placeholder-scrim" type="button" aria-label="Close team updates" onClick={() => setSection('me')} />
-          <TeamUpdates building={pilot?.building ?? null} buildingFailed={pilotFailed}
-            passphrase={teamPassphrase} onPassphrase={setTeamPassphrase} onClose={() => setSection('me')} />
+          <button className="app-placeholder-scrim" type="button" aria-label="Close team check" onClick={() => onTeamOpen(false)} />
+          <TeamScreen building={pilot} buildingFailed={pilotFailed} team={team} onClose={() => onTeamOpen(false)} />
         </>
       ) : section === 'contribute' ? (
         <>
@@ -171,7 +177,7 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
                 ))}
               </ul>
             ) : null}
-            {section === 'me' && <button type="button" className="app-team-entry" onClick={() => setSection('team')}>For the Orion team: recent updates and undo</button>}
+            {section === 'me' && <button type="button" className="app-team-entry" onClick={() => onTeamOpen(true)}>For the Orion team: {team.waiting.phase === 'ready' && team.waiting.changes.length > 0 ? `${team.waiting.changes.length} waiting for a check` : 'check changes and undo'}</button>}
           </section>
         </>
       ) : showWelcome && !selectedBuilding ? (

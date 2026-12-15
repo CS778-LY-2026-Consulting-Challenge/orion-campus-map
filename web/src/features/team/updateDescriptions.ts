@@ -12,6 +12,15 @@ const actions: Record<FacilityUpdate['kind'], string> = {
   edited: 'Information corrected',
   removed: 'Removed from the map',
   undo: 'Undone by the team',
+  approved: 'Approved',
+  rejected: 'Rejected',
+}
+
+/** What the team decided on, after "Approved" or "Rejected". */
+const decided: Record<NonNullable<FacilityUpdate['change']>, string> = {
+  added: 'New facility',
+  edited: 'Correction',
+  removed: 'Removal',
 }
 
 /** A saved state in a few words. The list has no total, so counts stand alone. */
@@ -24,16 +33,19 @@ function stateWords({ condition, presence, faultyCount, workingCount }: StateVal
 }
 
 /** What an update did, and the state it changed, if that helps decide whether to undo it. */
-export function describeUpdate({ kind, previous, next }: FacilityUpdate): { action: string; detail: string | null } {
+export function describeUpdate({ kind, previous, next, change }: FacilityUpdate): { action: string; detail: string | null } {
   const action = actions[kind]
   if (kind === 'undo') return { action, detail: next ? `Back to ${stateWords(next)}` : 'Taken off the map' }
   if (kind === 'added') return { action, detail: next && stateWords(next) }
   if (kind === 'state' && previous && next) return { action, detail: `${stateWords(previous)} → ${stateWords(next)}` }
-  return { action, detail: null }
+  return { action, detail: change ? decided[change] : null }
 }
 
 /** An undo cannot itself be undone; the server refuses other repeats with a message. */
 export const canUndo = (update: FacilityUpdate) => update.kind !== 'undo'
+
+/** The team's decision on a waiting change. Undone, the change waits for a check again. */
+export const isDecision = (update: FacilityUpdate) => update.kind === 'approved' || update.kind === 'rejected'
 
 export function teamErrorMessage(error: ApiError) {
   if (error.kind === 'offline') return 'Could not reach the server. Check your connection and try again.'

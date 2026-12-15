@@ -40,7 +40,8 @@ This plan checks what Stage 2 builds: updating a facility, adding one, seeing ot
 
 - Use your own test facility for every test that saves. In building 315, add an **Other facility** named `QA test 1` with a total of 1, and one named `QA test group` with a total of 4.
 - Do not report on, edit, delete or undo real facilities.
-- When you finish, delete your test facilities: **Edit information → Delete record**. Check that they are gone from the map.
+- New facilities and corrections wait for the team's check (#305, #306). Check only your own test changes on the team screen; other testers' changes are theirs.
+- When you finish, remove your test facilities: **Edit information → Ask to remove this record**, then approve the request on the team screen. Check that they are gone from the map.
 - Do not test during a demo or a usability session.
 
 ## Test runs
@@ -100,7 +101,7 @@ S2-AC04, S2-AC05, S2-AC08. Build tickets: #150, #151, #168.
 | ID | Steps | Expected result | iPhone | Android | Laptop |
 |---|---|---|---|---|---|
 | 6.1 | Inside a floor, tap **Add a facility**, tap the map to place the pin, then tap **Add here**. | The form names the floor and the room, or "Open floor area". | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| 6.2 | Choose **Microwave**, leave **Not checked**, and save. Then delete it. | The new card opens and says "Usage not checked yet", with no report time. The marker is where you put the pin. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| 6.2 | Choose **Microwave**, leave **Not checked**, and save. | The new card opens and says "Usage not checked yet", with no report time, and "Unconfirmed". The marker is where you put the pin. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 6.3 | Open a room's card and tap **Add a facility here**. | The form opens with that room already chosen. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 6.4 | Go to **Contribute → Add a facility**. | "Select a building on the map, then choose a floor to add a facility." shows, and you can finish adding in building 315. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 6.5 | **Bad input:** save with no type. Then choose **Other facility** with no name. Then enter a total of 0. | Each shows a message that says what to fix. Nothing is saved. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
@@ -110,11 +111,11 @@ S2-AC04, S2-AC05, S2-AC08. Build tickets: #150, #151, #168.
 
 ### Story 8: the team sees recent updates and undoes one
 
-S2-AC06. Build tickets: #148, #151. Open **Me → For the Orion team: recent updates and undo**.
+S2-AC06. Build tickets: #148, #151. Open **Me → For the Orion team**, then **Recent updates**.
 
 | ID | Steps | Expected result | iPhone | Android | Laptop |
 |---|---|---|---|---|---|
-| 8.1 | Enter the team passphrase. | The newest updates show first. Each has the facility, what changed, "By a student" or "By the team", and how long ago. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| 8.1 | Enter the team passphrase and tap **Recent updates**. | The newest updates show first. Each has the facility, what changed, "By a student" or "By the team", and how long ago. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 8.2 | **Wrong passphrase:** enter a wrong one. | "That passphrase is not right. Check it with the team and try again." shows. No updates show. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 8.3 | Update `QA test 1` twice. Tap **Undo** on the newer update, then **Undo for everyone**. | "Undone: QA test 1…" shows. The card returns to the earlier report and its earlier time. The list adds "Undone by the team". | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 8.4 | **Wrong order:** update it twice again, then try to undo the older one first. | "This facility has a newer update. Undo that one first." shows, and nothing changes. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
@@ -124,7 +125,21 @@ S2-AC06. Build tickets: #148, #151. Open **Me → For the Orion team: recent upd
 | ID | Steps | Expected result | Two phones |
 |---|---|---|---|
 | 8.7 | A adds a facility. B sees it. A undoes the addition on the team screen. | It disappears from B within about 30 seconds. | ☐ Pass ☐ Fail |
-| 8.8 | A deletes `QA test 1`. B sees it go. A undoes the removal. | It comes back on B, with the same report as before. | ☐ Pass ☐ Fail |
+| 8.8 | A asks to remove `QA test 1` and approves the request on the team screen. B sees it go. A undoes the approval. | It comes back on B, with the same report as before. The request waits for a check again; reject it. | ☐ Pass ☐ Fail |
+
+### The team checks changes
+
+Build tickets: #305, #306. Use two phones: A is the student, and B is the team, with the team screen unlocked.
+
+| ID | Steps | Expected result | Two phones |
+|---|---|---|---|
+| 8.9 | A adds an **Other facility** named `QA test 2`. B is on the campus map. | A sees it at once, marked Unconfirmed on the card and in lists, with a dotted edge on the map. Within about a minute B sees "1 new change is waiting for a check." | ☐ Pass ☐ Fail |
+| 8.10 | B taps **Review** and approves it. | It leaves the waiting list. "Unconfirmed" disappears for A within about 30 seconds. | ☐ Pass ☐ Fail |
+| 8.11 | A changes the total, details and place of `QA test 2` in one edit. | A sees "1 change is waiting for a check" and still sees the old values. B sees the old and new value of each, the place, and how long it has waited. | ☐ Pass ☐ Fail |
+| 8.12 | Before B decides, A changes the details again, to something else. B approves both, the older first. | B sees two changes. After each, everyone sees its values; neither is lost. | ☐ Pass ☐ Fail |
+| 8.13 | A asks to remove `QA test 2`. B rejects it. | It stays on the map the whole time. | ☐ Pass ☐ Fail |
+| 8.14 | A adds `QA test 3` with a name. B taps **Reject**, then **Reject** again. | B is told that the typed name is deleted. It leaves the map for A, and `QA test 3` is nowhere in B's recent updates. | ☐ Pass ☐ Fail |
+| 8.15 | **Same time:** two team phones show the same change. One approves it, then the other does. | The second sees "This change was already checked." | ☐ Pass ☐ Fail |
 
 ### Story 9: see states on the 3D floor
 
@@ -212,8 +227,8 @@ These are on `main` but have no story in #78.
 
 | ID | Steps | Expected result | iPhone | Android | Laptop |
 |---|---|---|---|---|---|
-| 18.1 | Edit the details and the location of `QA test 1` (#261). | Both change. The report and its time stay the same. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| 18.2 | Change the total of `QA test group`. | A warning shows before saving. After saving, the usage is not checked. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| 18.1 | Edit the details and the location of `QA test 1` (#261), then approve the change on the team screen. | Both change after the approval. The report and its time stay the same. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| 18.2 | Change the total of `QA test group`, then approve it. | A warning shows before sending. After the approval, the usage is not checked. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 18.3 | Search for a room code, such as `315-315`, then for one that does not exist (#159). | The first opens the room on its floor. The second says "No room matches …". | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 18.4 | Open three buildings other than 315 in 3D (#287). | Each opens, shows its own floors and goes back to the campus map. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 
@@ -250,7 +265,7 @@ S2-AC13. Checked on 14 December 2026 on `main` at 24aeff8, in the code and the l
 
 Two points for the team:
 
-- **Free text.** A student can type anything in a facility's name or details, including someone's name. Undo takes it off the map, but the text stays in the saved history.
+- **Free text.** A student can type anything in a facility's name or details, including someone's name. Rejecting the change deletes the text (#306). Undo alone takes it off the map, but the text stays in the saved history.
 - **How the app reads map data.** [ADR 0001](../adr/0001-read-only-mapsindoors-data-through-an-adapter.md) is still proposed. It says only our server reads MapsIndoors, with a short-lived cache. Today each browser reads it directly and keeps a copy for a day (#124). Confirm that the permission covers this copy, and settle the ADR.
 
 ## Differences from the spec
@@ -263,7 +278,7 @@ The app changed after #78 was agreed. For each one, the team either accepts it a
 | 2 | S2-AC15: "Basics known x/4" and a guardian that matches it | Shows how many records to confirm or update. Toilets and study spaces are now rooms, not facility types (#245). | |
 | 3 | S2-AC17: the kiwi thanks the student | A thanks message shows, with a contribute icon instead of the kiwi. The welcome shows only until it is closed (#231). | |
 | 4 | S2-AC07: rooms and facilities show their state on the 3D floor | Facilities show it when selected, highlighted or pointed at. Rooms have no state. [A new wording](map-filter-review.md) is proposed. | |
-| 5 | S2-AC08: updates store only the place, the new value and the time | Added and edited facilities also store a name, details and a total. | |
+| 5 | S2-AC08: updates store only the place, the new value and the time | Added and edited facilities also store a name, details and a total. The name and details are deleted if the team rejects the change (#306). | |
 | 6 | S2-AC03 (P1): room details and state | Moved to Sprint 2 (#149). | Moved, 11 December |
 
 ## Failure log

@@ -188,9 +188,9 @@ it('shows corrections directly on editable facilities, and not on rooms or read-
   const roomHtml = renderToStaticMarkup(<PlaceDetailsSheet details={roomDetails} building={building.building} onClose={() => {}} {...corrections} />)
   const readOnlyHtml = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
   expect(html).toContain('Edit information</button>')
-  expect(html).not.toContain('Delete record')
-  expect(roomHtml).not.toContain('Delete record')
-  expect(readOnlyHtml).not.toContain('Delete record')
+  expect(html).not.toContain('Ask to remove')
+  expect(roomHtml).not.toContain('Edit information')
+  expect(readOnlyHtml).not.toContain('Edit information')
 })
 
 const editProps = {
@@ -199,12 +199,12 @@ const editProps = {
   onLockChange: () => {}, onSave: async () => {}, onClose: () => {},
 }
 
-it('offers deletion in the edit sheet as a separate action that does not submit the draft', () => {
+it('offers a removal request in the edit sheet as a separate action that does not submit the draft', () => {
   const editable = renderToStaticMarkup(<EditFacilitySheet {...editProps} onRemove={async () => {}} />)
   const withoutRemoval = renderToStaticMarkup(<EditFacilitySheet {...editProps} />)
-  expect(editable).toMatch(/type="button"[^>]*>Delete record<\/button>/)
-  expect(editable).toContain('Save changes')
-  expect(withoutRemoval).not.toContain('Delete record')
+  expect(editable).toMatch(/type="button"[^>]*>Ask to remove this record<\/button>/)
+  expect(editable).toContain('Send for a check')
+  expect(withoutRemoval).not.toContain('Ask to remove')
 })
 
 it('offers the total and current location in one edit without asking for a report', () => {
@@ -213,7 +213,9 @@ it('offers the total and current location in one edit without asking for a repor
   expect(html).toContain('Total recorded here')
   expect(html).toContain('value="8"')
   expect(html).toContain('Floor 0 · Study room (D01-001)')
-  expect(html).toContain('Save changes')
+  expect(html).toContain('Send for a check')
+  expect(html).toContain('Everyone keeps seeing the current information until then.')
+  expect(html).not.toContain('already waiting')
   expect(html).not.toContain('What did you find?')
 })
 
@@ -239,7 +241,7 @@ it('keeps location picking separate from editing and requires a pin before using
   expect(waiting).toContain('disabled="">Use this location')
   expect(picked).toContain('Floor 0 · Open floor area')
   expect(picked).not.toContain('<input')
-  expect(picked).not.toContain('Save changes')
+  expect(picked).not.toContain('Send for a check')
 })
 
 it('shows reporting as a task sheet with a back action and an explicit submit, without repeating details', () => {
@@ -256,11 +258,32 @@ it('shows reporting as a task sheet with a back action and an explicit submit, w
   expect(html.match(/class="place-sheet /g)).toHaveLength(1)
 })
 
-it('names the whole group in a separate deletion confirmation', () => {
+it('names the whole group in a separate removal request, and says it stays until the team agrees', () => {
   const html = renderToStaticMarkup(<RemoveFacilitySheet facility={{ ...facility, name: 'Microwave', quantity: 8 }} onRemove={async () => {}} onCancel={() => {}} />)
   expect(html).toContain('Microwave ×8')
-  expect(html).toContain('All 8 leave the map for everyone')
-  expect(html).toContain('Delete whole group')
+  expect(html).toContain('it stays on the map until then. If they agree, all 8 leave the map for everyone.')
+  expect(html).toContain('Send request')
   expect(html).toContain('Keep record')
   expect(html).not.toContain('class="facility-latest-report')
+})
+
+const cardOf = (extra: Partial<Facility>) => renderToStaticMarkup(<PlaceDetailsSheet building={building.building} onClose={() => {}}
+  details={resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [{ ...facility, ...extra }])!} />)
+
+it('marks a facility the team has not checked as Unconfirmed, and no other', () => {
+  expect(cardOf({ unconfirmed: true })).toContain('<strong>Unconfirmed</strong>')
+  expect(cardOf({ unconfirmed: false, waitingChanges: 0 })).not.toContain('facility-check-note')
+  // An older API says nothing about checks.
+  expect(cardOf({})).not.toContain('facility-check-note')
+})
+
+it('says that changes to a facility are waiting, while it shows the current information', () => {
+  expect(cardOf({ waitingChanges: 1 })).toContain('1 change is waiting for a check')
+  expect(cardOf({ waitingChanges: 2 })).toContain('2 changes are waiting for a check')
+  expect(cardOf({ waitingChanges: 1 })).toContain('This shows the current information until the team approves.')
+})
+
+it('tells a student who edits that another change is already waiting', () => {
+  const html = renderToStaticMarkup(<EditFacilitySheet {...editProps} facility={{ ...facility, waitingChanges: 1 }} />)
+  expect(html).toContain('Another change is already waiting; yours is checked as well.')
 })

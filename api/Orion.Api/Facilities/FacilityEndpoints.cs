@@ -22,19 +22,18 @@ public record StateChangeRequest(string? Condition, string? Presence, int? Fault
 /// keeps them. Details sent as an empty string are cleared.
 /// </summary>
 public record FacilityEditRequest(int? Quantity, string? FloorId, string? RoomId, double[]? Point, string? Name = null, string? Details = null);
-public record LocationChangeRequest(string? FloorId, string? RoomId, double[]? Point);
 
 public record StateResponse(string Condition, string Presence, int? FaultyCount, DateTime? UpdatedAt, int? WorkingCount);
 public record FacilityResponse(Guid Id, string Type, string FloorId, string? RoomId, double[] Point, string Name, string? Details,
-    int Quantity, int Version, StateResponse State);
-public record RemovalResponse(Guid Id, bool Removed, DateTime RemovedAt, int Version);
+    int Quantity, int Version, StateResponse State, bool Unconfirmed, int WaitingChanges);
 public record StateValues(string Condition, string Presence, int? FaultyCount, int? WorkingCount);
-public record FacilityUpdateResponse(string Id, Guid FacilityId, string FacilityName, string Kind, StateValues? Previous, StateValues? Next, string By, DateTime At);
+public record FacilityUpdateResponse(string Id, Guid FacilityId, string FacilityName, string Kind, StateValues? Previous, StateValues? Next, string By, DateTime At,
+    string? Change);
 
 /// <summary>The floors of each building that the app shows. Hidden floors (#77) are not listed, so nothing can be added on them.</summary>
 public class ShownFloorsOptions : Dictionary<string, string[]>;
 
-public static class FacilityEndpoints
+public static partial class FacilityEndpoints
 {
     public const string PassphraseHeader = "X-Team-Passphrase";
     /// <summary>A random ID the app sends with each save, and again on Retry, so one save makes one event.</summary>
@@ -63,11 +62,13 @@ public static class FacilityEndpoints
         app.MapGet("/api/buildings/{buildingId}/facilities", ListFacilities);
         app.MapPost("/api/facilities", AddFacility).RequireRateLimiting(WritePolicy);
         app.MapPatch("/api/facilities/{id:guid}/state", UpdateState).RequireRateLimiting(WritePolicy);
-        app.MapPatch("/api/facilities/{id:guid}/location", MoveFacility).RequireRateLimiting(WritePolicy);
         app.MapPatch("/api/facilities/{id:guid}", EditFacility).RequireRateLimiting(WritePolicy);
         app.MapDelete("/api/facilities/{id:guid}", RemoveFacility).RequireRateLimiting(WritePolicy);
         app.MapGet("/api/updates", RecentUpdates).RequireRateLimiting(TeamPolicy);
         app.MapPost("/api/updates/{id:long}/undo", Undo).RequireRateLimiting(TeamPolicy);
+        app.MapGet("/api/waiting-changes", WaitingChanges).RequireRateLimiting(TeamPolicy);
+        app.MapPost("/api/waiting-changes/{id:long}/approve", ApproveChange).RequireRateLimiting(TeamPolicy);
+        app.MapPost("/api/waiting-changes/{id:long}/reject", RejectChange).RequireRateLimiting(TeamPolicy);
     }
 
     /// <param name="types">The types the page understands, comma-separated, so a page opened before a type existed is never sent one.</param>
@@ -82,6 +83,7 @@ public static class FacilityEndpoints
         var shown = Types.Intersect(types?.Split(',') ?? TypesForOlderPages).ToArray();
         var groups = includeGroups == true;
         var facilities = await db.Facilities
+            .Include(f => f.Changes.Where(c => c.Status == LastingChange.Waiting))
             .Where(f => f.BuildingId == buildingId && !f.Removed && shown.Contains(f.Type) && (groups || f.Quantity == 1) && (includePartial == true || f.Condition != "partial"))
             .OrderBy(f => f.FloorId).ThenBy(f => f.Name)
             .ToListAsync(cancel);
@@ -91,7 +93,8 @@ public static class FacilityEndpoints
     /// <summary>
     /// Adds a facility, or a group of alike facilities, with what was found
     /// there, in one save: the facility and its added event are saved
-    /// together or not at all.
+    /// together or not at all. Everyone sees it at once, as Unconfirmed until
+    /// the team approves it (#305).
     /// </summary>
     static async Task<IResult> AddFacility(NewFacilityRequest request, HttpRequest http, ShownFloorsOptions shownFloors, OrionDb db, TimeProvider clock, CancellationToken cancel)
     {
@@ -150,6 +153,7 @@ public static class FacilityEndpoints
             WorkingCount = initial.Condition == "working" ? quantity : initial.WorkingCount,
             UpdatedAt = initial.Condition == "unknown" ? null : now,
             Version = 1,
+            Changes = [new LastingChange { Kind = "added", At = now }],
         };
         var removed = new FacilitySnapshot("unknown", "unknown", null, Removed: true);
         db.Facilities.Add(facility);
@@ -212,48 +216,14 @@ public static class FacilityEndpoints
     }
 
     /// <summary>
-    /// Corrects where a facility is recorded, within its building (#261). This
-    /// is not a new report, so its state and report time stay as they are.
+    /// Asks for a correction of the total, location, name (Other only) and
+    /// details (#261). It waits for the team's check, and the facility stays
+    /// as it is until then (#305).
     /// </summary>
-    static async Task<IResult> MoveFacility(Guid id, LocationChangeRequest request, HttpRequest http, ShownFloorsOptions shownFloors, OrionDb db, TimeProvider clock, CancellationToken cancel)
+    static async Task<IResult> EditFacility(Guid id, FacilityEditRequest request, bool? waits, HttpRequest http, ShownFloorsOptions shownFloors, OrionDb db, TimeProvider clock, CancellationToken cancel)
     {
         if (!TryReadRequestId(http, out var requestId)) return InvalidRequestId();
-        if (ReadExpectedVersion(http, out var expected) is { } refused) return refused;
-        var save = requestId is { } key
-            ? new SaveRequest(key, Fingerprint("move", id, expected, request.FloorId, request.RoomId, request.Point))
-            : null;
-
-        await using var transaction = await db.Database.BeginTransactionAsync(cancel);
-        var facility = await LockFacility(db, id, cancel);
-        if (facility is null) return NotFound();
-        if (save is not null && await Repeat(db, save, cancel) is { } answer) return answer;
-        if (facility.Removed) return NotFound();
-        if (facility.Version != expected) return VersionConflict();
-
-        var floorShown = shownFloors.TryGetValue(facility.BuildingId, out var floors) && floors.Contains(request.FloorId);
-        if (PositionProblem(floorShown, request.FloorId, request.RoomId, request.Point) is { } problem)
-            return Error(StatusCodes.Status400BadRequest, "invalid", problem);
-
-        // Saving the place it already has changes nothing, so nothing is recorded.
-        if (facility.FloorId == request.FloorId && facility.RoomId == request.RoomId && facility.Lng == request.Point![0] && facility.Lat == request.Point[1])
-            return Results.Ok(ToResponse(facility));
-
-        var before = facility.Snapshot();
-        facility.FloorId = request.FloorId!;
-        facility.RoomId = request.RoomId;
-        facility.Lng = request.Point![0];
-        facility.Lat = request.Point[1];
-        return await SaveChange(db, transaction, facility, "moved", before, Now(clock), save, cancel, () => Results.Ok(ToResponse(facility)));
-    }
-
-    /// <summary>
-    /// Corrects the total, location, name (Other only) and details in one
-    /// save (#261). A changed total invalidates the current report, not its
-    /// history; the other corrections leave the report as it is.
-    /// </summary>
-    static async Task<IResult> EditFacility(Guid id, FacilityEditRequest request, HttpRequest http, ShownFloorsOptions shownFloors, OrionDb db, TimeProvider clock, CancellationToken cancel)
-    {
-        if (!TryReadRequestId(http, out var requestId)) return InvalidRequestId();
+        if (waits != true) return OutOfDatePage();
         if (ReadExpectedVersion(http, out var expected) is { } refused) return refused;
         if (request.Quantity is not { } quantity || quantity is < 1 or > MaxQuantity)
             return Error(StatusCodes.Status400BadRequest, "invalid", $"The quantity must be a whole number from 1 to {MaxQuantity}.");
@@ -279,54 +249,56 @@ public static class FacilityEndpoints
         // The other types are named after their type, so only Other has a name to correct.
         if (name != facility.Name && facility.Type != "other")
             return Error(StatusCodes.Status400BadRequest, "invalid", "Only an Other facility's name can be changed.");
-        var newDetails = details is null ? facility.Details : details.Length == 0 ? null : details;
-        if (facility.Quantity == quantity && facility.FloorId == request.FloorId && facility.RoomId == request.RoomId
-            && facility.Lng == request.Point![0] && facility.Lat == request.Point[1] && facility.Name == name && facility.Details == newDetails)
-            return Results.Ok(ToResponse(facility));
-
-        var before = facility.Snapshot();
-        if (facility.Quantity != quantity)
+        var moved = facility.FloorId != request.FloorId || facility.RoomId != request.RoomId
+            || facility.Lng != request.Point![0] || facility.Lat != request.Point[1];
+        var change = new LastingChange
         {
-            facility.Quantity = quantity;
-            facility.Condition = "unknown";
-            facility.Presence = "unknown";
-            facility.FaultyCount = null;
-            facility.WorkingCount = null;
-            facility.UpdatedAt = null;
-        }
-        facility.FloorId = request.FloorId!;
-        facility.RoomId = request.RoomId;
-        facility.Lng = request.Point![0];
-        facility.Lat = request.Point[1];
-        facility.Name = name;
-        facility.Details = newDetails;
-        return await SaveChange(db, transaction, facility, "edited", before, Now(clock), save, cancel, () => Results.Ok(ToResponse(facility)));
+            Kind = "edited",
+            Quantity = quantity == facility.Quantity ? null : quantity,
+            FloorId = moved ? request.FloorId : null,
+            RoomId = moved ? request.RoomId : null,
+            Lng = moved ? request.Point![0] : null,
+            Lat = moved ? request.Point![1] : null,
+            Name = name == facility.Name ? null : name,
+            Details = details is null || details == (facility.Details ?? "") ? null : details,
+        };
+        if (change.IsEmpty) return Results.Ok(ToResponse(facility));
+        return await SaveWaiting(db, transaction, facility, change, Now(clock), save, cancel);
     }
 
     /// <summary>
-    /// Takes a whole group off the map for everyone, such as one added by
-    /// mistake. It is kept with its history, so the team can undo the removal
-    /// (#148). A facility only missing today is reported as not there instead.
+    /// Asks for a whole group to be taken off the map, such as one added by
+    /// mistake. It stays listed until the team approves (#305). A facility only
+    /// missing today is reported as not there instead.
     /// </summary>
-    static async Task<IResult> RemoveFacility(Guid id, HttpRequest http, OrionDb db, TimeProvider clock, CancellationToken cancel)
+    static async Task<IResult> RemoveFacility(Guid id, bool? waits, HttpRequest http, OrionDb db, TimeProvider clock, CancellationToken cancel)
     {
         if (!TryReadRequestId(http, out var requestId)) return InvalidRequestId();
+        if (waits != true) return OutOfDatePage();
         if (ReadExpectedVersion(http, out var expected) is { } refused) return refused;
         var save = requestId is { } key ? new SaveRequest(key, Fingerprint("remove", id, expected)) : null;
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancel);
         var facility = await LockFacility(db, id, cancel);
         if (facility is null) return NotFound();
-        // A retry of a removal that was saved finds the facility removed, and is answered as the first try was.
         if (save is not null && await Repeat(db, save, cancel) is { } answer) return answer;
         if (facility.Removed) return NotFound();
         if (facility.Version != expected) return VersionConflict();
 
-        var before = facility.Snapshot();
-        var now = Now(clock);
-        facility.Removed = true;
-        facility.RemovedAt = now;
-        return await SaveChange(db, transaction, facility, "removed", before, now, save, cancel, () => Results.Ok(Receipt(facility)));
+        // Asking twice for one removal gives the team one to check.
+        if (facility.Changes.Any(c => c.Kind == "removed")) return Accepted(facility);
+        return await SaveWaiting(db, transaction, facility, new LastingChange { Kind = "removed" }, Now(clock), save, cancel);
+    }
+
+    /// <summary>Keeps a correction or removal of a locked facility for the team to check. What everyone sees, and its version, stay as they are.</summary>
+    static async Task<IResult> SaveWaiting(OrionDb db, IDbContextTransaction transaction, Facility facility, LastingChange change, DateTime at,
+        SaveRequest? save, CancellationToken cancel)
+    {
+        change.At = at;
+        change.RequestId = save?.Id;
+        change.RequestFingerprint = save?.Fingerprint;
+        facility.Changes.Add(change);
+        return await Commit(db, transaction, save, cancel, () => Accepted(facility));
     }
 
     /// <summary>Records a change a student made to a locked facility, raises its version, and commits it.</summary>
@@ -346,6 +318,11 @@ public static class FacilityEndpoints
             Before = before,
             After = facility.Snapshot(),
         });
+        return await Commit(db, transaction, save, cancel, answer);
+    }
+
+    static async Task<IResult> Commit(OrionDb db, IDbContextTransaction transaction, SaveRequest? save, CancellationToken cancel, Func<IResult> answer)
+    {
         try
         {
             await db.SaveChangesAsync(cancel);
@@ -396,34 +373,50 @@ public static class FacilityEndpoints
             .Where(e => e.Facility.BuildingId == building)
             .OrderByDescending(e => e.Id)
             .Take(50)
-            .Select(e => new { e.Id, e.FacilityId, e.Facility.Name, e.Kind, e.Actor, e.At, e.Before, e.After })
+            .Select(e => new { e.Id, e.FacilityId, e.Facility.Name, e.Kind, e.Actor, e.At, e.Before, e.After, Change = e.LastingChange!.Kind })
             .ToListAsync(cancel);
         return Results.Ok(events.Select(e => new FacilityUpdateResponse(
-            e.Id.ToString(), e.FacilityId, e.Name, e.Kind, Values(e.Before), Values(e.After), e.Actor, e.At)));
+            e.Id.ToString(), e.FacilityId, e.Name, e.Kind, Values(e.Before), Values(e.After), e.Actor, e.At, e.Change)));
     }
 
     static async Task<IResult> Undo(long id, HttpRequest http, TeamOptions team, OrionDb db, TimeProvider clock, CancellationToken cancel)
     {
         if (!IsTeam(http, team)) return Unauthorized();
-        var target = await db.FacilityEvents.SingleOrDefaultAsync(e => e.Id == id, cancel);
-        if (target is null) return Error(StatusCodes.Status404NotFound, "not-found", "That update does not exist.");
+        var facilityId = await db.FacilityEvents.Where(e => e.Id == id).Select(e => (Guid?)e.FacilityId).SingleOrDefaultAsync(cancel);
+        if (facilityId is null) return Error(StatusCodes.Status404NotFound, "not-found", "That update does not exist.");
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancel);
-        var facility = (await LockFacility(db, target.FacilityId, cancel))!;
-        // Undo works back through the updates still in effect: undos, and the
-        // updates they undid, are skipped. So after undoing a state change the
-        // team can undo the addition before it, and an undo is never undone.
-        var latest = await db.FacilityEvents
-            .Where(e => e.FacilityId == facility.Id && e.Kind != "undo" && !db.FacilityEvents.Any(u => u.UndoesEventId == e.Id))
-            .MaxAsync(e => (long?)e.Id, cancel);
-        if (latest != target.Id)
-            return Error(StatusCodes.Status409Conflict, "conflict", "This facility has a newer update. Undo that one first.");
-
+        var facility = (await LockFacility(db, facilityId.Value, cancel))!;
+        // Read once the facility is locked: rejecting an addition deletes the text of its updates.
+        var target = await db.FacilityEvents.Include(e => e.LastingChange).SingleAsync(e => e.Id == id, cancel);
         var before = facility.Snapshot();
         var now = Now(clock);
-        facility.Restore(target.Before, now);
-        // An undo is a change too: the version goes on up, never back.
-        facility.Version += 1;
+        if (target is { Kind: "rejected", LastingChange: { Kind: not "added" } rejected })
+        {
+            // The facility did not change, so newer updates do not matter and its version stays.
+            if (await db.FacilityEvents.AnyAsync(e => e.UndoesEventId == target.Id, cancel))
+                return Error(StatusCodes.Status409Conflict, "conflict", "This update was already undone.");
+            if (rejected.IsEmpty)
+                return Error(StatusCodes.Status409Conflict, "conflict", "Its text was deleted when it was rejected, so it cannot be brought back.");
+        }
+        else
+        {
+            // Undo works back through the updates still in effect: undos, and the
+            // updates they undid, are skipped. So after undoing a state change the
+            // team can undo the addition before it, and an undo is never undone.
+            var latest = await db.FacilityEvents
+                .Where(e => e.FacilityId == facility.Id && e.Kind != "undo" && !db.FacilityEvents.Any(u => u.UndoesEventId == e.Id)
+                    && !(e.Kind == "rejected" && e.LastingChange!.Kind != "added"))
+                .MaxAsync(e => (long?)e.Id, cancel);
+            if (latest != target.Id)
+                return Error(StatusCodes.Status409Conflict, "conflict", "This facility has a newer update. Undo that one first.");
+            facility.Restore(target.Before, now);
+            // An undo is a change too: the version goes on up, never back.
+            facility.Version += 1;
+        }
+        // Undoing a decision puts the change back in the list to check.
+        if (target.LastingChange is { IsEmpty: false } change) change.Status = LastingChange.Waiting;
+
         db.FacilityEvents.Add(new FacilityEvent
         {
             FacilityId = facility.Id,
@@ -448,8 +441,14 @@ public static class FacilityEndpoints
     }
 
     /// <summary>Reads the facility and holds its row until the transaction ends, so two changes to one facility never interleave.</summary>
-    static Task<Facility?> LockFacility(OrionDb db, Guid id, CancellationToken cancel) =>
-        db.Facilities.FromSql($"""SELECT * FROM "Facilities" WHERE "Id" = {id} FOR UPDATE""").SingleOrDefaultAsync(cancel);
+    static async Task<Facility?> LockFacility(OrionDb db, Guid id, CancellationToken cancel)
+    {
+        var facility = await db.Facilities.FromSql($"""SELECT * FROM "Facilities" WHERE "Id" = {id} FOR UPDATE""").SingleOrDefaultAsync(cancel);
+        // Read after the lock, so a change another request just saved or checked is seen.
+        if (facility is not null)
+            await db.Entry(facility).Collection(f => f.Changes).Query().Where(c => c.Status == LastingChange.Waiting).LoadAsync(cancel);
+        return facility;
+    }
 
     static bool IsTeam(HttpRequest http, TeamOptions team)
     {
@@ -462,9 +461,9 @@ public static class FacilityEndpoints
 
     static FacilityResponse ToResponse(Facility f) => new(
         f.Id, f.Type, f.FloorId, f.RoomId, [f.Lng, f.Lat], f.Name, f.Details, f.Quantity, f.Version,
-        new StateResponse(f.Condition, f.Presence, f.FaultyCount, f.UpdatedAt, f.WorkingCount));
-
-    static RemovalResponse Receipt(Facility f) => new(f.Id, true, f.RemovedAt!.Value, f.Version);
+        new StateResponse(f.Condition, f.Presence, f.FaultyCount, f.UpdatedAt, f.WorkingCount),
+        f.Changes.Any(c => c is { Kind: "added", Status: LastingChange.Waiting }),
+        f.Changes.Count(c => c is { Kind: not "added", Status: LastingChange.Waiting }));
 
     static StateValues? Values(FacilitySnapshot snapshot) =>
         snapshot.Removed ? null : new StateValues(snapshot.Condition, snapshot.Presence, snapshot.FaultyCount, snapshot.WorkingCount);
@@ -491,7 +490,7 @@ public static class FacilityEndpoints
     {
         version = 0;
         if (!http.Headers.TryGetValue(VersionHeader, out var value))
-            return Error(StatusCodes.Status428PreconditionRequired, "precondition-required", "This page is out of date. Reload the page and try again.");
+            return OutOfDatePage();
         return int.TryParse(value.ToString().Trim().Trim('"'), out version) && version >= 1
             ? null
             : Error(StatusCodes.Status400BadRequest, "invalid", $"{VersionHeader} must be the facility's version, such as \"3\".");
@@ -512,26 +511,38 @@ public static class FacilityEndpoints
     /// </summary>
     static async Task<IResult?> Repeat(OrionDb db, SaveRequest save, CancellationToken cancel)
     {
-        var earlier = await db.FacilityEvents.Include(e => e.Facility).SingleOrDefaultAsync(e => e.RequestId == save.Id, cancel);
+        var asked = await db.LastingChanges
+            .Include(c => c.Facility.Changes.Where(w => w.Status == LastingChange.Waiting))
+            .SingleOrDefaultAsync(c => c.RequestId == save.Id, cancel);
+        // Asking for a correction or removal changed nothing, so the facility as it is now is the answer.
+        if (asked is not null) return asked.RequestFingerprint == save.Fingerprint ? Accepted(asked.Facility) : RequestIdUsedElsewhere();
+
+        var earlier = await db.FacilityEvents
+            .Include(e => e.Facility.Changes.Where(c => c.Status == LastingChange.Waiting))
+            .SingleOrDefaultAsync(e => e.RequestId == save.Id, cancel);
         if (earlier is null) return null;
         if (earlier.RequestFingerprint != save.Fingerprint) return RequestIdUsedElsewhere();
         var then = earlier.Facility.AsAfter(earlier);
-        return earlier.Kind switch
-        {
-            "added" => Created(then),
-            "removed" => Results.Ok(Receipt(then)),
-            _ => Results.Ok(ToResponse(then)),
-        };
+        return earlier.Kind == "added" ? Created(then) : Results.Ok(ToResponse(then));
     }
 
     static bool IsRequestIdTaken(DbUpdateException error) =>
-        error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_FacilityEvents_RequestId" };
+        error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_FacilityEvents_RequestId" or "IX_LastingChanges_RequestId" };
 
     static IResult Created(Facility facility) => Results.Json(ToResponse(facility), statusCode: StatusCodes.Status201Created);
+    /// <summary>Kept for the team's check; the facility itself has not changed.</summary>
+    static IResult Accepted(Facility facility) => Results.Json(ToResponse(facility), statusCode: StatusCodes.Status202Accepted);
     static IResult InvalidRequestId() => Error(StatusCodes.Status400BadRequest, "invalid", $"{RequestIdHeader} must be a UUID.");
     static IResult RequestIdUsedElsewhere() => Error(StatusCodes.Status409Conflict, "conflict", "This request ID was already used for a different save.");
     static IResult VersionConflict() => Error(StatusCodes.Status412PreconditionFailed, "version-conflict",
         "Someone else changed this facility just now. Check what it shows now, then save again.");
+
+    /// <summary>
+    /// A page from before changes waited for a check does not send waits=true.
+    /// It would tell the student that their change was made.
+    /// </summary>
+    static IResult OutOfDatePage() =>
+        Error(StatusCodes.Status428PreconditionRequired, "precondition-required", "This page is out of date. Reload the page and try again.");
 
     static IResult NotFound() => Error(StatusCodes.Status404NotFound, "not-found", "That facility does not exist.");
     static IResult Unauthorized() => Error(StatusCodes.Status401Unauthorized, "unauthorized", "The team passphrase is wrong.");

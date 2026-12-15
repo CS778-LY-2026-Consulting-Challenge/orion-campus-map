@@ -153,6 +153,7 @@ export function ExploreCategories({ facilities, rooms, floors, scope, status, on
               {combined && location.hasAll && <small className="explore-has-all">Has all selected categories</small>}
               {reviewing ? <small>{location.members.some(member => facilityReviewReason(member, now) === 'unknown') ? 'Needs confirmation' : 'Report needs updating'}</small> : location.members.length === 1 ? <small>{combined ? `${facilityTypeLabels[location.members[0].type]} ×${location.members[0].quantity}` : `${location.members[0].quantity} ${location.members[0].quantity === 1 ? 'device' : 'devices'}`} · {reportSummary(location.members[0]).headline}</small>
                 : location.members.length > 1 ? <small>{combined ? [...new Set(location.members.map(member => facilityTypeLabels[member.type]))].join(' · ') : `${location.members.reduce((sum, member) => sum + member.quantity, 0)} devices`} · View reports</small> : null}
+              {location.members.some(member => member.unconfirmed) && <small className="facility-unconfirmed">{location.members.length > 1 ? 'Some unconfirmed' : 'Unconfirmed'}</small>}
             </span><Icon name="back" size={16} className="explore-next" />
           </button>)}
         </div>
