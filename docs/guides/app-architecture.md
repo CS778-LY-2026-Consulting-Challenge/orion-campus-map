@@ -1,53 +1,61 @@
-# Orion app: frontend, API, backend and database
+# How the app works: web app, API and database
 
-## What each part does
+Orion has three parts: a web app that runs in the student's browser, an API that saves what students add and change, and a database behind the API. The University's map data never goes into the database: the web app reads it while it runs.
 
-| Part | Runs where | Job in Orion |
+| Part | Code | Runs on | Job |
+|---|---|---|---|
+| Web app | `web/` (React, TypeScript, Vite) | GitHub Pages; the student's browser | Draws the campus map and the 3D buildings, shows the cards, gives directions, and sends updates to the API. |
+| API | `api/Orion.Api/` (C#, ASP.NET Core) | Render, free tier | Checks each request, saves facilities and their states, holds lasting changes until the team checks them, and lets the team undo. |
+| Database | Migrations in `api/Orion.Api/Migrations/` | Neon PostgreSQL, free tier | Keeps the added facilities, every update as an event, and the changes waiting for a check. |
+
+## The web app
+
+```text
+web/src/
+  App.tsx       the app: which screen, which building, which card is open
+  app/          the shell: navigation, the welcome, the change into a building
+  features/     the screens: explore, places and cards, add, filter, route, team, progress, contributions
+  map/          the map module: the map adapter, the campus map, the 3D view, the walks
+  api/          the client for our API (facilities.ts)
+  shared/       the shared types (types.ts), icons and brand
+  theme/        the design tokens
+```
+
+**Map data.** `map/adapter.ts` is the only place map data enters the app. It reads the University's read-only MapsIndoors data while the app runs (#80 records the permission), checks it with Zod and converts it to the shared types: buildings, floors, rooms, and the routing graph's paths and entrances. It leaves out childcare centres and floors with student accommodation. The browser keeps a copy for a day (`map/saved.ts`, IndexedDB), so the map opens quickly the next time. Nothing from MapsIndoors is stored in the repository or the database. [ADR 0001](../adr/0001-read-only-mapsindoors-data-through-an-adapter.md) proposes moving this reading into the API.
+
+**The campus map** (`map/campus/`) is MapLibre on OpenFreeMap's OpenStreetMap tiles, with the University's buildings drawn on top. Zoomed out it becomes a globe in NASA's Blue Marble colours. Its credits name every source, including the University's data.
+
+**The 3D view** (`map/floor3d/`) draws one building as a three.js diorama inside a MapLibre map, which keeps the camera and the gestures. 65 City Campus buildings open in 3D (`map/floor3d/diorama/styles.ts`).
+
+**Directions** (`map/walking.ts`, `map/indoorRoute.ts`, `map/paths.ts`) follow the paths in the University's routing graph: outside between any two places, with nearby OpenStreetMap streets joined in, and inside a building between floors, by lift or stairs. The locate button asks for the student's position only when tapped, and the position never leaves the browser.
+
+**Saving.** `api/facilities.ts` calls our API and checks each answer with Zod. In development Vite forwards `/api` to the API on the same laptop; the deployed web app calls the API at `VITE_API_BASE_URL`, which the API's CORS allows.
+
+## The API and the database
+
+The endpoints, the rules every request follows, the tables and the settings are in [Shared saving: API and database](shared-saving-api.md). In short:
+
+- Students need no account. Anyone can report a facility's state, which shows at once. A new facility shows at once as Unconfirmed, and corrections, moves and removals wait until the team approves them (#305, #306). Facilities can be added on Kate Edger's floors only (`ShownFloors` in `appsettings.json`).
+- Each update is saved as an event, so the team can see what changed and undo it. [ADR 0002](../adr/0002-facility-references-and-update-events.md) explains how rows refer to the map's rooms and how events are kept.
+- The team's actions need the team passphrase for now. Optional sign-in, with roles for Volunteers and Admins, is planned in [ADR 0003](../adr/0003-optional-accounts-for-roles-and-saved-places.md) and [the sign-in design](../design/2026-12-15-sign-in-and-roles.md) (#322).
+- Requests are limited per address, and the API applies its own migrations when it starts.
+
+## Deploying
+
+| What | Workflow | When |
 |---|---|---|
-| Frontend (`web/`) | Student's browser | Draw the map and 3D view, show cards, collect clicks and form input. React handles the screen; TypeScript checks the code. |
-| API | HTTP boundary between browser and server | Defines requests and responses, such as `GET /api/demo/buildings`. It is a contract, not a separate program or data store. |
-| Backend (`api/Orion.Api/`) | Server process | Implements the API in C# with ASP.NET Core. Later it can check input, obtain approved map data, enforce permissions and save updates. |
-| Database | Persistent storage, when added | Keeps facility records, state updates and undo history across server restarts and users. This starter has no database. |
+| Web app to GitHub Pages | `.github/workflows/pages.yml` | Every merge to `main` that changes `web/` |
+| API to Render | `.github/workflows/deploy-api.yml` | Every merge to `main` that changes `api/Orion.Api/`; it waits until `/api/health` reports the new commit |
+| Keep the API awake | `.github/workflows/keep-api-awake.yml` | Every 5 minutes from 6:45 am to 7 pm, New Zealand time, on weekdays (#335) |
+| Checks on pull requests | `.github/workflows/pr-checks.yml` | Every pull request: lint, web tests and build, API build and tests |
 
-The current demo follows this path:
-
-```text
-Browser → React → GET /api/demo/buildings → Vite development proxy
-        → ASP.NET Core API → in-memory demo building → JSON response
-        → schema validation in web/src/api/demo.ts → React building card
-```
-
-The Vite proxy exists only during local development. In deployment, the frontend and API need a planned same-origin arrangement or an explicit cross-origin policy. The backend currently returns one synthetic building. Restarting it does not lose anything important because nothing is being saved.
-
-## A future real map request
-
-When the team chooses a permitted source, the map adapter will request a building and convert the response to shared building, floor and room types. Validate external data at that boundary. The browser will render the approved geometry; the backend can fetch a protected source when credentials must stay on the server. API access alone does not grant permission to copy, store or publish map data.
-
-The map module and shared types belong to the map workstream in #77 and #119. Coordinate their contract before replacing the demo endpoint. The 3D view needs usable floor and room geometry; reliable indoor navigation also needs walkable corridors, entrances and connections between floors.
-
-## Handoff for #119
-
-- `web/src/App.tsx` renders the placeholder and a demo building list. `web/src/api/demo.ts` fetches `/api/demo/buildings` and validates the response with Zod. The `DemoBuilding` type is only for this connection check; it is not the shared map model.
-- `web/vite.config.ts` forwards `/api` to the local C# service on port 5216. `api/Orion.Api/Program.cs` serves one synthetic building and a health endpoint. No real campus data or persistence exists here.
-- Agree the shared building, floor, room, facility and state types, plus the two map events (room or facility selected; location picked), with Zhongwei before both modules depend on them. #119 calls for these shared types to merge first.
-- #79 still has to choose the pilot building and map source. After that decision and the required data permission, implement one adapter that validates the source at its entry point and reports invalid data clearly. Add a test for invalid data as #119 requires. Keep credentials on the server if the chosen source needs them.
-- Replace the placeholder and demo building list only when the agreed types and adapter are ready. The demo endpoint does not establish the final API shape.
-
-## A future shared update
-
-```text
-Student changes a state → React sends POST to API → backend validates it
-→ database saves an update and its history → API returns the saved state
-→ React shows the result; another student's browser can read it
-```
-
-The database choice, hosting, anonymous-update rules and team undo permissions are still decisions for #79 and research in #81. A database does not itself decide who may update or undo records; the backend must enforce those rules. Keep connection strings and protected API credentials on the server, outside the repository and outside `VITE_` variables.
+Render's free service sleeps after 15 minutes without a request, and the next request waits about a minute. During campus hours the keep-awake workflow asks `/api/health` so that students rarely meet a sleeping API (GitHub may start a scheduled run late, or drop it, under load); outside them the API sleeps, which keeps it well inside Render's 750 free hours a month. Run the workflow by hand from the Actions tab to wake the API at other times, such as before a demo. `GET /api/health` also returns the deployed commit, to check that the API matches the web app.
 
 ## Day-to-day development
 
-1. Start the C# API with `dotnet run --project api/Orion.Api --no-launch-profile --urls http://localhost:5216`.
-2. Start the React dev server from `web/` with `npm run dev`.
-3. Edit the screen in `web/src/`; the browser refreshes. Edit the API in `api/Orion.Api/`; restart the API process to use the new code.
-4. Run the checks in the root README before opening a pull request. Merge to `main` only through a pull request with another person's approval.
+1. Store the API's secrets once with user secrets, and start the API, as the [README](../../README.md) says.
+2. Start the web app from `web/` with `npm run dev`. Vite forwards `/api` to the API on `http://localhost:5216`.
+3. Edit `web/src/` and the browser refreshes. Edit `api/Orion.Api/` and restart the API.
+4. Run the checks in the README before opening a pull request. Merge to `main` only through a pull request with another person's approval.
 
-The current demo is a connection check, not the Stage 1 map or a deployed release. The map source and permission must be settled before real campus data is used or published.
+Tests use made-up buildings, rooms and facilities, never University map data. Keep secrets out of the repository and out of `VITE_` variables, which are built into the web app.
