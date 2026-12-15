@@ -109,7 +109,7 @@ Only if #315 is decided as "build". This follows its draft design.
 - **One check queue, in the order changes arrive.** Changes from signed-in people do not go first, because that would quietly push students to sign in.
 - **A Volunteer's or an Admin's own lasting change goes live at once.** It shows in **Recent updates**, where an Admin can undo it. A change they send while signed out waits like anyone else's. Because their signed-in changes need no check, approving their own signed-out change gains them nothing.
 - **Verify is the only way a role changes a state's weight.** A Volunteer taps **Verify** on a card and chooses the state they see. It counts as a check: an Uncertain state (#296) is settled at once. It is the only event whose `Actor` is `volunteer`. The request carries the session so that the server can check the role, but the event stores no account.
-- **Quick updates, confirmations and thanks are never linked to an account,** even when the person is signed in. The web app does not send the session with them. So a Volunteer's ordinary tap counts as one person, like anyone else's.
+- **Quick updates, confirmations and thanks are never linked to an account,** even when the person is signed in. The browser would send the session cookie with every request to our site, so the web app sends these with `credentials: 'omit'`, and the API does not read a session on them either, in case one arrives. So a Volunteer's ordinary tap counts as one person, like anyone else's.
 - **Only Admins undo.** Rejecting deletes the text a student typed and cannot bring it back, so Volunteers see a confirmation first.
 - **Only the owner deletes an account.** An Admin suspends instead, so an Admin's mistake cannot lose someone's data.
 - **The server's checks apply to every role.** For example, an Admin cannot add a facility outside the floor either (#238).
@@ -214,7 +214,9 @@ Browser                       Host (web app)             API (Render)           
                                                          creates the account and
                                                          makes a session
 3. back at returnTo  <------- redirect, with the session cookie
-4. every request to /api sends the cookie by itself
+4. requests to /api that need an account send the cookie by themselves.
+   Exceptions: quick updates, confirmations and thanks are sent with
+   credentials: 'omit', so they never carry the cookie
 ```
 
 Why it is built this way:
@@ -250,7 +252,7 @@ Why it is built this way:
 | Our own web domain for both | Possible later. It costs money and is not needed for one site |
 | Stay on GitHub Pages with the token in local storage | No: the organisation's other Pages sites share the storage |
 
-Which host is chosen in the first sign-in issue. Check that it can forward to another site with a simple rule, what its free plan allows, and that it can show a preview of each pull request. Each preview has its own address, and Google accepts only return addresses that we register, so sign-in is tested on the live site and on `localhost`, not on previews.
+Which host is chosen in #338. Check that it can forward to another site with a simple rule, what its free plan allows, and that it can show a preview of each pull request. Each preview has its own address, and Google accepts only return addresses that we register, so sign-in is tested on the live site and on `localhost`, not on previews.
 
 ## Database
 
@@ -325,7 +327,7 @@ All new columns can be empty, so existing rows need no change, and the current A
 |---|---|
 | Account, ways to sign in, sessions, name, saved places and follows | At once, when the person deletes the account |
 | Saved places and follows | Also at once, when the person turns off **Use on all my phones** |
-| Account nobody has signed in to, suspended or not | After 90 days |
+| Account nobody has signed in to, suspended or not | After 90 days, except the last Admin who is not suspended |
 | Who sent a lasting change | 30 days after it was decided |
 | Who decided a lasting change | 30 days after the decision |
 | Sessions and unused invitations | When they expire |
@@ -386,7 +388,7 @@ The first Admin is set directly in the database by a Team member, following a sh
 - **Methods:** the same checks for each way to sign in. A Google and a Microsoft sign-in stay two accounts unless the person joins them. No temporary sign-in cookie is set.
 - **Volunteers:** Verify settles an Uncertain state and stores no account. A Volunteer's own change goes live, shows in Recent updates and can be undone.
 - **Admins:** suspending from a change, from a report and from People. No change leaves the app without an Admin who is not suspended.
-- **Privacy:** a quick update sent by a signed-in person stores no account. Deleting an account leaves the map unchanged and no link behind, and its waiting changes stay without an author. Saved places and follows never reach the server unless the person turned that on.
+- **Privacy:** a quick update, a confirmation and a thanks sent by a signed-in person carry no cookie, and store no account. Deleting an account leaves the map unchanged and no link behind, and its waiting changes stay without an author. Saved places and follows never reach the server unless the person turned that on.
 - **No real sign-in company in tests:** the tests replace its reply with a made-up one.
 - **Real phones:** Google does not allow [plain HTTP or IP addresses](https://support.google.com/cloud/answer/15549257) as return addresses, except on `localhost`. Sign-in therefore cannot be tested on a phone through the laptop's Wi-Fi address. Use `localhost` on the laptop, then the live site on an iPhone and an Android phone.
 
@@ -407,7 +409,7 @@ What keeps people coming back is fresh information and easy updates, not rewards
 
 ## Conflicts with earlier decisions
 
-The team agreed these changes on #316. [ADR 0003](../adr/0003-optional-accounts-for-roles-and-saved-places.md) records them, and the issue texts change as the [issue plan](2026-12-15-sign-in-issue-plan.md#text-to-change-on-existing-issues) lists.
+The team agreed these changes on #316. [ADR 0003](../adr/0003-optional-accounts-for-roles-and-saved-places.md) records them, and the issue texts change as the [issue plan](2026-12-15-sign-in-issue-plan.md#text-changed-on-existing-issues) lists.
 
 | Earlier decision | What this design changes |
 |---|---|
@@ -444,8 +446,8 @@ This is the only list of the decisions. Agreed on #316 on 15 December 2026.
 
 | Question | Who answers | By |
 |---|---|---|
-| Which host: Netlify, Cloudflare Pages or another? | Whoever takes the first sign-in issue, then the team | Before sign-in is built |
-| Which two Team members own the Google and Microsoft registrations, and the shared contact address? | The team | Before the first sign-in issue starts |
-| May University accounts sign in to our app, and does storing accounts need a privacy check? | The owner of #313 asks the teaching team | Before real students sign in |
+| Which host: Netlify, Cloudflare Pages or another? | #338, then the team | Before the web app moves (#324) |
+| Which two Team members own the Google and Microsoft registrations, and the shared contact address? | The team, on #323 | Before #323 starts |
+| May University accounts sign in to our app, and does storing accounts need a privacy check? | #339 asks the teaching team | Before real students sign in (#340) |
 | What can be reported, and who receives it? | #312 | With #312's decision |
 | Does the repair list get built, and would building staff use it? | #312 | With #312's decision |
