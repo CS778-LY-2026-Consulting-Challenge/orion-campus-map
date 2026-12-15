@@ -202,7 +202,7 @@ An Admin can remove another Admin's role, or suspend them. The API refuses any c
 
 ## How sign-in works
 
-The web app and the API look like one site to the browser. The web app moves from GitHub Pages to a host that can forward requests: the host serves the web app and forwards `/api/…` and `/signin-…` to the API on Render.
+The web app and the API look like one site to the browser. The web app moves from GitHub Pages to Cloudflare (#338): a Worker serves the web app and forwards `/api/…` and `/signin-…` to the API on Render.
 
 ```text
 Browser                       Host (web app)             API (Render)              Google or Microsoft
@@ -247,12 +247,20 @@ Why it is built this way:
 
 | Option | Verdict |
 |---|---|
-| **A host that forwards `/api` to Render**, such as Netlify or Cloudflare Pages | **Chosen.** Free, and each site has its own address |
+| **Cloudflare: a Worker with static assets** | **Chosen** (#338). The web app's files are free and unlimited, and a short Worker forwards `/api/…` and `/signin-…` to Render, within 100,000 requests a day. Waiting for a sleeping API does not count as the Worker's CPU time. It builds a preview for each pull request and sends headers from `_headers` |
+| Render static site | No: its rewrite cannot add request headers (see below), and whether it waits for a sleeping API is not documented |
+| Netlify | No: its free plan's 300 credits a month cover about 20 deploys, against our 80, and a forwarded request times out after 26 seconds |
+| Vercel | No: its free Hobby plan is for personal, non-commercial use |
 | The API serves the web app | No: the map would wait for the sleeping API |
 | Our own web domain for both | Possible later. It costs money and is not needed for one site |
 | Stay on GitHub Pages with the token in local storage | No: the organisation's other Pages sites share the storage |
 
-Which host is chosen in #338. Check that it can forward to another site with a simple rule, what its free plan allows, and that it can show a preview of each pull request. Each preview has its own address, and Google accepts only return addresses that we register, so sign-in is tested on the live site and on `localhost`, not on previews.
+The comparison and its sources are on #338; the team agreed Cloudflare on 16 December. It is a Worker, not Cloudflare Pages, because Pages cannot forward to another site without one anyway. Moving the web app is #324, which also holds these rules:
+
+- **Each caller keeps their own rate limit.** Behind the Worker, every request reaches Render from Cloudflare's servers. The Worker sends the caller's address from `CF-Connecting-IP` in a header with a shared secret, and the API trusts that address only when the secret matches.
+- **Previews are read-only.** Each preview has its own address. It forwards to the live API, which refuses changes from any other `Origin`, so a preview shows the map but cannot save. Google also accepts only return addresses that we register, so sign-in is tested on the live site and on `localhost`, not on previews.
+- **The API's own address stays.** `keep-api-awake.yml` and `deploy-api.yml` reach Render directly through `VITE_API_BASE_URL`. A Worker Cron Trigger could later take over waking the API, more punctually than GitHub's schedule.
+- The site's address is `orion-campus-map.<subdomain>.workers.dev`, where the subdomain is chosen when the team's Cloudflare account is made. The account follows the same rule as the sign-in registrations: two Team members, and a shared contact address.
 
 ## Database
 
@@ -446,7 +454,6 @@ This is the only list of the decisions. Agreed on #316 on 15 December 2026.
 
 | Question | Who answers | By |
 |---|---|---|
-| Which host: Netlify, Cloudflare Pages or another? | #338, then the team | Before the web app moves (#324) |
 | Which two Team members own the Google and Microsoft registrations, and the shared contact address? | The team, on #323 | Before #323 starts |
 | May University accounts sign in to our app, and does storing accounts need a privacy check? | #339 asks the teaching team | Before real students sign in (#340) |
 | What can be reported, and who receives it? | #312 | With #312's decision |
