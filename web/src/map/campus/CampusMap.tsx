@@ -14,7 +14,7 @@ import { Icon } from '../../shared/brand'
 import { LOCATE_MESSAGES, UNSURE, askForCompass, followHeading, followLocation, locate, type LocateFailure, type Located } from '../../features/route/myLocation'
 import { distance } from '../paths'
 import type { FeatureCollection } from 'geojson'
-import type { Campus, CampusBuilding } from '../adapter'
+import { UNIVERSITY_CREDIT, type Campus, type CampusBuilding } from '../adapter'
 import type { LngLat } from '../../shared/types'
 import type { Route, RouteEnd } from '../walking'
 import '../../theme/tokens.css'
@@ -192,7 +192,7 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
       pitch: view.pitch,
       // Zoomed right out, the globe still fills most of the screen rather than shrinking to a dot.
       minZoom: 1.5,
-      attributionControl: { compact: false },
+      attributionControl: { compact: false, customAttribution: UNIVERSITY_CREDIT },
     })
     m.addControl(new maplibregl.NavigationControl(), 'top-right')
     // Directions and locate, in a group of their own under the zoom buttons; their icons and clicks come from React.
@@ -214,6 +214,12 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
     m.addControl({ onAdd: () => group, onRemove: () => group.remove() }, 'top-right')
     setDirectionsButton(directions)
     setLocateButton(locateHere)
+    // The credits' height, so the cards above them keep clear (#289). It changes with the
+    // screen's width, and when the globe adds NASA's credit.
+    const credits = container.current.querySelector<HTMLElement>('.maplibregl-ctrl-bottom-right')!
+    const page = document.documentElement.style
+    const creditsResized = new ResizeObserver(() => page.setProperty('--map-credit-height', `${credits.offsetHeight}px`))
+    creditsResized.observe(credits)
     m.on('load', () => {
       const tokens = getComputedStyle(document.documentElement)
       const colour = (name: string) => tokens.getPropertyValue(name).trim()
@@ -373,6 +379,8 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
       setMap(m)
     })
     return () => {
+      creditsResized.disconnect()
+      page.removeProperty('--map-credit-height')
       m.remove()
       setMap(null)
     }

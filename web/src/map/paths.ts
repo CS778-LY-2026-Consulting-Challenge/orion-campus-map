@@ -136,20 +136,22 @@ export type Join = { points: { point: number; cost: number }[]; access: NonNulla
 
 /**
  * The shortest walk between two ends: its line, whether each piece of it takes
- * stairs, and the paths' points it starts and ends at (null for a walk along
- * a single path, between two places on it). Null when no path joins them.
+ * stairs, the paths' points it passes, and those it starts and ends at (none,
+ * and null, for a walk along a single path, between two places on it). Null
+ * when no path joins them.
  */
 export function walkBetween(network: Network, start: Join, end: Join) {
   const walk = shortest(network, start.points, new Map(end.points.map((p) => [p.point, p.cost])))
   // Two ends on the same path can just walk along it.
-  const along = start.access && end.access && start.access.path === end.access.path ? Math.abs(start.access.t - end.access.t) * start.access.path.metres : Infinity
-  if (start.access && end.access && along <= (walk?.cost ?? Infinity)) {
-    return { line: [start.access.at, end.access.at], stairs: [start.access.path.stairs], first: null, last: null }
+  const along = start.access && end.access && start.access.path === end.access.path ? Math.abs(start.access.t - end.access.t) * start.access.path.metres : null
+  if (start.access && end.access && along !== null && along <= (walk?.cost ?? Infinity)) {
+    return { line: [start.access.at, end.access.at], stairs: [start.access.path.stairs], points: [], first: null, last: null }
   }
   if (!walk) return null
   return {
     line: [...(start.access ? [start.access.at] : []), ...walk.points.map((p) => network.points[p]), ...(end.access ? [end.access.at] : [])],
     stairs: [...(start.access ? [start.access.path.stairs] : []), ...walk.stairs, ...(end.access ? [end.access.path.stairs] : [])],
+    points: walk.points,
     first: walk.points[0],
     last: walk.points[walk.points.length - 1],
   }
@@ -226,19 +228,23 @@ const bearing = (a: XY, b: XY) => ((Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) 
 /** The change from one direction to another, in degrees: positive to the right. */
 const change = (from: number, to: number) => ((to - from + 540) % 360) - 180
 
-/** A walk along `line` as directions: a heading, then a turn at each corner. `stairs` flags each piece of the line. */
-export function directions(line: LngLat[], stairs: boolean[]): Leg[] {
+/**
+ * A walk along `line` as directions: a heading, then a turn at each corner.
+ * `stairs` flags each piece of the line. Each stretch says where it starts (`at`),
+ * which for a turn is its corner.
+ */
+export function directions(line: LngLat[], stairs: boolean[]): (Leg & { at: LngLat })[] {
   if (line.length < 2) return []
   const pts = line.map(localTo(line[0]))
   const length = (i: number) => Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1])
   const kept = corners(pts, BEND)
-  type Stretch = { in: number; out: number; metres: number; stairs: boolean }
+  type Stretch = { in: number; out: number; metres: number; stairs: boolean; at: LngLat }
   let legs: Stretch[] = kept.slice(1).map((end, k) => {
     const start = kept[k]
     const along = bearing(pts[start], pts[end])
     let m = 0
     for (let i = start; i < end; i++) m += length(i)
-    return { in: along, out: along, metres: m, stairs: stairs.slice(start, end).some(Boolean) }
+    return { in: along, out: along, metres: m, stairs: stairs.slice(start, end).some(Boolean), at: line[start] }
   }).filter((leg) => leg.metres > 0)
   // A short stretch is part of the next one (the last, of the one before), so small jogs are not turns.
   for (let k = 0; k < legs.length && legs.length > 1;) {
@@ -261,9 +267,9 @@ export function directions(line: LngLat[], stairs: boolean[]): Leg[] {
     } else all.push({ ...leg })
     return all
   }, [])
-  return legs.map((leg, k): Leg => k === 0
-    ? { kind: 'head', towards: compass(leg.in), metres: leg.metres, stairs: leg.stairs }
-    : { kind: 'turn', turn: turnOf(change(legs[k - 1].out, leg.in)), metres: leg.metres, stairs: leg.stairs })
+  return legs.map((leg, k): Leg & { at: LngLat } => k === 0
+    ? { kind: 'head', towards: compass(leg.in), metres: leg.metres, stairs: leg.stairs, at: leg.at }
+    : { kind: 'turn', turn: turnOf(change(legs[k - 1].out, leg.in)), metres: leg.metres, stairs: leg.stairs, at: leg.at })
 }
 
 const COMPASS: Compass[] = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west']
@@ -300,12 +306,12 @@ const TURN_WORDS: Record<Turn, string> = {
 
 /**
  * A stretch in words. Outside, the first sets off by the compass; inside a
- * building, where nobody knows which way north is, it just says how far.
+ * building, where nobody knows which way north is, it just says how far. A turn
+ * at something the student can see names it (`landmark`, such as 'the lift').
  */
-export function describeLeg(leg: Leg, indoors = false): string {
+export function describeLeg(leg: Leg, indoors = false, landmark?: string): string {
   const steps = leg.stairs ? ', taking the steps' : ''
   if (leg.kind === 'head') return indoors ? `Walk ${distance(leg.metres)}${steps}` : `Head ${leg.towards} for ${distance(leg.metres)}${steps}`
-  return leg.turn === 'straight'
-    ? `Continue straight for ${distance(leg.metres)}${steps}`
-    : `${TURN_WORDS[leg.turn]} and walk ${distance(leg.metres)}${steps}`
+  if (leg.turn === 'straight') return `Continue straight for ${distance(leg.metres)}${steps}`
+  return `${TURN_WORDS[leg.turn]}${landmark ? ` at ${landmark}` : ''} and walk ${distance(leg.metres)}${steps}`
 }

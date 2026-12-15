@@ -59,8 +59,13 @@ type Props = CampusMapProps & {
   pickHint?: string
   /** Opens directions on the floor in view, by its ID. */
   onDirections?: (floorId: string) => void
-  /** A walk inside the building to draw on its floor while that floor is in view. */
-  route?: { floorId: string; line: LngLat[]; before: [LngLat, LngLat] | null; after: [LngLat, LngLat] | null } | null
+  /**
+   * A walk inside the building: its part on each floor is drawn while that floor is in view. `show`
+   * is the floor to bring into view, again each time its `request` goes up.
+   */
+  route?: IndoorRouteDrawing | null
+  /** Tells which floor is in view, by its ID, or null for the whole building. */
+  onFloorInView?: (floorId: string | null) => void
   interactionLocked: boolean
   /** The first 3D frame is ready to show. */
   onReady: () => void
@@ -84,7 +89,21 @@ type Props = CampusMapProps & {
   renderPlaceDetails: (mapActions: ReactNode) => ReactNode
 }
 
-export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onError, onClose, renderPlaceDetails, renderBuildingSummary, renderFloorSummary, matchCounts, filterActive = false, highlightedRoomIds, onAddFacility, addOpen = false, pickedLocation, pickLabel = 'New facility', pickHint, route = null, onDirections, interactionLocked, requestedFloorId, buildingOverviewRequest, facilityTaskOpen, overviewObscured, onShowOverview }: Props) {
+export type IndoorRouteDrawing = {
+  legs: { floorId: string; line: LngLat[] }[]
+  before: [LngLat, LngLat] | null
+  after: [LngLat, LngLat] | null
+  show: { floorId: string; request: number }
+}
+
+/** The part of a walk on floor `floorId`, with the stretch from a chosen spot on its first floor and to one on its last. */
+function walkOn(route: IndoorRouteDrawing, floorId: string) {
+  const k = route.legs.findIndex((leg) => leg.floorId === floorId)
+  if (k < 0) return null
+  return { line: route.legs[k].line, before: k === 0 ? route.before : null, after: k === route.legs.length - 1 ? route.after : null }
+}
+
+export function Building3D({ building, facilities, selected, onSelect, highlightedFacilityIds, pickingLocation, onPickLocation, onReady, onError, onClose, renderPlaceDetails, renderBuildingSummary, renderFloorSummary, matchCounts, filterActive = false, highlightedRoomIds, onAddFacility, addOpen = false, pickedLocation, pickLabel = 'New facility', pickHint, route = null, onFloorInView, onDirections, interactionLocked, requestedFloorId, buildingOverviewRequest, facilityTaskOpen, overviewObscured, onShowOverview }: Props) {
   const floors = useMemo(() => [...building.floors].sort((a, b) => a.order - b.order), [building])
   const [floorMenu, setFloorMenu] = useState<{ context: string; open: boolean } | null>(null)
   const floorMenuContext = `${facilityTaskOpen ? 'detail' : 'browse'}:${selected?.id ?? 'all'}`
@@ -271,14 +290,15 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   const [selectionRequest, setSelectionRequest] = useState(0)
   const cameraManuallyMoved = useRef(false)
   useEffect(() => { cameraManuallyMoved.current = false }, [selectionKey, selectionRequest])
-  // The floor of the walk drawn, if any (see below).
-  const routeFloor = route ? floorOf.get(route.floorId) : undefined
+  // The floor of the walk to bring into view, if any (see below).
+  const routeFloor = route ? floorOf.get(route.show.floorId) : undefined
   const frameSelection = useEffectEvent(() => {
     // A walk on its floor is framed whole, with or without a place selected (a walk from the floor's
     // Directions button, or between two tapped ends, selects none); otherwise the selected place.
     const f = routeFloor ?? selectedTarget?.f
     if (!map || f === undefined || cameraManuallyMoved.current) return
-    const walk = route && routeFloor === f ? [...route.line, ...(route.before ?? []), ...(route.after ?? [])].map(frame.toLocal) : null
+    const part = route && routeFloor === f ? walkOn(route, route.show.floorId) : null
+    const walk = part ? [...part.line, ...(part.before ?? []), ...(part.after ?? [])].map(frame.toLocal) : null
     if (!walk && !selectedTarget) return
     const base = flat ? planCam(f) : insideCam(f)
     moveTo({
@@ -376,21 +396,15 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
     // A real position, so a facility saved here shows on this spot again (toMap is only where it is drawn).
     onPickLocation({ floorId: floors[f].id, roomId: at.roomId, point: frame.toLngLat(p) })
   }
-  // The walk shows on its floor only while that floor is in view.
+  // Each floor's part of the walk shows while that floor is in view.
   useEffect(() => {
     if (!diorama) return
-    diorama.setRoute(route && routeFloor !== undefined && inside && focus === routeFloor
-      ? { f: routeFloor, line: route.line.map(frame.toLocal), before: route.before && [frame.toLocal(route.before[0]), frame.toLocal(route.before[1])], after: route.after && [frame.toLocal(route.after[0]), frame.toLocal(route.after[1])] }
-      : null)
-  }, [diorama, route, routeFloor, inside, focus, frame])
-  // A new walk is brought into view, clear of the cards.
-  const routeKey = route ? `${route.floorId}:${route.line.length}:${route.line[0].join()}:${route.line[route.line.length - 1].join()}` : null
-  useEffect(() => {
-    if (!map || routeKey === null) return
-    cameraManuallyMoved.current = false
-    const scheduled = requestAnimationFrame(() => frameSelection())
-    return () => cancelAnimationFrame(scheduled)
-  }, [map, routeKey])
+    const part = route && inside && focus !== null ? walkOn(route, floors[focus].id) : null
+    const local = (pair: [LngLat, LngLat] | null) => pair && [frame.toLocal(pair[0]), frame.toLocal(pair[1])] as [XY, XY]
+    diorama.setRoute(part && focus !== null ? { f: focus, line: part.line.map(frame.toLocal), before: local(part.before), after: local(part.after) } : null)
+  }, [diorama, route, inside, focus, floors, frame])
+  const floorInView = useEffectEvent((floorId: string | null) => onFloorInView?.(floorId))
+  useEffect(() => { floorInView(inside && focus !== null ? floors[focus].id : null) }, [inside, focus, floors])
   const pickedFloor = pickedLocation ? floorOf.get(pickedLocation.floorId) : undefined
   const shownPick = useMemo(() => addOpen && pickedLocation && pickedFloor !== undefined
     ? { f: pickedFloor, xy: frame.toLocal(pickedLocation.point) } : null, [addOpen, pickedLocation, pickedFloor, frame])
@@ -493,6 +507,17 @@ export function Building3D({ building, facilities, selected, onSelect, highlight
   useEffect(() => {
     if (buildingOverviewRequest > 0) actions.current.back()
   }, [buildingOverviewRequest])
+  // A new walk, or a floor of it asked for, is brought into view, clear of the cards.
+  const routeKey = route ? `${route.legs.map((leg) => `${leg.floorId}:${leg.line.length}:${leg.line[0].join()}`).join('/')}:${route.show.floorId}:${route.show.request}` : null
+  useEffect(() => {
+    if (!map || routeKey === null || routeFloor === undefined) return
+    if (!live.current.inside || live.current.focus !== routeFloor) actions.current.enter(routeFloor)
+    cameraManuallyMoved.current = false
+    const scheduled = requestAnimationFrame(() => frameSelection())
+    return () => cancelAnimationFrame(scheduled)
+    // The key holds the walk and the floor asked for.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, routeKey])
 
   const suppressPointerClick = useRef(false)
   useEffect(() => {

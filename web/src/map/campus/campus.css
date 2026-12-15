@@ -13,6 +13,13 @@
   top: var(--map-controls-top, 12px);
 }
 
+/* The map credits stay above the phone's bottom menu, where they can be read and tapped (#289). */
+@media (max-width: 759px) {
+  .campus .maplibregl-ctrl-bottom-right {
+    bottom: calc(var(--campus-nav-space, var(--nav-height)) + env(safe-area-inset-bottom));
+  }
+}
+
 .campus .maplibregl-ctrl-group {
   overflow: hidden;
   border: 1px solid var(--divider);
