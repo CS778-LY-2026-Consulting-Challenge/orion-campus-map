@@ -15,7 +15,7 @@ We now let anyone sign in with Google or Microsoft, and nobody has to. An accoun
 - **There is now an account table.** "No user table, IP address, device or name is stored" becomes: no IP address or device is stored, and the only name is the one a Volunteer or Admin types for the team.
 - **The event history stays anonymous.** `facility_events` stores no account. `actor` gains `volunteer`, used only when a Volunteer or Admin verifies a state, which settles it at once. `team` means a check or an undo by a Volunteer or an Admin.
 - **Who sent and who decided a lasting change** is kept on `lasting_changes`, and deleted 30 days after the decision.
-- **Quick updates, confirmations and thanks are never linked to an account,** even when the person is signed in.
+- **Quick updates, confirmations and thanks are never linked to an account,** even when the person is signed in: the web app sends them without the session cookie, and the API does not read one on them.
 - **A Volunteer's or an Admin's own lasting change goes live at once,** and an Admin can undo it. Everyone else's waits for a check, in one queue in the order changes arrive.
 - **The team passphrase is retired** once every Team member has signed in as Admin. The first Admin is set directly in the database.
 
@@ -25,7 +25,7 @@ We now let anyone sign in with Google or Microsoft, and nobody has to. An accoun
 - Saved places and follows reach the server only if a signed-in person turns on **Use on all my phones**. Routines are never kept on the account, because they are a visit history.
 - The session is a cookie that scripts cannot read. For that, the web app moves from GitHub Pages to a host that forwards `/api` to the API, so the browser sees one site.
 - Admins suspend accounts; only the owner deletes one.
-- An account nobody has signed in to for 90 days is deleted, and so is everything when the project ends, unless someone agrees to run the app and tells the account holders.
+- An account nobody has signed in to for 90 days is deleted, except the last Admin who is not suspended, and so is everything when the project ends, unless someone agrees to run the app and tells the account holders.
 
 ## Considered Options
 

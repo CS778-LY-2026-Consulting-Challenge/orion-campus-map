@@ -2,7 +2,7 @@
 
 Date: 15 December 2026. Moved out of the sign-in plan after the review on #316, so that it can be discussed on its own. The sign-in issues are in the [sign-in issue plan](2026-12-15-sign-in-issue-plan.md).
 
-**The three cards under [Coming back](#coming-back) are on the board** as #335, #336 and #337. Nothing else here has been changed. Check the board again before changing it: this was its state on 15 December.
+**The three cards under [Coming back](#coming-back) are on the board** as #335, #336 and #337, under #292. Nothing else here has been changed. Check the board again before changing it: this was its state on 15 December.
 
 ## Clean up the board
 
@@ -94,7 +94,7 @@ No open issue covers these. They are topics for the next sprint planning, not ne
 
 | Gap | Today |
 |---|---|
-| Saved places on the phone | **Saved places** under Me is a placeholder. Sign-in issue J needs it first |
+| Saved places on the phone | Now #341, under the sign-in spec, because #332 needs it first |
 | Emergency equipment, such as defibrillators (AEDs) | Not on the map, and not a type people can add |
 | State of toilets, lifts and other official facilities | Planned in ADR 0002. The API only accepts added facilities |
 | Step-free routes outdoors | Idea S12 in the pain-points research. #311 covers routes without stairs inside Kate Edger only |
