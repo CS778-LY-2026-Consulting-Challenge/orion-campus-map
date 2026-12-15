@@ -12,7 +12,7 @@ _Avoid_: Report, post, comment
 An update that wears off with time: a facility state, a busy-now update or a tag. It needs no sign-in.
 
 **Lasting change**:
-An update that stays until someone changes it: a new facility, a correction to one (such as its name, total or place), a removal, or new room details. Anyone can send one; the team checks it.
+An update that stays until someone changes it: a new facility, a correction to one (such as its name, total or place), a removal, or new room details. Anyone can send one. A Volunteer or an Admin checks it; their own signed-in changes go live at once.
 
 **Busy-now update**:
 A quick update saying how busy an open study space is at that moment.
@@ -74,14 +74,36 @@ A lasting change that the team has not checked yet. An added facility shows mean
 _Avoid_: Uncertain (that is about a facility's state)
 
 **Check**:
-The team's decision on an unconfirmed change: approve it, so everyone sees it, or reject it. Rejecting deletes the name and details the student typed.
+A Volunteer's or an Admin's decision on an unconfirmed change: approve it, so everyone sees it, or reject it. Rejecting deletes the name and details the student typed. Until sign-in is live, the team checks with the passphrase.
 _Avoid_: Review, moderate
 
 **Team**:
-The project members. Until sign-in exists, the team is recognised by a shared passphrase checked on the server, which unlocks checking changes and undo.
+The project members. Until sign-in is live, the team is recognised by a shared passphrase checked on the server, which unlocks checking changes and undo. Then each Team member signs in as an Admin, and the passphrase is retired.
 
-**Volunteer** (later, Sprint 2):
-A signed-in student whom the team has approved to add facilities and check changes.
+**Account**:
+What a person gets by signing in with Google or Microsoft. It is optional: nothing that works without one starts to need one. It holds an account number, a role and dates, never an email address, full name or photo.
+
+**Visitor**:
+Anyone who is not signed in. A Visitor can do everything that works without an account, and nothing they do is linked to them.
+
+**Member**:
+Anyone who has signed in and has no other role. A Member can keep saved places and follows on the account, if they choose, and see what happened to their lasting changes.
+
+**Volunteer**:
+A signed-in student or staff member whom an Admin has invited to look after the map. A Volunteer verifies states and checks changes, and their own lasting changes go live at once.
+_Avoid_: Maintainer, moderator
+
+**Admin**:
+A signed-in Team member. An Admin invites people, removes roles, suspends accounts and undoes changes.
+_Avoid_: Team (for a signed-in role)
+
+**Verify**:
+A Volunteer's or an Admin's statement that a facility's state is what they see. It settles an Uncertain state at once. It is not linked to their account.
+_Avoid_: Confirm (that is a student's "Still right?")
+
+**Suspend**:
+What an Admin does to stop an account from doing harm. A suspended account can only sign out or delete itself. It is not a ban: the person can still use the map without signing in.
+_Avoid_: Ban, delete
 
 **Flag**:
 A student's "This looks wrong", asking the team to check something. It removes nothing.
@@ -99,8 +121,9 @@ A designated study place that students can use. Prayer rooms, community spaces a
 A fixed label a student chooses to describe a place, such as quiet. It has no free text.
 _Avoid_: Review, comment
 
-**Favourite place**:
-A place a student saves for quick return. Only that student sees it.
+**Saved place**:
+A building, room or facility a student saves for quick return. Only that student sees it. It stays in the browser unless a signed-in person turns on **Use on all my phones**.
+_Avoid_: Favourite place
 
 **Marker**:
 An easily seen facility or object on a floor that helps a student work out where they are on the map.
