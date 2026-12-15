@@ -14,8 +14,13 @@ namespace Orion.Api.Facilities;
 /// <summary>What was found when a facility was added: not checked, all working, or some not working.</summary>
 public record InitialStateRequest(string? Condition, int? FaultyCount, int? WorkingCount = null);
 /// <summary>A page from before groups sends no quantity or initial state: it adds one facility, not checked.</summary>
+/// <param name="Id">
+/// The new facility's ID, chosen by the app (#296), so the adding phone can
+/// make its key for what it found before the answer comes. Optional: without
+/// it the server chooses one.
+/// </param>
 public record NewFacilityRequest(string? Type, string? FloorId, string? RoomId, double[]? Point, string? Name, string? Details,
-    int? Quantity = null, InitialStateRequest? InitialState = null);
+    int? Quantity = null, InitialStateRequest? InitialState = null, Guid? Id = null);
 public record StateChangeRequest(string? Condition, string? Presence, int? FaultyCount, int? WorkingCount = null);
 /// <summary>
 /// A page from before names could be corrected sends no name or details, and
@@ -143,17 +148,22 @@ public static partial class FacilityEndpoints
             quantity is < 1 or > MaxQuantity ? $"The quantity must be a whole number from 1 to {MaxQuantity}." :
             InitialStateProblem(initial, quantity));
         if (problem is not null) return Error(StatusCodes.Status400BadRequest, "invalid", problem);
+        // The adding phone's key is for "{id}:1", so it needs the ID the app chose.
+        if (reportKey is not null && request.Id is null)
+            return Error(StatusCodes.Status400BadRequest, "invalid", "Send the new facility's ID with the reporting phone's key.");
 
         var save = requestId is { } key
-            ? new SaveRequest(key, Fingerprint(["add", request.Type, request.FloorId, request.RoomId, request.Point![0], request.Point[1], name, details,
+            ? new SaveRequest(key, Fingerprint(["add", request.Id, request.Type, request.FloorId, request.RoomId, request.Point![0], request.Point[1], name, details,
                 quantity, initial.Condition, initial.FaultyCount, .. (initial.WorkingCount is { } working ? new object?[] { working } : [])]))
             : null;
         if (save is not null && await Repeat(db, save, cancel) is { } answer) return answer;
+        if (request.Id is { } chosen && await db.Facilities.AnyAsync(f => f.Id == chosen, cancel))
+            return Error(StatusCodes.Status409Conflict, "conflict", "That facility ID is already used.");
 
         var now = Now(clock);
         var facility = new Facility
         {
-            Id = Guid.NewGuid(),
+            Id = request.Id ?? Guid.NewGuid(),
             BuildingId = buildingId!,
             FloorId = request.FloorId!,
             RoomId = request.RoomId,

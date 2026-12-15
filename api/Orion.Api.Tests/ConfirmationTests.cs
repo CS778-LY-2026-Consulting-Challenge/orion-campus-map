@@ -86,21 +86,86 @@ public partial class FacilityTests
         Assert.Equal(0, Confirmations(await Listed(id)));
     }
 
+    /// <summary>Adds eight microwaves, two not working, with the ID the app chose and, if given, the adding phone's key.</summary>
+    async Task<HttpResponseMessage> AddAs(Guid? id, string? adderKey)
+    {
+        var body = new
+        {
+            id,
+            type = "microwave",
+            floorId = "315-1",
+            roomId = "315-1/315-101",
+            point = new[] { 174.77, -36.85 },
+            name = "Microwave",
+            details = (string?)null,
+            quantity = 8,
+            initialState = new { condition = "not-working", faultyCount = 2, workingCount = (int?)null },
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/facilities") { Content = JsonContent.Create(body) };
+        if (adderKey is not null) request.Headers.Add("X-Report-Key", adderKey);
+        return await client.SendAsync(request);
+    }
+
     [Fact]
     public async Task The_adding_phone_cannot_confirm_what_it_found_when_adding()
     {
+        // The app chooses the ID, so the adding phone can make its key for "{id}:1" before it sends.
+        var id = Guid.NewGuid();
         var adder = NewKey();
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/facilities") { Content = JsonContent.Create(NewMicrowaves(8, "not-working", 2)) };
-        request.Headers.Add("X-Report-Key", adder);
-        var added = await Body(await client.SendAsync(request));
-        var id = Text(added, "id");
+        var added = await Body(await AddAs(id, adder));
+        Assert.Equal(id.ToString(), Text(added, "id"));
         Assert.Equal(1, ReportVersion(added));
         Assert.True(Uncertain(added));
 
-        var response = await Confirm(id, 1, adder);
+        var response = await Confirm(id.ToString(), 1, adder);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Confirm(id, 1, NewKey())).StatusCode);
+        Assert.Equal("own-report", Text(await Body(response), "error"));
+        Assert.Equal(HttpStatusCode.OK, (await Confirm(id.ToString(), 1, NewKey())).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_adding_phone_key_without_the_new_facility_id_is_refused()
+    {
+        var response = await AddAs(null, NewKey());
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(await List());
+    }
+
+    [Fact]
+    public async Task A_facility_id_already_used_is_refused()
+    {
+        var id = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.Created, (await AddAs(id, null)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Conflict, (await AddAs(id, null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task An_approved_new_total_clears_the_report_and_its_confirmations()
+    {
+        var (id, report) = await Reported(Working);
+        await Confirm(id, report, NewKey());
+
+        await EditApproved(id, EditValues(2, roomId: null));
+
+        var listed = await Listed(id);
+        Assert.Null(ReportVersion(listed));
+        Assert.Equal(0, Confirmations(listed));
+        Assert.Equal(0, await ConfirmationRows(id));
+        Assert.Equal(HttpStatusCode.Conflict, (await Confirm(id, report, NewKey())).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_rejected_addition_takes_its_confirmations_with_it()
+    {
+        var (id, report) = await Reported(Working);
+        await Confirm(id, report, NewKey());
+
+        await Reject((await Waiting()).Single(c => Text(c, "kind") == "added"));
+
+        Assert.Equal(0, await ConfirmationRows(id));
     }
 
     [Fact]

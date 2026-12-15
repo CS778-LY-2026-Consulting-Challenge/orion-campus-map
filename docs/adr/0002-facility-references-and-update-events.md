@@ -29,7 +29,8 @@ lasting_changes       id bigint PK; facility_id; kind: added | edited | removed
                       status: waiting | approved | rejected | duplicate; at: server time
                       the new values of what a correction changes, and nothing else
 event_counts          event_id PK; seen; thanks
-event_confirmations   (event_id, browser_id) PK; browser_id differs per event; Sprint 2
+confirmations         (facility_id, report_version, browser_key) PK; is_reporter; Sprint 2 (#296)
+                      facilities also keep report_version and a confirmations total
 rooms, room_events    When room updates are built; keyed by the Room key from ADR 0001
 ```
 
@@ -46,7 +47,9 @@ There is no building table: building details come from the map data, and rows ca
 - **Every change people see adds an event and updates the facility's current state in one transaction.** A correction or a removal adds its event when the team decides. `updated_at` is a copy of the latest event's time. Undo adds an event that restores the previous values, and is refused if a newer event exists. After an undo, the card shows the time of the update now shown again.
 - **No user table, IP address, device or name is stored.** `actor` says only student or team. Rate limits per IP address are kept in memory, which works for one API instance only; with several instances on AWS they need a shared store, decided with hosting.
 - **Seen count and Thanks are totals.** Each browser sends each at most once per update, and the server keeps only the totals, so there is no visit history. The once-per-browser limit is kept only in the browser, so anyone can inflate the totals; they are not trusted for rewards or analysis. A contributor sees the counts for their own updates because their browser remembers the IDs of the updates it sent.
-- **Confirmations need distinct people,** so they store a browser ID that is different for every event: `HMAC(secret kept in the browser, event_id)`. Rows from different events cannot be linked to one browser. Those rows are deleted once the event is no longer the current state.
+- **Confirmations need distinct people,** so they store a browser key that is different for every report: `HMAC(secret kept in the browser, "{facility id}:{report version}")`, where the report version is the facility's version right after the report. Rows from different reports cannot be linked to one browser. Those rows are deleted once the report is no longer the current state: a new report, an undo that changes the state, an approved new total, or the facility leaving the map. The reporting browser sends its key for the new report too (the version is `If-Match` plus one; an addition sends the ID the app chose and version 1), so it cannot confirm its own report.
+  - *Changed in #296:* this was `HMAC(secret, event_id)` in a table `event_confirmations`. The browser does not know the event ID when it reports, so it could not make its own key; the report version it can work out beforehand, and it is just as unlinkable.
+  - *Limit:* the browser makes its own keys, so one person can send several and confirm a report alone. Only the per-network write limit stands in the way. That is the cost of staying anonymous, as for Seen and Thanks.
 - **The team passphrase** is kept in a server-side secret (an ignored `.env` file locally, a secrets store on AWS), never in a `VITE_` variable. The API compares it in constant time and rate-limits failed attempts.
 
 ## Considered Options
