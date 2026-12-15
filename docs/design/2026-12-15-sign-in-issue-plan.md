@@ -2,7 +2,7 @@
 
 Date: 15 December 2026, updated after the team agreed the design on #316. The design is in [Sign-in and roles](2026-12-15-sign-in-and-roles.md).
 
-**No issue or card has been changed yet.** The texts below are drafts to paste. The board clean-up, the gaps and the ideas for bringing people back, which are not about sign-in, are now in [Sprint 2 board clean-up](2026-12-15-sprint-2-board-clean-up.md).
+**The spec and its issues are on the board:** spec #322; A #323, B #324, C #325, D #326, E #327, F #328, G #329, H #330, I #331, J #332, K #333, L #334. The comment for #313 and the text changes to existing issues below are not made yet. The board clean-up, the gaps and the ideas for bringing people back, which are not about sign-in, are now in [Sprint 2 board clean-up](2026-12-15-sprint-2-board-clean-up.md).
 
 ## Timetable
 

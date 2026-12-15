@@ -2,7 +2,7 @@
 
 Date: 15 December 2026. Moved out of the sign-in plan after the review on #316, so that it can be discussed on its own. The sign-in issues are in the [sign-in issue plan](2026-12-15-sign-in-issue-plan.md).
 
-**No issue or card has been changed yet.** Check the board again before changing it: this was its state on 15 December.
+**The three cards under [Coming back](#coming-back) are on the board** as #335, #336 and #337. Nothing else here has been changed. Check the board again before changing it: this was its state on 15 December.
 
 ## Clean up the board
 
