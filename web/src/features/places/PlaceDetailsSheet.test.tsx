@@ -83,7 +83,7 @@ describe('place detail cards', () => {
     const details = resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])!
     const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}}
       onUpdateState={async () => {}} />)
-    expect(html).toContain('Update &amp; help others</button>')
+    expect(html).toContain('Is it working? Tell others</button>')
     expect(html).not.toContain('Confirm status')
     // The short card opens only when asked, so nothing is sent by just looking.
     expect(html).not.toContain('Submit update')
@@ -95,8 +95,8 @@ describe('place detail cards', () => {
     const roomHtml = renderToStaticMarkup(<PlaceDetailsSheet details={roomDetails} building={building.building} onClose={() => {}}
       onUpdateState={async () => {}} />)
     const demoHtml = renderToStaticMarkup(<PlaceDetailsSheet details={facilityDetails} building={building.building} onClose={() => {}} />)
-    expect(roomHtml).not.toContain('Update &amp; help others')
-    expect(demoHtml).not.toContain('Update &amp; help others')
+    expect(roomHtml).not.toContain('Is it working? Tell others')
+    expect(demoHtml).not.toContain('Is it working? Tell others')
   })
 
   it('says a state saved a moment ago was updated just now', () => {
@@ -124,8 +124,8 @@ it('keeps reporting and editing visible without duplicate add, delete or More en
   const details = resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])!
   const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}}
     onUpdateState={async () => {}} onEdit={() => {}} onAddHere={() => {}} />)
-  expect(html).toContain('Update &amp; help others</button>')
-  expect(html).toContain('Edit information</button>')
+  expect(html).toContain('Is it working? Tell others</button>')
+  expect(html).toContain('Fix wrong details</button>')
   expect(html).not.toContain('Delete record')
   expect(html).not.toContain('Add a facility here')
   expect(html).not.toContain('>More<')
@@ -187,10 +187,10 @@ it('shows corrections directly on editable facilities, and not on rooms or read-
   const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} {...corrections} />)
   const roomHtml = renderToStaticMarkup(<PlaceDetailsSheet details={roomDetails} building={building.building} onClose={() => {}} {...corrections} />)
   const readOnlyHtml = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
-  expect(html).toContain('Edit information</button>')
+  expect(html).toContain('Fix wrong details</button>')
   expect(html).not.toContain('Ask to remove')
-  expect(roomHtml).not.toContain('Edit information')
-  expect(readOnlyHtml).not.toContain('Edit information')
+  expect(roomHtml).not.toContain('Fix wrong details')
+  expect(readOnlyHtml).not.toContain('Fix wrong details')
 })
 
 const editProps = {

@@ -32,6 +32,7 @@ const PATHS = {
   working: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   notWorking: <path d="M6 6l12 12M18 6L6 18" />,
   uncertain: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+  warning: <><path d="M10.3 4.2 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z" /><path d="M12 9.5v4.5M12 17.5v.01" /></>,
   unknown: <><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4" /><path d="M12 18.5v.01" /></>,
   present: <><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.4" /></>,
   absent: <><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></>,

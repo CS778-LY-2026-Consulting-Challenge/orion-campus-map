@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Facility, NewFacility, WaitingChange } from '../shared/types'
-import { ApiError, addFacility, canRetry, decideChange, editFacility, listFacilities, listRecentUpdates, listWaitingChanges, newRequestId, removeFacility, undoUpdate, updateFacilityState } from './facilities'
+import { ApiError, addFacility, canRetry, confirmReport, countReport, decideChange, editFacility, listFacilities, listRecentUpdates, listWaitingChanges, newRequestId, removeFacility, undoUpdate, updateFacilityState } from './facilities'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -242,4 +242,42 @@ it.each(['approve', 'reject'] as const)('sends the decision to %s with the versi
   expect(url).toBe(`/api/waiting-changes/7/${decision}`)
   expect(init.method).toBe('POST')
   expect(init.headers).toEqual({ 'X-Team-Passphrase': 'test-passphrase', 'If-Match': '"3"' })
+})
+
+it("sends the reporting phone's key with a report, so the phone cannot confirm it (#296)", async () => {
+  const fetch = stubFetch(Response.json(facility))
+  const key = 'a'.repeat(64)
+
+  await updateFacilityState(facility.id, 3, { condition: 'working', presence: 'present', faultyCount: 0 }, REQUEST_ID, key)
+  expect(fetch.mock.calls[0][1].headers).toMatchObject({ 'X-Report-Key': key, 'If-Match': '"3"' })
+})
+
+it('sends the chosen ID and the key for the first report with a checked addition (#296)', async () => {
+  const fetch = stubFetch(Response.json(facility))
+  const input: NewFacility = { type: 'water', name: 'Water', details: null, floorId: 'T1-1', roomId: null, point: [0, 0], quantity: 1, initialState: { condition: 'working', faultyCount: 0 } }
+
+  await addFacility(input, REQUEST_ID, { id: facility.id, reportKey: 'b'.repeat(64) })
+  expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ id: facility.id })
+  expect(fetch.mock.calls[0][1].headers).toMatchObject({ 'X-Report-Key': 'b'.repeat(64) })
+})
+
+it('confirms the shown report with its version and key (#296)', async () => {
+  const confirmed = { ...facility, state: { ...facility.state, reportVersion: 3, confirmations: 1, uncertain: true } }
+  const fetch = stubFetch(Response.json(confirmed))
+
+  await expect(confirmReport(facility.id, 3, 'c'.repeat(64))).resolves.toEqual(confirmed)
+  expect(fetch).toHaveBeenCalledWith(`/api/facilities/${facility.id}/confirmations`, expect.objectContaining({ method: 'POST', body: JSON.stringify({ reportVersion: 3, browserKey: 'c'.repeat(64) }) }))
+})
+
+it('says when a confirmation found a newer report (412)', async () => {
+  stubFetch(Response.json({ error: 'version-conflict', message: 'Someone changed this facility first.' }, { status: 412 }))
+
+  await expect(confirmReport(facility.id, 3, 'c'.repeat(64))).rejects.toMatchObject({ kind: 'rejected', status: 412 })
+})
+
+it('counts a seen or a thanks for one report, with no body (#297)', async () => {
+  const fetch = stubFetch(new Response(null, { status: 204 }))
+
+  await countReport(facility.id, 3, 'thanks')
+  expect(fetch).toHaveBeenCalledWith(`/api/facilities/${facility.id}/reports/3/thanks`, expect.objectContaining({ method: 'POST' }))
 })

@@ -372,5 +372,4 @@ To run everything locally, see the README. The API tests create a database of th
 - **Seed data (#133).** The team adds the first facilities on site. Until then, buildings show no recorded facilities.
 - **Official facilities from the map data,** the `kind: official | added` split, outdoor facilities and the `other` type are in the ADR 0002 proposal (#228), not in this build.
 - **Checking an added facility's place on the server** (#238, raised on #236). The API does not yet check that the point lies on the chosen floor, that the room exists, or that a `study` facility is in a room that may be listed as a study space. These checks need the floor shapes and room kinds, which only the browser reads from the map data (ADR 0001). Until the server can read them too, the add form (#150) must apply the study-space rule, and the team rejects mistakes.
-- **The "Still right?" button and the Uncertain look on the card** (#296): the API above is built; the card waits for the design in #295.
 - **Rate limits are in memory,** so they hold for one API instance only. Several instances would need a shared store.

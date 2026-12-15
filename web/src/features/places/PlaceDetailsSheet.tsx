@@ -8,6 +8,7 @@ import type { PlaceDetails } from './placeDetails'
 import type { SaveReport } from './updateChoices'
 import { FacilityCollection, type FacilityCollectionData } from './FacilityCollection'
 import { StateUpdate } from './StateUpdate'
+import { ReportFeedback, type ReportFeedbackActions } from './ReportFeedback'
 import './place-details.css'
 import '../route/route.css'
 
@@ -17,6 +18,8 @@ type Props = {
   onClose: () => void
   /** Saves a report on a facility for everyone, made from the version shown; left out where the facility cannot be saved. */
   onUpdateState?: SaveReport
+  /** Confirming, thanking and counting the facility's shown report (#296, #297); left out where it cannot be saved. */
+  reportFeedback?: ReportFeedbackActions
   onAddHere?: () => void
   /** Correcting a facility record; left out where the facility cannot be saved. */
   onEdit?: () => void
@@ -31,7 +34,7 @@ type Props = {
   children?: ReactNode
 }
 
-export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, onAddHere, onEdit, onDirections, facilityCollection,
+export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, reportFeedback, onAddHere, onEdit, onDirections, facilityCollection,
   onSelectFacility, onHighlightFacilities, highlightedFacilityIds = [], onBack, backLabel = 'Back to facilities', children }: Props) {
   const [expanded, setExpanded] = useState(false)
   const [screen, setScreen] = useState<'details' | 'report'>('details')
@@ -86,6 +89,7 @@ export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, o
       </header>
       <div className="place-sheet-scroll" role="region" aria-label="Place information" tabIndex={details.kind === 'room' ? 0 : undefined}>
         <PlaceCardContent details={details} building={building} typeLabel={typeLabel} expanded={expanded} />
+        {details.kind === 'facility' && reportFeedback && <ReportFeedback facility={details.item} actions={reportFeedback} />}
         {details.kind === 'room' && onSelectFacility && facilityCollection && <FacilityCollection
           facilities={facilityCollection.facilities.filter((facility) => facility.roomId === details.item.id)}
           rooms={[details.item]} status={facilityCollection.status} onRetry={facilityCollection.retry}
@@ -94,10 +98,10 @@ export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, o
       {details.kind === 'facility' ? <footer className="facility-actions">
         <p className="facility-saved" role="status">{saved && 'Thanks! Your update helps the next person.'}</p>
         {onUpdateState && <button ref={reportButton} type="button" className="facility-report-button"
-          onClick={() => { setSaved(false); setScreen('report') }}><Icon name="contribute" size={21} />Update &amp; help others</button>}
+          onClick={() => { setSaved(false); setScreen('report') }}><Icon name="contribute" size={21} />Is it working? Tell others</button>}
         {(onEdit || onDirections) && <div className="facility-secondary-actions">
           {onDirections && <button type="button" onClick={onDirections}><Icon name="route" size={17} />Directions</button>}
-          {onEdit && <button type="button" onClick={onEdit}><Icon name="present" size={17} />Edit information</button>}
+          {onEdit && <button type="button" onClick={onEdit}><Icon name="present" size={17} />Fix wrong details</button>}
         </div>}
       </footer> : <footer className="place-sheet-actions">
         {onDirections && <button type="button" className="place-add-here place-route-entry" onClick={onDirections}><Icon name="route" size={17} />Directions</button>}

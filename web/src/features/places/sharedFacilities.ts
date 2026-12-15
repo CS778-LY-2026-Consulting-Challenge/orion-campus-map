@@ -2,7 +2,9 @@
 // loads them when a building opens, loads them again every 30 seconds while the
 // page is in view, and shows a student's own save at once.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, editFacility, listFacilities, removeFacility, updateFacilityState } from '../../api/facilities'
+import { ApiError, confirmReport, countReport, editFacility, listFacilities, removeFacility, updateFacilityState } from '../../api/facilities'
+import { feedbackLog } from './feedbackLog'
+import { reportKey } from './reportKey'
 import type { Facility, FacilityEdit, StateChange } from '../../shared/types'
 
 /** How often other people's updates are fetched (#147, decided at #104). */
@@ -127,8 +129,27 @@ export function useSharedFacilities(buildingId: string | null) {
     if (feed.current !== sentFrom) void feed.current?.refresh()
   }, [])
 
+  /** A report starts a new report at the next version; this phone's key for it means the phone cannot confirm it (#296). */
   const updateState = useCallback((facilityId: string, version: number, change: StateChange, requestId: string) =>
-    send(() => updateFacilityState(facilityId, version, change, requestId), (list, saved) => list.acceptChange(saved)), [send])
+    send(() => updateFacilityState(facilityId, version, change, requestId, reportKey(facilityId, version + 1)), (list, saved) => {
+      if (saved.state.reportVersion != null) feedbackLog().mark(saved.id, saved.state.reportVersion, 'own')
+      list.acceptChange(saved)
+    }), [send])
+
+  /** "Still right?" for the shown report (#296). A newer report (412) loads the list again. */
+  const confirm = useCallback((facilityId: string, reportVersion: number) =>
+    send(() => confirmReport(facilityId, reportVersion, reportKey(facilityId, reportVersion)), (list, saved) => list.acceptChange(saved)), [send])
+
+  /** Seen or thanks for the shown report (#297); then the list loads again to show the new total. */
+  const count = useCallback(async (facilityId: string, reportVersion: number, kind: 'seen' | 'thanks') => {
+    try {
+      await countReport(facilityId, reportVersion, kind)
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 404 || error.status === 412)) void feed.current?.refresh()
+      throw error
+    }
+    if (kind === 'thanks') void feed.current?.refresh()
+  }, [])
 
   const edit = useCallback((facilityId: string, version: number, values: FacilityEdit, requestId: string) =>
     send(() => editFacility(facilityId, version, values, requestId), (list, saved) => list.acceptChange(saved)), [send])
@@ -145,5 +166,5 @@ export function useSharedFacilities(buildingId: string | null) {
   const retry = useCallback(() => { void feed.current?.refresh() }, [])
   const facilities = snapshot.buildingId === buildingId ? snapshot.facilities : []
   const status = snapshot.buildingId === buildingId ? snapshot.status : 'loading'
-  return { facilities, status, retry, updateState, acceptAddition, edit, remove }
+  return { facilities, status, retry, updateState, confirm, count, acceptAddition, edit, remove }
 }
