@@ -1,8 +1,8 @@
 # Design: sign-in and roles
 
-Date: 15 December 2026. Terms are defined in the [glossary](../../GLOSSARY.md). The reasons for the sign-in methods are in the [research note](../research/2026-12-15-sign-in.md).
+Date: 15 December 2026, updated the same day after the review on #316. Terms are defined in the [glossary](../../GLOSSARY.md). The reasons for the sign-in methods are in the [research note](../research/2026-12-15-sign-in.md), and the decision is recorded in [ADR 0003](../adr/0003-optional-accounts-for-roles-and-saved-places.md).
 
-**Status: draft.** The rule on #293 is that the team decides first. Nothing here is built, and no build issue is created, until the decision is recorded on #313.
+**Status: agreed.** The team agreed this design on #316 on 15 December 2026. This document describes the final version; the priorities of its issues decide what is built first. What is still open is listed under [Open questions](#open-questions).
 
 ## Goals
 
@@ -10,6 +10,7 @@ Date: 15 December 2026. Terms are defined in the [glossary](../../GLOSSARY.md). 
 - Everything that works without an account today keeps working without one.
 - Each person can do only what their role allows, and the server checks it every time.
 - We store as little about people as possible.
+- People come back because the information is fresh, not because of rewards. Sign-in mainly serves Volunteers and Admins, plus students who want their saved places and follows on all their phones.
 
 ## Ways to sign in
 
@@ -26,16 +27,23 @@ A person can connect both companies to one account: **Me → Ways to sign in →
 
 ## Roles
 
-| Role | Who | How they get it |
-|---|---|---|
-| **Visitor** | Anyone who is not signed in. Most students | Nothing to do |
-| **Member** | Anyone who signed in | Choose a way to sign in |
-| **Volunteer** | Someone the team trusts to look after the map: checks changes and follows up broken facilities. A student or a staff member | Invitation link from an Admin |
-| **Admin** | A signed-in Team member | Invitation link from an Admin, or the team passphrase for the first one |
+| Role | Who | How they get it | What it adds |
+|---|---|---|---|
+| **Visitor** | Anyone who is not signed in. Most students | Nothing to do | Everything that works today: the map, quick updates, lasting changes that wait for a check, following. How many thanks their updates received and how many people they helped, kept only in this browser |
+| **Member** | Anyone who signed in | Choose a way to sign in | Saved places and follows on the account, if they choose. **My changes.** Reporting, once #312 decides what can be reported |
+| **Volunteer** | Someone the team trusts to look after the map. A student or a staff member | Invitation link from an Admin | **Verify** a state. Approve or reject waiting changes. Their own changes go live at once. Later: choose which buildings, facility types and kinds of alert they receive |
+| **Admin** | A signed-in Team member | The first one is set in the database; then an invitation link from an Admin | Invite people, remove a role, suspend and lift a suspension. Undo. Handle reports |
+
+In one line each:
+
+- **Visitor** uses the map and helps, and nothing is linked to them.
+- **Member** keeps their saved places and follows on all their phones, and sees what happened to their changes.
+- **Volunteer** looks after the map.
+- **Admin** looks after people and fixes mistakes.
 
 An account has one role, and each role can do everything the one before it can. Start with about five Volunteers.
 
-There is no separate Maintainer role. The same people notice what is broken and what is wrong on the map, so a Volunteer does both.
+There is no separate Maintainer role. The same people notice what is broken and what is wrong on the map, so a Volunteer does both. If #312 finds that building staff should not check changes, look at this again.
 
 ## What each role can do
 
@@ -47,6 +55,7 @@ This covers every feature on the Kanban on 15 December. "Phone" means the data s
 |---|---|:-:|:-:|:-:|:-:|
 | Map, search, room categories, 3D floors | #284, #300 to #303 | ✓ | ✓ | ✓ | ✓ |
 | Directions, outdoors and between floors | #291, #310, #311 | ✓ | ✓ | ✓ | ✓ |
+| Saved places | No issue yet | Phone | Phone, or account if they choose | Same as Member | Same as Member |
 | Turn the kiwi on or off | #314 | Phone | Phone | Phone | Phone |
 
 ### Helping other students
@@ -57,20 +66,23 @@ This covers every feature on the Kanban on 15 December. "Phone" means the data s
 | Update a room's state and seats | #149 | ✓ | ✓ | ✓ | ✓ |
 | Add a tag, such as "quiet" | #309 | ✓ | ✓ | ✓ | ✓ |
 | "Still right?" and "Say thanks" | #296, #297 | ✓ | ✓ | ✓ | ✓ |
-| Send a lasting change: add, correct or remove a facility | #305 | Waits for a check | Waits | Waits | Waits |
-| Correct a room's details | #307 | Waits for a check | Waits | Waits | Waits |
+| **Verify** a state, which settles it at once | New | | | ✓ | ✓ |
+| Send a lasting change: add, correct or remove a facility | #305 | Waits for a check | Waits | Live at once | Live at once |
+| Correct a room's details | #307 | Waits for a check | Waits | Live at once | Live at once |
+| Report a post or a change | With #312 | | ✓ | ✓ | ✓ |
 
 ### Following and getting news
 
 | Feature | Issue | Visitor | Member | Volunteer | Admin |
 |---|---|:-:|:-:|:-:|:-:|
 | Follow a facility, with alerts inside the app | #299 | Phone | Phone, or account if they choose | Same as Member | Same as Member |
-| See how my updates helped | #298 | Phone | Phone | Phone | Phone |
+| See how my updates helped, and my thanks | #297, #298 | Phone | Phone | Phone | Phone |
 | See whether my lasting changes were approved | New | | ✓ | ✓ | ✓ |
 | Alert: a change is waiting for a check | #306 | | | ✓ | ✓ |
+| Choose which buildings, types and kinds of alert to receive | New, later | | | ✓ | ✓ |
 | Alert: a facility is confirmed as Not working or Absent | #312 | | | If built | If built |
 
-### Looking after the map
+### Looking after the map and the people
 
 | Feature | Issue | Visitor | Member | Volunteer | Admin |
 |---|---|:-:|:-:|:-:|:-:|
@@ -78,6 +90,9 @@ This covers every feature on the Kanban on 15 December. "Phone" means the data s
 | Repair list: what is broken, and mark it working again | #312 | | | If built | If built |
 | Recent updates, and undo any update, room state or tag | #283, #149, #309 | | | | ✓ |
 | Invite people, see who has a role, remove a role | New | | | | ✓ |
+| Suspend an account, from People or from a change or a report | New | | | | ✓ |
+| Handle reports | With #312 | | | | ✓ |
+| Delete an account | New | Own only | Own only | Own only | Own only |
 
 ### Lost and found
 
@@ -91,38 +106,49 @@ Only if #315 is decided as "build". This follows its draft design.
 
 ### Rules that go with the tables
 
-- **Nobody below Admin checks their own change.** Another Volunteer or an Admin does. We can only recognise a change as someone's own if they were signed in when they sent it.
+- **One check queue, in the order changes arrive.** Changes from signed-in people do not go first, because that would quietly push students to sign in.
+- **A Volunteer's or an Admin's own lasting change goes live at once.** It shows in **Recent updates**, where an Admin can undo it. A change they send while signed out waits like anyone else's. Because their signed-in changes need no check, approving their own signed-out change gains them nothing.
+- **Verify is the only way a role changes a state's weight.** A Volunteer taps **Verify** on a card and chooses the state they see. It counts as a check: an Uncertain state (#296) is settled at once. It is the only event whose `Actor` is `volunteer`. The request carries the session so that the server can check the role, but the event stores no account.
+- **Quick updates, confirmations and thanks are never linked to an account,** even when the person is signed in. The web app does not send the session with them. So a Volunteer's ordinary tap counts as one person, like anyone else's.
 - **Only Admins undo.** Rejecting deletes the text a student typed and cannot bring it back, so Volunteers see a confirmation first.
-- **Quick updates, confirmations and thanks are never linked to an account,** even when the person is signed in. The web app does not send the session with them. So a Volunteer's tap counts as one person, like anyone else's.
+- **Only the owner deletes an account.** An Admin suspends instead, so an Admin's mistake cannot lose someone's data.
 - **The server's checks apply to every role.** For example, an Admin cannot add a facility outside the floor either (#238).
 - **The repair list is not a repair request.** It says so, because we do not send anything to the University.
 
-## Following, with and without an account
+## Saved places and follows, with and without an account
 
-#299 says the followed list "stays in the browser and is never sent to the server". That stays true for everyone who does not ask for more.
+#299 says the followed list "stays in the browser and is never sent to the server". That stays true for everyone who does not ask for more. Saved places work the same way.
 
 | | Without an account | With an account |
 |---|---|---|
-| Where the list is kept | This browser | This browser, until the person turns on **Use on all my phones** |
-| Changing phone or clearing the browser | The list is lost | The list comes back after signing in |
-| Alerts | Inside the app, for changes since the last visit | The same, shown once per person instead of once per phone |
-| Turning it off | Unfollow | The list is deleted from the server and stays on this phone |
+| Where the lists are kept | This browser | This browser, until the person turns on **Use on all my phones** |
+| Changing phone or clearing the browser | The lists are lost | The lists come back after signing in |
+| Alerts for followed facilities | Inside the app, for changes since the last visit | The same, shown once per person instead of once per phone |
+| Turning it off | Unfollow, or remove the saved place | The lists are deleted from the server and stay on this phone |
 
-A list of followed places can show where someone usually goes. That is why it is a choice, why nobody else can see it, including Admins, and why it is deleted with the account.
+Saved places and followed facilities can show where someone usually goes. That is why keeping them on the account is a choice, off until the person turns it on, why nobody else can see them, including Admins, and why they are deleted with the account.
 
-Build #299 as it is written. Keeping the list on an account is its own issue.
+**Routines are never kept on the account.** A routine says where and when someone goes, which is a visit history. If we build routines at all, they stay on the phone.
 
-**Volunteers do not need to follow anything** to get their alerts. They see every waiting change, and every broken facility if #312 is built.
+**Your own update does not alert you only on the phone that sent it.** Quick updates are not linked to an account, so another of the person's phones cannot know the update was theirs, and shows the alert.
+
+Build #299 as it is written. Keeping the lists on an account is its own issue. Saved places on the phone have no issue yet: the **Saved places** item under Me is only a placeholder.
+
+**Volunteers do not need to follow anything** to get their alerts. They see every waiting change, and every broken facility if #312 is built. Narrowing their alerts to buildings, facility types or kinds of alert comes later.
 
 ### The repair list
 
-It needs no new table. A facility is on the list while its current state is a confirmed Not working or Absent (#296). When a Volunteer sees it working, they send the normal "Working" update, and it leaves the list. #312 still decides whether we build this, and whether building staff would use it.
+It needs no new table. A facility is on the list while its current state is a confirmed Not working or Absent (#296). When a Volunteer sees it working, they **Verify** it as Working, and it leaves the list. #312 still decides whether we build this, and whether building staff would use it.
+
+### Reports
+
+Members can report something that is wrong or unkind, such as a lost & found post or a change. What can be reported, and who receives it, is decided with #312. This design leaves room for it: reports go to Admins, and an Admin can suspend the author from a report. No table is designed yet.
 
 ## What people see
 
 ### Signing in
 
-1. Open **Me** and tap **Sign in**. The sheet says: "You can use the map without an account. Sign in to see what happened to your changes, or to look after the map as a Volunteer."
+1. Open **Me** and tap **Sign in**. The sheet says: "You can use the map without an account. Sign in to keep your saved places on all your phones, to see what happened to your changes, or to look after the map as a Volunteer."
 2. It also says what we keep: "We keep an account number from Google or Microsoft. We do not keep your name, email or photo."
 3. Choose a method, then an account.
 4. The app opens again at the same building, floor and card, with any unfinished form still filled in.
@@ -135,118 +161,161 @@ It needs no new table. A facility is on the list while its current state is a co
 | The API was asleep (it can need about a minute) | The buttons show "Getting ready…" and wait, instead of opening an empty page |
 | The app was opened inside another app, such as a chat app | Google does not allow sign-in there. "Open this page in Safari or Chrome to sign in", with a button to copy the link |
 | The session ended | Ask again only when the next action needs it, and keep what was typed |
+| The account is suspended | "Your account is suspended. You can still use the map without signing in." Only **Delete my account** and **Sign out** work |
 
 The app never opens a sign-in prompt by itself. The kiwi's single invitation after a first update belongs to the mascot research (#314).
 
 ### Me, after signing in
 
 - The role, such as "Volunteer"
-- **My changes:** lasting changes sent in the last 30 days: Waiting, Approved or Rejected
-- **Following**, with the choice **Use on all my phones**
+- **My changes:** lasting changes sent while signed in, until 30 days after each was decided: Waiting, Approved, Rejected, or Live for a Volunteer's own
+- **Saved places** and **Following**, with the choice **Use on all my phones**
 - **Look after the map**, for Volunteers and Admins: waiting changes, and the repair list if it is built
 - **Recent updates** and **People**, for Admins
 - **Ways to sign in**, **Sign out** and **Delete my account**
 
-### Inviting and removing people
+### Inviting people and removing a role
 
-1. An Admin opens **People**, taps **Invite**, and chooses a role.
+1. An Admin opens **People**, taps **Invite**, and chooses Volunteer or Admin.
 2. The app shows a link that works once and for 7 days. The Admin sends it privately.
 3. The person opens it, signs in with any method, and types the name the team will see. A nickname is fine.
 4. They now appear in **People** with that name and role.
 
-To remove someone, an Admin taps **Remove role**. The person becomes a Member, the name is deleted, and their next request to check a change is refused. The last Admin cannot be removed.
+To remove someone's role, an Admin taps **Remove role**. The person becomes a Member, the name is deleted, and their next request to check a change is refused.
 
 The link means we never need to collect or look up anyone's email address.
 
+### Suspending
+
+Members have no name or email, so an Admin usually starts from what the person did:
+
+- **Suspend this author** on a waiting change, on a lasting change in **Recent updates**, or on a reported post. Quick updates have no author, so they offer no such button.
+- **Suspend** next to a person in **People**.
+
+A suspended account's sessions end. The person can still sign in, but only to sign out or delete the account; every other signed-in request is refused. Anything that works without an account still works, because we cannot tell who a Visitor is. Their waiting changes stay in the queue for a Volunteer to decide. An Admin can lift the suspension in **People**, which lists suspended accounts as "Member, suspended" with the date.
+
+Suspending is not a ban: anyone can make another Google or Microsoft account. It stops one account from doing harm now.
+
+### Admins and other Admins
+
+An Admin can remove another Admin's role, or suspend them. The API refuses any change that would leave no Admin who is not suspended, including a last Admin deleting their own account. Every role change and suspension is recorded with who made it, and **People** shows that to all Admins.
+
 ## How sign-in works
 
+The web app and the API look like one site to the browser. The web app moves from GitHub Pages to a host that can forward requests: the host serves the web app and forwards `/api/…` and `/signin-…` to the API on Render.
+
 ```text
-Web app (GitHub Pages)          API (Render)                    Google or Microsoft
-1. make a secret, keep it
-   in this tab; open    ------> /api/auth/{provider}/start
-                                with the secret's hash  ------> choose account
-2.                              /signin-{provider}      <------ signed reply
-                                find or create account
-3. app opens again      <------ redirect with a one-time code
-4. send code + secret   ------> POST /api/auth/session
-5. keep the session     <------ session token, role
-6. Authorization: Bearer <token> on actions that need an account
+Browser                       Host (web app)             API (Render)              Google or Microsoft
+1. Sign in  ----------------> /api/auth/google/start
+                              ?returnTo=/building/…  --> start                ---> choose account
+2.                            /signin-google  <------------------------------------ signed reply
+                                                     --> handler checks it;
+                                                         OnTicketReceived finds or
+                                                         creates the account and
+                                                         makes a session
+3. back at returnTo  <------- redirect, with the session cookie
+4. every request to /api sends the cookie by itself
 ```
 
 Why it is built this way:
 
+- **One site, so the session is a cookie that scripts cannot read.** Every repository in our GitHub organisation can publish a Pages site at the same address, and those sites share our local storage. A token in local storage could be read by any of them, and by any script on our page. The cookie is `HttpOnly`, `Secure`, `SameSite=Lax`, and named with the `__Host-` prefix so that it belongs to our site only.
+- **The API does not serve the web app.** Render's free service sleeps; if the API served the web app, the whole map would take about a minute to open after a quiet spell.
 - **The API talks to the sign-in company**, using the Google and Microsoft handlers supplied for ASP.NET Core. No company's script runs on our page, and another method needs only another handler and button.
-- **The session is a token in a header, not a cookie.** The web app and the API are on different sites, and Safari blocks cookies between them.
-- **The one-time code lasts 2 minutes and needs the secret from the same tab.** Someone who gets hold of the link alone cannot use it, and nobody can trick a student into signing in to another person's account.
+- **No temporary sign-in cookie.** By default, the handlers keep the sign-in result, including Microsoft's name and email, in a temporary cookie. Instead, the API makes the account and the session in `OnTicketReceived`, sets the session cookie, redirects, and ends the handling there, so that cookie is never written. The handlers' short correlation cookie, which holds no personal data, still checks that the reply belongs to the browser that started.
+- **Changes are protected against forged requests.** `SameSite=Lax` stops other sites sending the cookie with a form, and the API also refuses any request that changes something unless its `Origin` header is our site.
+- **The API returns only to paths on our own site,** never to a full web address given in `returnTo`.
 - **The session token is never in a web address**, so it does not end up in logs or browser history.
-- **The API returns only to addresses on a fixed list** (the live app, the preview, and `localhost` in development).
 
 ### Session rules
 
 | | Member | Volunteer, Admin |
 |---|---|---|
-| Session lasts | 30 days | 12 hours |
-| Kept in | The browser's local storage | The same |
+| Session lasts | 30 days from signing in | 12 hours from signing in |
+| Kept in | A cookie that scripts cannot read | The same |
 
+- Using the app does not make a session longer. A stolen session works for a fixed time at most, and the rule is simple to test.
 - The token is 32 random bytes. The database keeps only its SHA-256 hash.
-- The API reads the role from the database on every request, so a removed role stops at once.
-- Getting a role ends the person's other sessions.
+- The API reads the role and any suspension from the database on every request, so a removed role or a suspension stops at once.
+- Getting or losing a role, and being suspended, end the person's other sessions.
+- Starting a sign-in, the sign-in reply, and accepting an invitation are rate-limited per IP address, in memory like the existing limits.
+- A content security policy, set by the host, limits which scripts can run.
 
-**Known risk.** OWASP advises [against keeping session tokens in local storage](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html), because any script on the page can read them. The safer choice, a cookie that scripts cannot read, needs the web app and API on one site. We accept the risk for now because the sessions that can change the map for everyone last only 12 hours, and we add a content security policy that limits which scripts can run. All of the organisation's GitHub Pages sites share the same storage, so no other project should be published there. If we get our own web domain, put the web app and the API on it and move to the cookie.
+### Hosting
+
+| Option | Verdict |
+|---|---|
+| **A host that forwards `/api` to Render**, such as Netlify or Cloudflare Pages | **Chosen.** Free, and each site has its own address |
+| The API serves the web app | No: the map would wait for the sleeping API |
+| Our own web domain for both | Possible later. It costs money and is not needed for one site |
+| Stay on GitHub Pages with the token in local storage | No: the organisation's other Pages sites share the storage |
+
+Which host is chosen in the first sign-in issue. Check that it can forward to another site with a simple rule, what its free plan allows, and that it can show a preview of each pull request. Each preview has its own address, and Google accepts only return addresses that we register, so sign-in is tested on the live site and on `localhost`, not on previews.
 
 ## Database
 
-This builds on the tables from #305 and #306, which are built but not merged yet. Names follow the existing code.
+This builds on the tables from #305 and #306. Names follow the existing code.
 
 ### New tables
 
 ```text
-Accounts       Id uuid PK
-               Role                text: member | volunteer | admin
-               TeamName            text, 40, null; typed by the person, only while they have a role
-               CreatedAt, LastSignInAt
+Accounts        Id uuid PK
+                Role                text: member | volunteer | admin
+                TeamName            text, 40, null; typed by the person, only while they have a role
+                SuspendedAt         null unless suspended
+                CreatedAt, LastSignInAt
 
-SignInMethods  (Provider, Subject) PK
-                                   Provider: google | microsoft
-                                   Subject: the company's account number
-               AccountId           FK -> Accounts, ON DELETE CASCADE
-               AddedAt
+SignInMethods   (Provider, Subject) PK
+                                    Provider: google | microsoft
+                                    Subject: the company's account number
+                AccountId           FK -> Accounts, ON DELETE CASCADE
+                AddedAt
 
-Sessions       TokenHash bytea PK
-               AccountId           FK -> Accounts, ON DELETE CASCADE
-               CreatedAt, ExpiresAt
+Sessions        TokenHash bytea PK
+                AccountId           FK -> Accounts, ON DELETE CASCADE
+                CreatedAt, ExpiresAt
 
-Invitations    Id uuid PK
-               TokenHash bytea     UNIQUE
-               Role                text
-               CreatedByAccountId  FK -> Accounts, null, ON DELETE SET NULL
-               CreatedAt, ExpiresAt
-               UsedAt              null until used
+Invitations     Id uuid PK
+                TokenHash bytea     UNIQUE
+                Role                text: volunteer | admin
+                CreatedByAccountId  FK -> Accounts, null, ON DELETE SET NULL
+                CreatedAt, ExpiresAt
+                UsedAt              null until used
 
-RoleChanges    Id bigint PK
-               AccountId           FK -> Accounts, ON DELETE CASCADE
-               ByAccountId         FK -> Accounts, null, ON DELETE SET NULL
-               OldRole, NewRole, At
+AccountChanges  Id bigint PK
+                AccountId           FK -> Accounts, ON DELETE CASCADE
+                ByAccountId         FK -> Accounts, null, ON DELETE SET NULL
+                Kind                role | suspend | unsuspend
+                OldRole, NewRole    only when Kind is role
+                At
 
-Follows        (AccountId, FacilityId) PK            only if the person turns it on
-               AccountId           FK -> Accounts, ON DELETE CASCADE
-               FacilityId          FK -> Facilities
-               LastSeenEventId     so that the same change alerts a person once
+SavedPlaces     (AccountId, PlaceKind, PlaceKey) PK      only if the person turns it on
+                AccountId           FK -> Accounts, ON DELETE CASCADE
+                PlaceKind           building | room | facility
+                PlaceKey            building code, Room key (ADR 0001) or facility ID
+
+Follows         (AccountId, FacilityId) PK              only if the person turns it on
+                AccountId           FK -> Accounts, ON DELETE CASCADE
+                FacilityId          FK -> Facilities
+                LastSeenEventId     so that the same change alerts a person once
 ```
 
-The methods are in their own table so that one person can use both, and so that adding a method later needs no database change. One-time codes stay in memory, like the rate limits, because there is one API instance. If the API restarts meanwhile, the person starts again.
+- **Following an Official facility that has no row yet creates its row,** after the same ID check as a first update (ADR 0002). That keeps one facility ID and the foreign key.
+- **Saved places have no foreign key,** because buildings and rooms come from the map data, not our database. A saved place that no longer exists is left out when the list is read.
+- The methods are in their own table so that one person can use both, and so that adding a method later needs no database change.
+- There are no coin or shop tables. See [Left out](#left-out).
 
 ### Changes to existing tables
 
 ```text
 LastingChanges  + AuthorAccountId     FK -> Accounts, null, ON DELETE SET NULL
                 + DecidedByAccountId  FK -> Accounts, null, ON DELETE SET NULL
-                + DecidedAt           null while waiting
+                + DecidedAt           null while waiting; for a Volunteer's own change, when it was sent
 
-FacilityEvents  Actor gains the value 'volunteer'. No account is stored here.
+FacilityEvents  Actor gains 'volunteer', for Verify only. No account is stored here.
 ```
 
-`FacilityEvents` is the permanent history, so it stays anonymous. Who sent and who checked a change is kept on `LastingChanges`, where it can be deleted. Room updates (#149, #307) and tags (#309) should follow the same split when their tables are made.
+`FacilityEvents` is the permanent history, so it stays anonymous. `Actor` `team` keeps meaning a check or an undo, now by a Volunteer or an Admin. Who sent and who decided a change is kept on `LastingChanges`, where it can be deleted. A Volunteer's own change is saved as a lasting change that they sent and decided at once, so it shows in **Recent updates** and can be undone like any approval. Room updates (#149, #307) and tags (#309) should follow the same split when their tables are made.
 
 All new columns can be empty, so existing rows need no change, and the current API version keeps working with the new tables during a deploy.
 
@@ -254,47 +323,51 @@ All new columns can be empty, so existing rows need no change, and the current A
 
 | Data | Deleted |
 |---|---|
-| Account, ways to sign in, sessions, name and follows | At once, when the person deletes the account |
-| Follows | Also at once, when the person turns off **Use on all my phones** |
-| Account nobody has signed in to | After 90 days |
-| Who sent a lasting change | 30 days after it was sent |
+| Account, ways to sign in, sessions, name, saved places and follows | At once, when the person deletes the account |
+| Saved places and follows | Also at once, when the person turns off **Use on all my phones** |
+| Account nobody has signed in to, suspended or not | After 90 days |
+| Who sent a lasting change | 30 days after it was decided |
 | Who decided a lasting change | 30 days after the decision |
 | Sessions and unused invitations | When they expire |
 | Everything above | When the project ends, unless someone agrees to run the app and tells the account holders |
 
-The clean-up runs when the API starts and once a day. The free API sleeps when nobody uses it, so a deletion can be late until the next visit; expired data is never used or shown meanwhile.
-
-Never copy production accounts into the development database. Tests use made-up accounts.
+- When an account is deleted while its changes wait, the changes stay in the queue and lose their author. They leave **My changes**.
+- The clean-up runs when the API starts and once a day. The free API sleeps when nobody uses it, so a deletion can be late until the next visit; expired data is never used or shown meanwhile.
+- Never copy production accounts into the development database. Tests use made-up accounts.
 
 ## API
 
-Errors keep the existing `{error, message}` form. **401** means "sign in", **403** means "your role does not allow this".
+Errors keep the existing `{error, message}` form. **401** means "sign in", **403** means "your role does not allow this" or "your account is suspended".
 
 | Request | Who | Purpose |
 |---|---|---|
-| `GET /api/auth/{provider}/start` | Anyone | Go to Google or Microsoft |
-| `GET /signin-google`, `/signin-microsoft` | The company | Its reply; handled by the library |
-| `POST /api/auth/session` | Anyone with a code | Exchange the code for a session |
+| `GET /api/auth/{provider}/start?returnTo=` | Anyone; rate-limited | Go to Google or Microsoft |
+| `GET /signin-google`, `/signin-microsoft` | The company, through the host; rate-limited | Its reply. Makes the session and sets the cookie |
 | `DELETE /api/auth/session` | Signed in | Sign out |
-| `GET /api/me`, `DELETE /api/me` | Signed in | Role and name; delete the account. The last Admin is refused |
+| `GET /api/me`, `DELETE /api/me` | Signed in, also when suspended | Role, name and suspension; delete the account. Refused if it would leave no Admin |
 | `DELETE /api/me/sign-in-methods/{provider}` | Signed in | Remove a method, but not the only one |
 | `GET /api/me/changes` | Signed in | My changes |
-| `GET`, `PUT`, `DELETE /api/me/follows` | Signed in | Follows on all my phones |
+| `GET`, `PUT`, `DELETE /api/me/saved` | Signed in | Saved places and follows on all my phones |
 | `POST /api/invitations` | Admin, or the passphrase | Make a link |
-| `POST /api/invitations/accept` | Signed in | Take the role and set the name |
-| `GET /api/people`, `DELETE /api/people/{id}/role` | Admin | People with a role; remove a role |
+| `POST /api/invitations/accept` | Signed in; rate-limited | Take the role and set the name |
+| `GET /api/people` | Admin | People with a role, and suspended accounts |
+| `DELETE /api/people/{id}/role` | Admin | Remove a role |
+| `PUT`, `DELETE /api/people/{id}/suspension` | Admin | Suspend, or lift a suspension |
+| `POST /api/lasting-changes/{id}/suspend-author` | Admin | Suspend this author. Refused if the change has no author |
+| `POST /api/facilities/{id}/verify` | Volunteer, Admin | Verify the state they see |
 | `GET /api/waiting-changes`, `…/approve`, `…/reject` | Volunteer, Admin, or the passphrase | Existing; `GET` also marks the caller's own changes |
 | `GET /api/updates`, `…/undo` | Admin, or the passphrase | Existing |
 
-The existing requests that need no account do not change. `POST /api/facilities`, `PATCH /api/facilities/{id}` and `DELETE /api/facilities/{id}` accept a session if one is sent, only to record the author.
+The existing requests that need no account do not change. `POST /api/facilities`, `PATCH /api/facilities/{id}` and `DELETE /api/facilities/{id}` accept a session if one is sent: from a Member it records the author, and from a Volunteer or an Admin the change goes live at once.
 
 ### Code changes to plan for
 
 - `IsTeam` in `FacilityEndpoints.cs` becomes two ASP.NET Core policies, `CanCheck` and `IsAdmin`. A request with the passphrase counts as Admin until the passphrase is retired.
-- CORS must allow the `Authorization` header, and the `PUT` method if follows use it.
-- The API must trust Render's `X-Forwarded-Proto` as well as `X-Forwarded-For`. Without it, the return address it gives Google starts with `http` and Google refuses it.
+- The web app calls the API at `/api` on its own site, as the Vite dev server already does with its proxy. Cross-site requests are no longer needed, so CORS can be removed once the move is done.
+- The return address given to Google and Microsoft must be on our site, such as `https://<site>/signin-google`. Set the public address in the API's settings and build return addresses from it, rather than trusting forwarded host headers.
 - New settings: a client ID and secret for each company. Keep them in user secrets and in Render's environment, never in the repository or a `VITE_` variable.
 - Ask Google for the `openid` scope only. Its handler asks for name and email by default, so this must be set; confirm early that it works alone. Microsoft's handler reads a basic profile, so our API receives a name and email for a moment. It must not save or log them.
+- The Pages workflow is replaced by the new host's deploy. The site moves from `/orion-campus-map/` to the root of its address.
 
 ## The passphrase
 
@@ -302,45 +375,77 @@ The existing requests that need no account do not change. `POST /api/facilities`
 |---|---|
 | Now | Do everything the team does |
 | Sign-in is live | The same, so nobody is locked out |
-| Every Team member has signed in as Admin | Only create an Admin invitation, in case all Admins lose access |
+| Every Team member has signed in as Admin | Nothing: it is removed from the server |
 
-Change the passphrase at the last stage, because it has been shared.
+The first Admin is set directly in the database by a Team member, following a short guide. If every Admin loses access, a Team member sets a role in the database the same way.
 
 ## Testing
 
-- **API:** every row of the role tables that a request controls, for each role, including the refusals. Expired, reused and wrong codes, invitations and sessions. A removed role is refused on the next request.
-- **Methods:** the same checks for each way to sign in. A Google and a Microsoft sign-in stay two accounts unless the person joins them.
-- **Privacy:** a quick update sent by a signed-in person stores no account. Deleting an account leaves the map unchanged and no link behind. Follows never reach the server unless the person turned that on.
+- **API:** every row of the role tables that a request controls, for each role, including the refusals. Expired and reused invitations and sessions. A removed role and a suspension are refused on the next request.
+- **Cookie and forged requests:** the cookie is `HttpOnly`, `Secure`, `SameSite=Lax` and `__Host-`. A request that changes something without our `Origin` is refused. `returnTo` with a full web address is refused.
+- **Methods:** the same checks for each way to sign in. A Google and a Microsoft sign-in stay two accounts unless the person joins them. No temporary sign-in cookie is set.
+- **Volunteers:** Verify settles an Uncertain state and stores no account. A Volunteer's own change goes live, shows in Recent updates and can be undone.
+- **Admins:** suspending from a change, from a report and from People. No change leaves the app without an Admin who is not suspended.
+- **Privacy:** a quick update sent by a signed-in person stores no account. Deleting an account leaves the map unchanged and no link behind, and its waiting changes stay without an author. Saved places and follows never reach the server unless the person turned that on.
 - **No real sign-in company in tests:** the tests replace its reply with a made-up one.
-- **Real phones:** Google does not allow [plain HTTP or IP addresses](https://support.google.com/cloud/answer/15549257) as return addresses, except on `localhost`. Sign-in therefore cannot be tested on a phone through the laptop's Wi-Fi address. Use `localhost` on the laptop, then the deployed app on an iPhone and an Android phone.
+- **Real phones:** Google does not allow [plain HTTP or IP addresses](https://support.google.com/cloud/answer/15549257) as return addresses, except on `localhost`. Sign-in therefore cannot be tested on a phone through the laptop's Wi-Fi address. Use `localhost` on the laptop, then the live site on an iPhone and an Android phone.
 
-## Not included
+## Left out
 
-A code by email, other ways to sign in, badges, public profiles, rankings, saved places on several phones, and alerts while the app is closed.
+These were discussed on #316 and left out.
+
+| Idea | Why |
+|---|---|
+| **Coins and a mascot shop** | Paying for a confirmed quick update needs a link between the update and the account until the confirmation arrives, which records where a person was and when. That conflicts with ADR 0002 and the rule to keep no visit histories. If the team wants coins later, pay them only for approved lasting changes, which already have an author, and wait for #314 |
+| **Routines on the account** | A routine is a visit history. If built, it stays on the phone |
+| **Signed-in people's changes first in the queue** | It quietly pushes students to sign in |
+| **Admins deleting accounts** | Suspending is enough. Only the owner deletes, so an Admin's mistake cannot lose someone's data |
+| A code by email, other ways to sign in | Not needed now; see the research note |
+| Badges, public profiles, rankings, alerts while the app is closed | Not part of this design |
+
+What keeps people coming back is fresh information and easy updates, not rewards. Those ideas need no account; see the [Sprint 2 board clean-up](2026-12-15-sprint-2-board-clean-up.md#coming-back).
 
 ## Conflicts with earlier decisions
 
-These need the team's agreement, not only a code review:
+The team agreed these changes on #316. [ADR 0003](../adr/0003-optional-accounts-for-roles-and-saved-places.md) records them, and the issue texts change as the [issue plan](2026-12-15-sign-in-issue-plan.md#text-to-change-on-existing-issues) lists.
 
 | Earlier decision | What this design changes |
 |---|---|
-| ADR 0002: "No user table, IP address, device or name is stored" | Adds accounts, and a self-typed name for people with a role. Record it as ADR 0003. The event history stays anonymous |
+| ADR 0002: "No user table, IP address, device or name is stored" | Adds accounts, and a self-typed name for people with a role. The event history stays anonymous |
 | #292: "No accounts for students", and student accounts are out of scope | Any student may have an optional account. Nothing that works today starts to need one |
 | #299: the followed list "is never sent to the server" | Still true, except for a signed-in person who turns on **Use on all my phones** |
 | Kindness design: a lasting change needs sign-in once sign-in exists | Keeps it open to everyone, as agreed for #305 on 15 December |
-| Glossary: a Volunteer is a signed-in student who adds facilities and checks changes | A Volunteer can also be staff, and also follows up broken facilities. Anyone can add facilities |
+| Glossary: a Volunteer is a signed-in student who adds facilities and checks changes | A Volunteer can also be staff, verifies states and follows up broken facilities. Anyone can add facilities |
+| Glossary: the Team is recognised by the passphrase | Team members sign in as Admins; the passphrase is retired |
 | #312 and #313 speak of maintainers as a separate group | One Volunteer role covers both |
+| The web app is published on GitHub Pages | It moves to a host that forwards `/api` to the API |
 
-## Decisions for the team
+## Decisions
 
-| # | Question | Suggestion |
+This is the only list of the decisions. Agreed on #316 on 15 December 2026.
+
+| # | Question | Decision |
 |---|---|---|
 | 1 | Build sign-in as described here? | Yes |
 | 2 | Only Google and Microsoft for now? | Yes |
 | 3 | One Volunteer role, with no separate Maintainer? | Yes. If #312 finds that repair staff should not check changes, look at this again |
-| 4 | May any student have an optional account? | Yes, and update #292 before building |
-| 5 | May a signed-in person keep their follows on the server, if they choose to? | Yes |
-| 6 | Do a Volunteer's own changes also wait for someone else? | Yes |
-| 7 | Are 90 days for unused accounts and 30 days for authors right? | Yes |
-| 8 | Who owns the Google and Microsoft registrations, and the public contact address? | Two Team members, with a shared project address instead of a personal one |
-| 9 | Who asks the teaching team about University accounts and privacy? | The owner of #313, before real students sign in |
+| 4 | May any student have an optional account? | Yes. Update #292 before building |
+| 5 | May a signed-in person keep saved places and follows on the server, if they choose to? | Yes. Routines never |
+| 6 | Do a Volunteer's own changes wait for someone else? | No. They go live at once, and an Admin can undo them |
+| 7 | Are 90 days for unused accounts and 30 days after the decision for authors right? | Yes |
+| 8 | Where is the session kept? | In a cookie that scripts cannot read, with the web app moved to a host that forwards `/api` |
+| 9 | Do Volunteers get a separate Verify action? | Yes, and it settles an Uncertain state at once |
+| 10 | How is the first Admin made? | Set directly in the database |
+| 11 | Can Admins delete accounts? | No. They suspend; only the owner deletes |
+| 12 | Coins and a shop? | Not now. See [Left out](#left-out) |
+| 13 | Does the check queue favour signed-in people? | No. One queue, in the order changes arrive |
+
+## Open questions
+
+| Question | Who answers | By |
+|---|---|---|
+| Which host: Netlify, Cloudflare Pages or another? | Whoever takes the first sign-in issue, then the team | Before sign-in is built |
+| Which two Team members own the Google and Microsoft registrations, and the shared contact address? | The team | Before the first sign-in issue starts |
+| May University accounts sign in to our app, and does storing accounts need a privacy check? | The owner of #313 asks the teaching team | Before real students sign in |
+| What can be reported, and who receives it? | #312 | With #312's decision |
+| Does the repair list get built, and would building staff use it? | #312 | With #312's decision |
