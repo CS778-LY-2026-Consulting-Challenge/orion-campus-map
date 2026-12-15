@@ -2,13 +2,14 @@
 #
 # Render's free web service sleeps after 15 minutes without a request, and the
 # next request then waits about a minute. From 6:45 am to 7 pm, New Zealand
-# time, on weekdays, this asks /api/health every 5 minutes, so a student never
+# time, on weekdays, this asks /api/health every 5 minutes, so a student rarely
 # meets a sleeping API. Outside those hours the API is left to sleep.
 #
 # Render gives each workspace 750 free instance hours a month; these hours use
 # about 270 of them. Its terms do not forbid such requests (checked on #335).
 #
-# GitHub runs schedules in UTC and may start a run some minutes late, so the
+# GitHub runs schedules in UTC and may start a run late, or drop it, under
+# load, most of all at the start of an hour: the runs stay off the hour. The
 # schedule covers both New Zealand daylight time and standard time, and the job
 # itself checks the hour in New Zealand. GitHub turns off scheduled workflows
 # in a repository with no activity for 60 days; turn it on again in the
@@ -17,8 +18,9 @@ name: Keep the API awake in campus hours
 
 on:
   schedule:
-    # 17:00–07:59 UTC, Sunday to Friday, covers 6:45 am to 7 pm in New Zealand on weekdays.
-    - cron: '*/5 17-23,0-7 * * 0-5'
+    # 17:00–07:59 UTC, Sunday to Friday, covers 6:45 am to 7 pm in New Zealand on weekdays,
+    # at 2, 7, 12 … 57 minutes past the hour.
+    - cron: '2-57/5 17-23,0-7 * * 0-5'
   # Wake it by hand, from the Actions tab, for example before a demo.
   workflow_dispatch:
 

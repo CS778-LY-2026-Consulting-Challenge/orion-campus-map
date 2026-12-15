@@ -14,7 +14,7 @@ Orion has three parts: a web app that runs in the student's browser, an API that
 web/src/
   App.tsx       the app: which screen, which building, which card is open
   app/          the shell: navigation, the welcome, the change into a building
-  features/     the screens: explore, places and cards, add, filter, route, team, progress
+  features/     the screens: explore, places and cards, add, filter, route, team, progress, contributions
   map/          the map module: the map adapter, the campus map, the 3D view, the walks
   api/          the client for our API (facilities.ts)
   shared/       the shared types (types.ts), icons and brand
@@ -49,7 +49,7 @@ The endpoints, the rules every request follows, the tables and the settings are 
 | Keep the API awake | `.github/workflows/keep-api-awake.yml` | Every 5 minutes from 6:45 am to 7 pm, New Zealand time, on weekdays (#335) |
 | Checks on pull requests | `.github/workflows/pr-checks.yml` | Every pull request: lint, web tests and build, API build and tests |
 
-Render's free service sleeps after 15 minutes without a request, and the next request waits about a minute. During campus hours the keep-awake workflow asks `/api/health` so that students never meet a sleeping API; outside them the API sleeps, which keeps it well inside Render's 750 free hours a month. Run the workflow by hand from the Actions tab to wake the API at other times, such as before a demo. `GET /api/health` also returns the deployed commit, to check that the API matches the web app.
+Render's free service sleeps after 15 minutes without a request, and the next request waits about a minute. During campus hours the keep-awake workflow asks `/api/health` so that students rarely meet a sleeping API (GitHub may start a scheduled run late, or drop it, under load); outside them the API sleeps, which keeps it well inside Render's 750 free hours a month. Run the workflow by hand from the Actions tab to wake the API at other times, such as before a demo. `GET /api/health` also returns the deployed commit, to check that the API matches the web app.
 
 ## Day-to-day development
 
