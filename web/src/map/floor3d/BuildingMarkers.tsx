@@ -23,7 +23,7 @@ type Marker = {
   pick?: boolean
   /** A building entrance: to the outside, or into another building. */
   entrance?: boolean
-  facility?: { id: string; type: FacilityType; state: MarkerState }
+  facility?: { id: string; type: FacilityType; state: MarkerState; unconfirmed: boolean }
 }
 
 
@@ -74,7 +74,7 @@ export function BuildingMarkers({ map, frame, scene, floors, facilities, entranc
       .map((x): Marker => ({
         key: `f:${x.id}`, f: floorIndex.get(x.floorId)!, xy: frame.toLocal(x.point), lift: 2.2, text: x.quantity > 1 ? `${x.name} ×${x.quantity}` : x.name, area: Infinity,
         pinned: selected?.kind === 'facility' && selected.id === x.id,
-        highlighted: highlighted.has(x.id), facility: { id: x.id, type: x.type, state: markerState(x.state, x.quantity) },
+        highlighted: highlighted.has(x.id), facility: { id: x.id, type: x.type, state: markerState(x.state, x.quantity), unconfirmed: x.unconfirmed === true },
       }))
     // The floor's entrances, saying where each leads.
     const doors = (inFloor ? entrances : [])
@@ -182,13 +182,13 @@ return createPortal(
                 </div>
               )
             }
-            const { id, type, state } = mk.facility
+            const { id, type, state, unconfirmed } = mk.facility
             const on = selected?.kind === 'facility' && selected.id === id
             // The state is said in words and shown by the badge's icon, not by colour alone (#156).
-            const label = `${mk.text}, ${markerStateLabels[state]}`
+            const label = `${mk.text}, ${markerStateLabels[state]}${unconfirmed ? ', Unconfirmed' : ''}`
             return (
               <button key={mk.key} ref={ref} type="button" aria-label={label} aria-pressed={on} title={label}
-                className={`b3d-facility is-${state}${mk.highlighted ? ' is-highlighted' : ''}${on ? ' is-selected' : ''}`}
+                className={`b3d-facility is-${state}${unconfirmed ? ' is-unconfirmed' : ''}${mk.highlighted ? ' is-highlighted' : ''}${on ? ' is-selected' : ''}`}
                 onClick={(event) => {
                   // Keyboard activation has no pointer click count.
                   if (event.detail === 0 || !suppressPointerClick.current) {

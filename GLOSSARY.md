@@ -12,7 +12,7 @@ _Avoid_: Report, post, comment
 An update that wears off with time: a facility state, a busy-now update or a tag. It needs no sign-in.
 
 **Lasting change**:
-An update that stays until someone changes it: a new facility or new room details. Only the team or a Volunteer can add a facility.
+An update that stays until someone changes it: a new facility, a correction to one (such as its name, total or place), a removal, or new room details. Anyone can send one; the team checks it.
 
 **Busy-now update**:
 A quick update saying how busy an open study space is at that moment.
@@ -44,7 +44,7 @@ _Avoid_: Amenity, POI
 A facility listed on the University's official map. Its name, type and position come only from the map; students update its state but cannot change what it is.
 
 **Added facility**:
-A facility that the team or a Volunteer adds to the map, such as a microwave, printer or vending machine. A type outside the fixed list is added as Other with a short label. Other is handled like any fixed type.
+A facility that a student or the team adds to the map, such as a microwave, printer or vending machine. A type outside the fixed list is added as Other with a short label. Other is handled like any fixed type.
 
 **Facility group**:
 One record of several alike Added facilities in one place, such as eight microwaves in a kitchen. It has a quantity, and is moved, reported and removed as one. Editing its recorded total keeps its history but makes the current usage unconfirmed until a new report. Its report is the latest observation, not a stock count: it does not track which one is which.
@@ -57,7 +57,7 @@ How many in a facility group the latest report found not working. The rest are n
 A group with some units confirmed working. It records the working and faulty counts separately; any remaining units are unchecked. Finding faults alone never implies that the rest work.
 
 **Removal**:
-Taking a whole record off the map because it should not be there, such as one added by mistake. It is not a report: a facility missing today is reported Absent, and one broken is reported Not working.
+Taking a whole record off the map because it should not be there, such as one added by mistake. A student asks for it, and the record stays until the team approves. It is not a report: a facility missing today is reported Absent, and one broken is reported Not working.
 _Avoid_: Delete (in the app's words)
 
 **Room**:
@@ -69,11 +69,16 @@ Whether a facility can be used right now: Unknown, Working or Not working.
 **Presence**:
 Whether a facility is there at all: Unknown, Present or Absent. Floor progress counts a facility type as known when its presence is Present or Absent.
 
-**Unconfirmed change** (later, Sprint 2):
-A lasting change that the team or a Volunteer has not checked yet.
+**Unconfirmed change**:
+A lasting change that the team has not checked yet. An added facility shows meanwhile, marked Unconfirmed. For a correction or a removal, everyone keeps seeing the old information.
+_Avoid_: Uncertain (that is about a facility's state)
+
+**Check**:
+The team's decision on an unconfirmed change: approve it, so everyone sees it, or reject it. Rejecting deletes the name and details the student typed.
+_Avoid_: Review, moderate
 
 **Team**:
-The project members. Until sign-in exists, the team is recognised by a shared passphrase checked on the server, which unlocks undo and adding facilities.
+The project members. Until sign-in exists, the team is recognised by a shared passphrase checked on the server, which unlocks checking changes and undo.
 
 **Volunteer** (later, Sprint 2):
 A signed-in student whom the team has approved to add facilities and check changes.

@@ -10,9 +10,9 @@ using Orion.Api.Facilities;
 namespace Orion.Api.Tests;
 
 // The API as the app uses it (#104 contract, #261 facility management): add,
-// report, move, remove, read back, team undo. Made-up facilities only; the
+// report, correct, remove, read back, team undo. Made-up facilities only; the
 // floor IDs follow the configured pilot.
-public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsyncLifetime
+public partial class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsyncLifetime
 {
     readonly HttpClient client = factory.CreateClient();
 
@@ -70,11 +70,8 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
     Task<HttpResponseMessage> Report(string id, object change, int? version = null, Guid? requestId = null) =>
         Send(HttpMethod.Patch, $"/api/facilities/{id}/state", change, id, version, requestId);
 
-    Task<HttpResponseMessage> Move(string id, object location, int? version = null, Guid? requestId = null) =>
-        Send(HttpMethod.Patch, $"/api/facilities/{id}/location", location, id, version, requestId);
-
     Task<HttpResponseMessage> Remove(string id, int? version = null, Guid? requestId = null) =>
-        Send(HttpMethod.Delete, $"/api/facilities/{id}", null, id, version, requestId);
+        Send(HttpMethod.Delete, $"/api/facilities/{id}?waits=true", null, id, version, requestId);
 
     async Task<JsonElement[]> Updates(string passphrase = ApiFactory.Passphrase)
     {
@@ -366,10 +363,10 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         var id = Text(await Add(NewWater()), "id");
 
         var report = await client.PatchAsJsonAsync($"/api/facilities/{id}/state", new { condition = "working" });
-        var move = await client.PatchAsJsonAsync($"/api/facilities/{id}/location", new { floorId = "315-2", roomId = (string?)null, point = new[] { 174.78, -36.86 } });
-        var remove = await client.DeleteAsync($"/api/facilities/{id}");
+        var edit = await client.PatchAsJsonAsync($"/api/facilities/{id}?waits=true", EditValues(2));
+        var remove = await client.DeleteAsync($"/api/facilities/{id}?waits=true");
 
-        Assert.All([report, move, remove], r => Assert.Equal(HttpStatusCode.PreconditionRequired, r.StatusCode));
+        Assert.All([report, edit, remove], r => Assert.Equal(HttpStatusCode.PreconditionRequired, r.StatusCode));
         Assert.Equal("precondition-required", Text(await Body(report), "error"));
         Assert.Single(await List());
         Assert.Single(await Updates());
@@ -392,7 +389,7 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
 
         var first = await Report(id, NotWorking(2), version: 1);
         var second = await Report(id, Working, version: 1);
-        var move = await Move(id, Location("315-2", null, 174.78, -36.86), version: 1);
+        var move = await Edit(id, EditValues(1, "315-2", null), version: 1);
         var remove = await Remove(id, version: 1);
 
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
@@ -606,21 +603,17 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         Assert.Equal(JsonValueKind.Null, (await Updates())[0].GetProperty("next").ValueKind);
     }
 
-    static object Location(string floorId, string? roomId, double lng, double lat) =>
-        new { floorId, roomId, point = new[] { lng, lat } };
-
     static double[] Point(JsonElement facility) =>
         facility.GetProperty("point").EnumerateArray().Select(p => p.GetDouble()).ToArray();
 
     [Fact]
-    public async Task A_moved_group_shows_its_new_place_to_everyone_and_keeps_its_count_state_and_report_time()
+    public async Task An_approved_new_place_shows_to_everyone_and_keeps_the_count_state_and_report_time()
     {
         var id = Text(await Add(NewMicrowaves(8, "not-working", 2)), "id");
         var before = await Listed(id);
 
-        var response = await Move(id, Location("315-2", "315-2/315-201", 174.78, -36.86));
+        await EditApproved(id, EditValues(8, "315-2", "315-2/315-201", 174.78, -36.86));
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var listed = Assert.Single(await List());
         Assert.Equal(id, Text(listed, "id"));
         Assert.Equal("315-2", Text(listed, "floorId"));
@@ -629,26 +622,13 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         Assert.Equal(8, Number(listed, "quantity"));
         Assert.Equal(State(before).ToString(), State(listed).ToString());
         Assert.Equal(2, Number(listed, "version"));
-        Assert.Equal("moved", Text((await Updates())[0], "kind"));
-    }
-
-    [Fact]
-    public async Task Saving_the_place_a_facility_already_has_records_nothing()
-    {
-        var id = Text(await Add(NewWater(roomId: "315-1/315-101")), "id");
-
-        var response = await Move(id, Location("315-1", "315-1/315-101", 174.77, -36.85));
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(1, Number(await Body(response), "version"));
-        Assert.Single(await Updates());
     }
 
     [Fact]
     public async Task Team_undo_puts_a_moved_facility_back()
     {
         var id = Text(await Add(NewWater(roomId: "315-1/315-101")), "id");
-        await Move(id, Location("315-2", null, 174.78, -36.86));
+        await EditApproved(id, EditValues(1, "315-2", null, 174.78, -36.86));
 
         Assert.Equal(HttpStatusCode.NoContent, (await Undo(Text((await Updates())[0], "id"))).StatusCode);
 
@@ -663,71 +643,22 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
     [InlineData("315-9", null, "Choose a floor that the map shows.")]
     [InlineData("demo-0", null, "Choose a floor that the map shows.")]
     [InlineData("315-2", "315-1/315-101", "The room is not on the chosen floor.")]
-    public async Task A_move_to_a_place_the_map_cannot_show_is_refused(string floorId, string? roomId, string message)
+    public async Task A_correction_to_a_place_the_map_cannot_show_is_refused(string floorId, string? roomId, string message)
     {
         var id = Text(await Add(NewWater()), "id");
 
-        var response = await Move(id, Location(floorId, roomId, 174.78, -36.86));
+        var response = await Edit(id, EditValues(1, floorId, roomId, 174.78, -36.86));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(message, Text(await Body(response), "message"));
-        Assert.Equal("315-1", Text(Assert.Single(await List()), "floorId"));
+        Assert.Equal("added", Text(Assert.Single(await Waiting()), "kind"));
     }
 
     [Fact]
-    public async Task A_removed_group_is_gone_for_everyone_and_the_team_can_bring_it_back()
-    {
-        var id = Text(await Add(NewMicrowaves(8, "not-working", 2)), "id");
-
-        var response = await Remove(id);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var receipt = await Body(response);
-        Assert.Equal(id, Text(receipt, "id"));
-        Assert.True(receipt.GetProperty("removed").GetBoolean());
-        Assert.EndsWith("Z", Text(receipt, "removedAt"));
-        Assert.Equal(2, Number(receipt, "version"));
-        Assert.Empty(await List());
-        Assert.Equal(HttpStatusCode.NotFound, (await Report(id, Working, version: 2)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Move(id, Location("315-2", null, 174.78, -36.86), version: 2)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await Remove(id, version: 2)).StatusCode);
-        var removal = (await Updates())[0];
-        Assert.Equal("removed", Text(removal, "kind"));
-        Assert.Equal(JsonValueKind.Null, removal.GetProperty("next").ValueKind);
-
-        Assert.Equal(HttpStatusCode.NoContent, (await Undo(Text(removal, "id"))).StatusCode);
-
-        var back = Assert.Single(await List());
-        Assert.Equal(2, Faulty(back));
-        Assert.Equal(8, Number(back, "quantity"));
-        Assert.Equal(3, Number(back, "version"));
-    }
-
-    [Fact]
-    public async Task A_retried_removal_or_move_is_saved_once()
-    {
-        var id = Text(await Add(NewWater()), "id");
-        var moveId = Guid.NewGuid();
-        var location = Location("315-2", null, 174.78, -36.86);
-        Assert.Equal(HttpStatusCode.OK, (await Move(id, location, version: 1, requestId: moveId)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Move(id, location, version: 1, requestId: moveId)).StatusCode);
-
-        var removeId = Guid.NewGuid();
-        var first = await Remove(id, version: 2, requestId: removeId);
-        // The facility is hidden now, but the retry is answered with the first receipt.
-        var retry = await Remove(id, version: 2, requestId: removeId);
-
-        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
-        Assert.Equal((await Body(first)).ToString(), (await Body(retry)).ToString());
-        Assert.Equal(["removed", "moved", "added"], (await Updates()).Select(u => Text(u, "kind")));
-    }
-
-    [Fact]
-    public async Task Moving_or_removing_a_facility_that_does_not_exist_is_refused()
+    public async Task Changing_or_removing_a_facility_that_does_not_exist_is_refused()
     {
         var id = Guid.NewGuid().ToString();
-        Assert.Equal(HttpStatusCode.NotFound, (await Move(id, Location("315-2", null, 174.78, -36.86), version: 1)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Edit(id, EditValues(1), version: 1)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Remove(id, version: 1)).StatusCode);
     }
 
@@ -743,11 +674,12 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         Assert.Equal(HttpStatusCode.Unauthorized, (await Undo(updateId, "wrong")).StatusCode);
         Assert.Single(await List());
     }
-    static object EditValues(int quantity, string floorId = "315-1", string? roomId = "315-1/315-101") =>
-        new { quantity, floorId, roomId, point = new[] { 174.77, -36.85 } };
+
+    static object EditValues(int quantity, string floorId = "315-1", string? roomId = "315-1/315-101", double lng = 174.77, double lat = -36.85) =>
+        new { quantity, floorId, roomId, point = new[] { lng, lat } };
 
     Task<HttpResponseMessage> Edit(string id, object values, int? version = null, Guid? requestId = null) =>
-        Send(HttpMethod.Patch, $"/api/facilities/{id}", values, id, version, requestId);
+        Send(HttpMethod.Patch, $"/api/facilities/{id}?waits=true", values, id, version, requestId);
 
     [Theory]
     [InlineData(1, 8, 0)]
@@ -758,9 +690,8 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         var id = Text(added, "id");
         var previousTime = Text(State(added), "updatedAt");
 
-        var response = await Edit(id, EditValues(newTotal, "315-2", null));
+        await EditApproved(id, EditValues(newTotal, "315-2", null));
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var changed = await Listed(id);
         Assert.Equal(newTotal, Number(changed, "quantity"));
         Assert.Equal("315-2", Text(changed, "floorId"));
@@ -771,7 +702,8 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         Assert.Equal(2, Number(changed, "version"));
         var events = await Updates();
         Assert.Equal(2, events.Length);
-        Assert.Equal("edited", Text(events[0], "kind"));
+        Assert.Equal("approved", Text(events[0], "kind"));
+        Assert.Equal("edited", Text(events[0], "change"));
         Assert.Equal(HttpStatusCode.NoContent, (await Undo(Text(events[0], "id"))).StatusCode);
         var restored = await Listed(id);
         Assert.Equal(oldTotal, Number(restored, "quantity"));
@@ -787,8 +719,8 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         var added = await Add(NewMicrowaves(8, "not-working", 2));
         var id = Text(added, "id");
         Assert.Equal(HttpStatusCode.OK, (await Edit(id, EditValues(8))).StatusCode);
-        Assert.Single(await Updates());
-        Assert.Equal(HttpStatusCode.OK, (await Edit(id, EditValues(8, "315-2", null))).StatusCode);
+        Assert.Equal("added", Text(Assert.Single(await Waiting()), "kind"));
+        await EditApproved(id, EditValues(8, "315-2", null));
         var changed = await Listed(id);
         Assert.Equal(2, Faulty(changed));
         Assert.Equal(Text(State(added), "updatedAt"), Text(State(changed), "updatedAt"));
@@ -801,36 +733,38 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
     {
         var id = Text(await Add(NewMicrowaves(8)), "id");
         Assert.Equal(HttpStatusCode.BadRequest, (await Edit(id, EditValues(quantity, "315-2", null))).StatusCode);
-        Assert.Equal("315-1", Text(await Listed(id), "floorId"));
-        Assert.Single(await Updates());
+        Assert.Equal("added", Text(Assert.Single(await Waiting()), "kind"));
     }
 
     [Fact]
     public async Task Edits_require_a_version_and_reject_stale_versions_invalid_locations_and_removed_records()
     {
         var id = Text(await Add(NewMicrowaves(8)), "id");
-        Assert.Equal(HttpStatusCode.PreconditionRequired, (await client.PatchAsJsonAsync($"/api/facilities/{id}", EditValues(1))).StatusCode);
+        Assert.Equal(HttpStatusCode.PreconditionRequired, (await client.PatchAsJsonAsync($"/api/facilities/{id}?waits=true", EditValues(1))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Edit(id, EditValues(1, "999-1", null))).StatusCode);
         await Report(id, Working);
         Assert.Equal(HttpStatusCode.PreconditionFailed, (await Edit(id, EditValues(1), version: 1)).StatusCode);
         Assert.Equal(8, Number(await Listed(id), "quantity"));
-        await Remove(id);
+        Assert.Equal(HttpStatusCode.Accepted, (await Remove(id)).StatusCode);
+        await Approve((await Waiting())[^1]);
         Assert.Equal(HttpStatusCode.NotFound, (await Edit(id, EditValues(1), version: 3)).StatusCode);
     }
 
     [Fact]
-    public async Task A_retried_edit_replays_its_original_answer_after_a_new_report_and_rejects_a_changed_body()
+    public async Task A_retried_correction_waits_once_and_a_changed_body_is_refused()
     {
         var id = Text(await Add(NewMicrowaves(1, "working", 0)), "id");
         var key = Guid.NewGuid();
-        var first = await Edit(id, EditValues(8), version: 1, requestId: key);
-        await Report(id, NotWorking(2));
+        Assert.Equal(HttpStatusCode.Accepted, (await Edit(id, EditValues(8), version: 1, requestId: key)).StatusCode);
+        await Report(id, NotWorking(1));
+
         var retry = await Edit(id, EditValues(8), version: 1, requestId: key);
-        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
-        Assert.Equal(await first.Content.ReadAsStringAsync(), await retry.Content.ReadAsStringAsync());
-        Assert.Equal(3, (await Updates()).Length);
-        Assert.Equal(2, Faulty(await Listed(id)));
+
+        Assert.Equal(HttpStatusCode.Accepted, retry.StatusCode);
+        Assert.Equal(1, Number(await Body(retry), "waitingChanges"));
+        Assert.Single(await Waiting(), c => Text(c, "kind") == "edited");
         Assert.Equal(HttpStatusCode.Conflict, (await Edit(id, EditValues(7), version: 1, requestId: key)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewWater(), key))).StatusCode);
     }
 
     static object NewOther(string name = "Charger", string? details = "By the lifts") => new
@@ -856,14 +790,13 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
         var added = await Add(NewOther());
         var id = Text(added, "id");
 
-        Assert.Equal(HttpStatusCode.OK, (await Edit(id, EditNaming("  Charging point ", "Next to the lifts"))).StatusCode);
+        await EditApproved(id, EditNaming("  Charging point ", "Next to the lifts"));
 
         var changed = await Listed(id);
         Assert.Equal("Charging point", Text(changed, "name"));
         Assert.Equal("Next to the lifts", Details(changed));
         Assert.Equal(State(added).ToString(), State(changed).ToString());
         var events = await Updates();
-        Assert.Equal("edited", Text(events[0], "kind"));
         Assert.Equal(HttpStatusCode.NoContent, (await Undo(Text(events[0], "id"))).StatusCode);
         var restored = await Listed(id);
         Assert.Equal("Charger", Text(restored, "name"));
@@ -885,7 +818,7 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
             await db.Database.ExecuteSqlRawAsync(Migrations.RecordFacilityNamesInEvents.BackfillSql);
         }
 
-        Assert.Equal(HttpStatusCode.OK, (await Edit(id, EditNaming("Charging point", "Next to the lifts"))).StatusCode);
+        await EditApproved(id, EditNaming("Charging point", "Next to the lifts"));
         var retry = await client.SendAsync(Save(HttpMethod.Post, "/api/facilities", NewOther(), key));
 
         Assert.Equal(HttpStatusCode.Created, retry.StatusCode);
@@ -901,9 +834,9 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
 
         Assert.Equal(HttpStatusCode.OK, (await Edit(id, EditValues(1))).StatusCode);
         Assert.Equal("By the lifts", Details(await Listed(id)));
-        Assert.Single(await Updates());
+        Assert.Equal("added", Text(Assert.Single(await Waiting()), "kind"));
 
-        Assert.Equal(HttpStatusCode.OK, (await Edit(id, EditNaming(null, " "))).StatusCode);
+        await EditApproved(id, EditNaming(null, " "));
         Assert.Null(Details(await Listed(id)));
         Assert.Equal("Charger", Text(await Listed(id), "name"));
     }
@@ -913,7 +846,7 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
     {
         var water = Text(await Add(NewWater(roomId: "315-1/315-101")), "id");
         Assert.Equal(HttpStatusCode.BadRequest, (await Edit(water, EditNaming("Fountain", null))).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await Edit(water, EditNaming("Drinking water", "Cold only"))).StatusCode);
+        await EditApproved(water, EditNaming("Drinking water", "Cold only"));
         Assert.Equal("Cold only", Details(await Listed(water)));
 
         var other = Text(await Add(NewOther()), "id");
@@ -969,9 +902,9 @@ public class FacilityTests(ApiFactory factory) : IClassFixture<ApiFactory>, IAsy
     {
         var id = Text(await Add(NewMicrowaves(8, "partial", 2, 6)), "id");
         Assert.Equal(6, Number(State(await Listed(id)), "workingCount"));
-        await Move(id, Location("315-2", null, 174.78, -36.86));
+        await EditApproved(id, EditValues(8, "315-2", null, 174.78, -36.86));
         Assert.Equal(6, Number(State(await Listed(id)), "workingCount"));
-        await Edit(id, EditValues(1));
+        await EditApproved(id, EditValues(1));
         Assert.Equal(JsonValueKind.Null, State(await Listed(id)).GetProperty("workingCount").ValueKind);
         Assert.Equal(HttpStatusCode.NoContent, (await Undo(Text((await Updates())[0], "id"))).StatusCode);
         var restored = await Listed(id);

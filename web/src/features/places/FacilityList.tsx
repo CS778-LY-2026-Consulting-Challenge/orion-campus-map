@@ -26,6 +26,7 @@ function FacilityRows({ facilities, onSelect }: Pick<Props, 'facilities' | 'onSe
           <span className="room-facility-name">
             <strong>{facility.name}{facility.quantity > 1 && ` ×${facility.quantity}`}</strong>
             <span className={`room-facility-status is-${state}`}>{facility.quantity > 1 ? reportSummary(facility).headline : markerStateLabels[state]}</span>
+            {facility.unconfirmed && <small className="facility-unconfirmed">Unconfirmed</small>}
             {facility.state.updatedAt && <small className="room-facility-updated">
               Updated {updatedLabel(facility.state.updatedAt, now)}
             </small>}

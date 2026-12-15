@@ -691,6 +691,9 @@
 .b3d-facility:not(.is-highlighted, .is-selected) .b3d-facility-name,
 .b3d-facility:not(.is-highlighted, .is-selected) .b3d-facility-state { display: none; }
 .b3d-facility:not(.is-highlighted, .is-selected) .b3d-facility-type { display: block; }
+/* Added by a student and not checked by the team yet (#305); dashed stands for not there. */
+.b3d-markers .b3d-facility.is-unconfirmed { border: 2px dotted var(--state-uncertain-ink); }
+.b3d-legend-unconfirmed { flex: none; width: 18px; height: 18px; box-sizing: border-box; border: 2px dotted var(--state-uncertain-ink); border-radius: 6px; }
 .b3d-facility:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 .b3d-label:not(.is-selected, .is-match) { box-shadow: none; background: #ffffffcc; border-color: transparent; }
 .b3d-label:not(.is-selected, .is-match) strong { font-size: 11px; color: #686471; }

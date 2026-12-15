@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type { Facility, NewFacility } from '../shared/types'
-import { ApiError, addFacility, canRetry, listFacilities, listRecentUpdates, moveFacility, newRequestId, removeFacility, undoUpdate, updateFacilityState } from './facilities'
+import type { Facility, NewFacility, WaitingChange } from '../shared/types'
+import { ApiError, addFacility, canRetry, decideChange, editFacility, listFacilities, listRecentUpdates, listWaitingChanges, newRequestId, removeFacility, undoUpdate, updateFacilityState } from './facilities'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -190,40 +190,56 @@ it('preserves the normalized category after a legacy API state update', async ()
     .resolves.toMatchObject({ type: 'printer' })
 })
 
-it("sends a moved facility's new floor, room and point with its version and request ID", async () => {
-  const fetch = stubFetch(Response.json({ ...facility, floorId: 'T1-2', version: 4 }))
-  const location = { floorId: 'T1-2', roomId: 'T1-2/T1-201', point: [174.78, -36.86] as [number, number] }
+it('asks for a whole group to be removed, with its version and request ID, and reads the facility as it still is', async () => {
+  const waiting = { ...facility, waitingChanges: 1 }
+  const fetch = stubFetch(Response.json(waiting, { status: 202 }))
 
-  await expect(moveFacility(facility.id, 3, location, REQUEST_ID)).resolves.toMatchObject({ floorId: 'T1-2', version: 4 })
+  await expect(removeFacility(facility.id, 3, REQUEST_ID)).resolves.toEqual(waiting)
   const [url, init] = fetch.mock.calls[0]
-  expect(url).toBe(`/api/facilities/${facility.id}/location`)
-  expect(init.method).toBe('PATCH')
-  expect(JSON.parse(init.body)).toEqual(location)
-  expect(init.headers['Idempotency-Key']).toBe(REQUEST_ID)
-  expect(init.headers['If-Match']).toBe('"3"')
-})
-
-it('removes a whole group with its version and request ID, and reads the receipt', async () => {
-  const receipt = { id: facility.id, removed: true, removedAt: '2026-12-09T02:00:00Z', version: 4 }
-  const fetch = stubFetch(Response.json(receipt))
-
-  await expect(removeFacility(facility.id, 3, REQUEST_ID)).resolves.toEqual(receipt)
-  const [url, init] = fetch.mock.calls[0]
-  expect(url).toBe(`/api/facilities/${facility.id}`)
+  expect(url).toBe(`/api/facilities/${facility.id}?waits=true`)
   expect(init.method).toBe('DELETE')
   expect(init.headers).toEqual({ 'Idempotency-Key': REQUEST_ID, 'If-Match': '"3"' })
 })
 
-it('saves the corrected total, location, name and details in one versioned, idempotent request', async () => {
-  const corrected = { ...facility, quantity: 1, version: 4, state: { condition: 'unknown', presence: 'unknown', faultyCount: null, updatedAt: null } }
-  const fetch = stubFetch(Response.json(corrected))
-  const { editFacility } = await import('./facilities')
+it('sends the corrected total, location, name and details in one versioned, idempotent request that waits for a check', async () => {
+  const waiting = { ...facility, waitingChanges: 1 }
+  const fetch = stubFetch(Response.json(waiting, { status: 202 }))
   const edit = { quantity: 1, floorId: 'T1-2', roomId: null, point: [174.77, -36.85] as [number, number], name: 'Charger', details: '' }
-  await expect(editFacility(facility.id, 3, edit, REQUEST_ID)).resolves.toEqual(corrected)
+  await expect(editFacility(facility.id, 3, edit, REQUEST_ID)).resolves.toEqual(waiting)
   const [url, init] = fetch.mock.calls[0]
-  expect(url).toBe(`/api/facilities/${facility.id}`)
+  expect(url).toBe(`/api/facilities/${facility.id}?waits=true`)
   expect(init.method).toBe('PATCH')
   expect(JSON.parse(init.body)).toEqual(edit)
   expect(init.headers['If-Match']).toBe('"3"')
   expect(init.headers['Idempotency-Key']).toBe(REQUEST_ID)
+})
+
+const change: WaitingChange = {
+  id: '7', kind: 'edited', at: '2026-12-14T01:00:00Z', facility,
+  proposed: { quantity: 10, place: null, name: null, details: '' },
+}
+
+it('lists the changes waiting for a check, with the passphrase in a header', async () => {
+  const added: WaitingChange = { ...change, id: '8', kind: 'added', proposed: null }
+  const fetch = stubFetch(Response.json([change, added]))
+
+  await expect(listWaitingChanges('T1', 'test-passphrase')).resolves.toEqual([change, added])
+  const [url, init] = fetch.mock.calls[0]
+  expect(url).toBe('/api/waiting-changes?building=T1')
+  expect(init.headers).toEqual({ 'X-Team-Passphrase': 'test-passphrase' })
+})
+
+it('rejects a waiting change that does not match the shared types', async () => {
+  stubFetch(Response.json([{ ...change, kind: 'painted' }]))
+  await expect(listWaitingChanges('T1', 'test-passphrase')).rejects.toThrow()
+})
+
+it.each(['approve', 'reject'] as const)('sends the decision to %s with the version the team saw', async (decision) => {
+  const fetch = stubFetch(new Response(null, { status: 204 }))
+
+  await expect(decideChange(change, decision, 'test-passphrase')).resolves.toBeUndefined()
+  const [url, init] = fetch.mock.calls[0]
+  expect(url).toBe(`/api/waiting-changes/7/${decision}`)
+  expect(init.method).toBe('POST')
+  expect(init.headers).toEqual({ 'X-Team-Passphrase': 'test-passphrase', 'If-Match': '"3"' })
 })

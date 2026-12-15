@@ -43,6 +43,65 @@ public class Facility
     /// change it has not seen.
     /// </summary>
     public int Version { get; set; } = 1;
+    /// <summary>Its lasting changes. Queries load only the waiting ones.</summary>
+    public List<LastingChange> Changes { get; set; } = [];
+
+    /// <summary>Makes an approved change for everyone. An addition is listed already.</summary>
+    public void Apply(LastingChange change, DateTime at)
+    {
+        if (change.Kind == "removed")
+        {
+            Removed = true;
+            RemovedAt = at;
+        }
+        // A report about the old total says nothing about the new one.
+        if (change.Quantity is { } quantity && quantity != Quantity)
+        {
+            Quantity = quantity;
+            Condition = "unknown";
+            Presence = "unknown";
+            FaultyCount = null;
+            WorkingCount = null;
+            UpdatedAt = null;
+        }
+        if (change is { FloorId: { } floorId, Lng: { } lng, Lat: { } lat })
+        {
+            FloorId = floorId;
+            RoomId = change.RoomId;
+            Lng = lng;
+            Lat = lat;
+        }
+        Name = change.Name ?? Name;
+        if (change.Details is { } details) Details = details.Length == 0 ? null : details;
+    }
+
+    /// <summary>
+    /// Deletes what students typed for a rejected addition, here and in its
+    /// history and changes, which must all be loaded.
+    /// </summary>
+    public void EraseText(IEnumerable<FacilityEvent> history, IEnumerable<LastingChange> changes)
+    {
+        Name = DefaultName;
+        Details = null;
+        // The snapshot before an addition holds no name.
+        FacilitySnapshot Erased(FacilitySnapshot snapshot) => snapshot.Name is null ? snapshot : snapshot with { Name = DefaultName, Details = null };
+        foreach (var e in history)
+        {
+            e.Before = Erased(e.Before);
+            e.After = Erased(e.After);
+        }
+        foreach (var change in changes) change.EraseText();
+    }
+
+    /// <summary>The name the app gives each type, as in web/src/shared/placeLabels.ts.</summary>
+    string DefaultName => Type switch
+    {
+        "microwave" => "Microwave",
+        "printer" => "Printer",
+        "vending" => "Vending machine",
+        "water" => "Water",
+        _ => "Other facility",
+    };
 
     public FacilitySnapshot Snapshot() =>
         new(Condition, Presence, UpdatedAt, Removed, FloorId, RoomId, Lng, Lat, Quantity, FaultyCount, RemovedAt, WorkingCount, Name, Details);
@@ -104,17 +163,24 @@ public record FacilitySnapshot(string Condition, string Presence, DateTime? Upda
     string? Name = null, string? Details = null);
 
 /// <summary>
-/// One change to a facility. Rows are only ever added. An undo restores the
-/// Before of the event it undoes, so undoing an addition removes the facility.
-/// An undo itself cannot be undone.
+/// One change to a facility. Rows are only ever added; only the text of a
+/// rejected change is deleted from them. An undo restores the Before of the
+/// event it undoes, so undoing an addition removes the facility. An undo
+/// itself cannot be undone.
 /// </summary>
 public class FacilityEvent
 {
     public long Id { get; set; }
     public Guid FacilityId { get; set; }
     public Facility Facility { get; set; } = null!;
-    /// <summary>added, state, moved, edited, removed or undo.</summary>
+    /// <summary>
+    /// added, state, approved, rejected or undo. Corrections and removals from
+    /// before the team checked them (#305) are moved, edited or removed.
+    /// </summary>
     public required string Kind { get; set; }
+    /// <summary>The change that the team approved or rejected; null for other kinds.</summary>
+    public long? LastingChangeId { get; set; }
+    public LastingChange? LastingChange { get; set; }
     /// <summary>student or team. Nothing else about who made it is stored.</summary>
     public required string Actor { get; set; }
     public long? UndoesEventId { get; set; }

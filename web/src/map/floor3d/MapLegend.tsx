@@ -102,7 +102,9 @@ export function MapLegend({ disabled = false }: { disabled?: boolean }) {
       <div className="b3d-legend-body" id={`${id}-status`} role="tabpanel" aria-labelledby={`${id}-status-tab`} tabIndex={0} hidden={tab !== 'status'}>
         <ul className="b3d-status-legend">{MARKER_STATES.map(state => <li key={state}>
           <StateBadge state={state} /><div><strong>{markerStateLabels[state]}</strong><span>{markerStateMeanings[state]}.</span></div>
-        </li>)}</ul>
+        </li>)}
+          <li><span className="b3d-legend-unconfirmed" aria-hidden="true" /><div><strong>Unconfirmed</strong><span>A student added it and the team has not checked it yet.</span></div></li>
+        </ul>
         <p>Select a facility for counts and report time.</p>
       </div>
       <div className="b3d-legend-body" id={`${id}-places`} role="tabpanel" aria-labelledby={`${id}-places-tab`} tabIndex={0} hidden={tab !== 'places'}>

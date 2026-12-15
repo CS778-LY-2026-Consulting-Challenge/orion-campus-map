@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { ApiError } from '../../api/facilities'
 import type { FacilityUpdate } from '../../shared/types'
-import { canUndo, describeUpdate, teamErrorMessage } from './updateDescriptions'
+import { canUndo, describeUpdate, isDecision, teamErrorMessage } from './updateDescriptions'
 
 // Made-up updates; not real records.
 const unknown = { condition: 'unknown', presence: 'unknown', faultyCount: null, workingCount: null } as const
@@ -30,6 +30,14 @@ it('puts counts and absence in words', () => {
   expect(detail({ condition: 'not-working', presence: 'present', faultyCount: 3, workingCount: null })).toBe('3 not working')
   expect(detail({ condition: 'not-working', presence: 'present', faultyCount: null, workingCount: null })).toBe('Not working')
   expect(detail({ condition: 'unknown', presence: 'absent', faultyCount: null, workingCount: null })).toBe('Not here')
+})
+
+it("says what the team decided on", () => {
+  expect(describeUpdate(update({ kind: 'approved', change: 'edited', by: 'team' }))).toEqual({ action: 'Approved', detail: 'Correction' })
+  expect(describeUpdate(update({ kind: 'approved', change: 'removed', next: null, by: 'team' }))).toEqual({ action: 'Approved', detail: 'Removal' })
+  expect(describeUpdate(update({ kind: 'rejected', change: 'added', next: null, by: 'team' }))).toEqual({ action: 'Rejected', detail: 'New facility' })
+  expect(isDecision(update({ kind: 'rejected', change: 'added' }))).toBe(true)
+  expect(isDecision(update({ kind: 'state', change: null }))).toBe(false)
 })
 
 it('offers undo for every update except an undo', () => {
