@@ -172,6 +172,16 @@ Every listed facility's `state` also has:
 | `reportVersion` | The version of the shown report, or `null` when nobody has reported |
 | `confirmations` | How many other phones confirmed it; the reporter is never counted |
 | `uncertain` | `true` for **Not working** until 2 other phones confirm it, and for **Not there** until 3 do. Other states are never uncertain |
+| `seen`, `thanks` | How often the shown report was seen and thanked (#297) |
+
+### `POST /api/facilities/{id}/reports/{reportVersion}/seen` and `/thanks`
+
+Seen and thanks for the shown report (#297). `reportVersion` is `state.reportVersion`. The app sends **seen** when a card opens and **thanks** when a student taps "Say thanks", each **at most once per phone for each report**. That limit is kept in the browser: the server keeps only totals, with nothing about who sent them (ADR 0002), so the totals can be inflated and are not trusted for rewards or analysis.
+
+- Answers 204. 404 when the facility does not exist or was removed. 412 when the card shows an older report, or nobody has reported: the app ignores the failure, so a count never blocks the card.
+- The facility's `version` does not change.
+- They have their own rate limit, `CountsPerMinute` (300 a minute per address), so opening cards never uses up the writes of everyone on campus Wi-Fi.
+- `state.seen` and `state.thanks` are the totals of the shown report; a new report starts them at 0. The totals of every report are kept in `ReportCounts`, with its confirmations, so a contributor can see later what their report did (#298).
 
 ### `PATCH /api/facilities/{id}?waits=true` — edit information
 

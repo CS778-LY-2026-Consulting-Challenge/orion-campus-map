@@ -34,8 +34,10 @@ public record ConfirmRequest(int? ReportVersion, string? BrowserKey);
 /// <param name="ReportVersion">The version at which the shown report was made; a confirmation names it. Null until someone reports.</param>
 /// <param name="Confirmations">How many other phones confirmed the shown report.</param>
 /// <param name="Uncertain">Not working, or not there, with too few confirmations yet to be trusted (#296).</param>
+/// <param name="Seen">How many phones opened the card while the shown report was shown (#297).</param>
+/// <param name="Thanks">How many thanks the shown report got (#297).</param>
 public record StateResponse(string Condition, string Presence, int? FaultyCount, DateTime? UpdatedAt, int? WorkingCount,
-    int? ReportVersion = null, int Confirmations = 0, bool Uncertain = false);
+    int? ReportVersion = null, int Confirmations = 0, bool Uncertain = false, int Seen = 0, int Thanks = 0);
 public record FacilityResponse(Guid Id, string Type, string FloorId, string? RoomId, double[] Point, string Name, string? Details,
     int Quantity, int Version, StateResponse State, bool Unconfirmed, int WaitingChanges);
 public record StateValues(string Condition, string Presence, int? FaultyCount, int? WorkingCount);
@@ -54,6 +56,8 @@ public static partial class FacilityEndpoints
     public const string VersionHeader = "If-Match";
     public const string WritePolicy = "writes";
     public const string TeamPolicy = "team";
+    /// <summary>Seen and thanks (#297): a limit of their own, so opening cards never uses up the writes.</summary>
+    public const string CountsPolicy = "counts";
     public const int MaxQuantity = 999;
     /// <summary>
     /// The reporting phone's key for the report it is making (#296), so it
@@ -84,6 +88,8 @@ public static partial class FacilityEndpoints
         app.MapPost("/api/facilities", AddFacility).RequireRateLimiting(WritePolicy);
         app.MapPatch("/api/facilities/{id:guid}/state", UpdateState).RequireRateLimiting(WritePolicy);
         app.MapPost("/api/facilities/{id:guid}/confirmations", Confirm).RequireRateLimiting(WritePolicy);
+        app.MapPost("/api/facilities/{id:guid}/reports/{reportVersion:int}/seen", Seen).RequireRateLimiting(CountsPolicy);
+        app.MapPost("/api/facilities/{id:guid}/reports/{reportVersion:int}/thanks", Thank).RequireRateLimiting(CountsPolicy);
         app.MapPatch("/api/facilities/{id:guid}", EditFacility).RequireRateLimiting(WritePolicy);
         app.MapDelete("/api/facilities/{id:guid}", RemoveFacility).RequireRateLimiting(WritePolicy);
         app.MapGet("/api/updates", RecentUpdates).RequireRateLimiting(TeamPolicy);
@@ -507,10 +513,58 @@ public static partial class FacilityEndpoints
         {
             db.Confirmations.Add(new Confirmation { FacilityId = id, ReportVersion = reportVersion, BrowserKey = key });
             facility.Confirmations += 1;
+            (await CountsFor(db, id, reportVersion, cancel)).Confirmations += 1;
             await db.SaveChangesAsync(cancel);
         }
         await transaction.CommitAsync(cancel);
         return Results.Ok(ToResponse(facility));
+    }
+
+    /// <summary>
+    /// A phone opened the card of the shown report (#297). The app sends it at
+    /// most once per phone for each report; the server keeps only the total.
+    /// Answers 204, or 404, or 412 when the card shows an older report: the
+    /// app ignores a failure, so a count never blocks the card.
+    /// </summary>
+    static Task<IResult> Seen(Guid id, int reportVersion, OrionDb db, CancellationToken cancel) => Count(id, reportVersion, thanks: false, db, cancel);
+
+    /// <summary>"Say thanks" for the shown report (#297). Same rules and answers as Seen.</summary>
+    static Task<IResult> Thank(Guid id, int reportVersion, OrionDb db, CancellationToken cancel) => Count(id, reportVersion, thanks: true, db, cancel);
+
+    static async Task<IResult> Count(Guid id, int reportVersion, bool thanks, OrionDb db, CancellationToken cancel)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancel);
+        var facility = await LockFacility(db, id, cancel);
+        if (facility is null || facility.Removed) return NotFound();
+        // Only the shown report can be seen or thanked; a card showing an older one gets 412.
+        if (facility.ReportVersion != reportVersion || facility.UpdatedAt is null) return VersionConflict();
+
+        var counts = await CountsFor(db, id, reportVersion, cancel);
+        if (thanks)
+        {
+            facility.Thanks += 1;
+            counts.Thanks += 1;
+        }
+        else
+        {
+            facility.Seen += 1;
+            counts.Seen += 1;
+        }
+        await db.SaveChangesAsync(cancel);
+        await transaction.CommitAsync(cancel);
+        return Results.NoContent();
+    }
+
+    /// <summary>The totals of one report, added the first time something counts for it. Call with the facility locked.</summary>
+    static async Task<ReportCount> CountsFor(OrionDb db, Guid facilityId, int reportVersion, CancellationToken cancel)
+    {
+        var counts = await db.ReportCounts.FindAsync([facilityId, reportVersion], cancel);
+        if (counts is null)
+        {
+            counts = new ReportCount { FacilityId = facilityId, ReportVersion = reportVersion };
+            db.ReportCounts.Add(counts);
+        }
+        return counts;
     }
 
     /// <summary>
@@ -523,6 +577,8 @@ public static partial class FacilityEndpoints
         await db.Confirmations.Where(c => c.FacilityId == facility.Id).ExecuteDeleteAsync(cancel);
         facility.ReportVersion = reportVersion;
         facility.Confirmations = 0;
+        facility.Seen = 0;
+        facility.Thanks = 0;
         if (reportVersion is { } version && reportKey is not null)
             db.Confirmations.Add(new Confirmation { FacilityId = facility.Id, ReportVersion = version, BrowserKey = reportKey, IsReporter = true });
     }
@@ -575,7 +631,7 @@ public static partial class FacilityEndpoints
 
     static FacilityResponse ToResponse(Facility f) => new(
         f.Id, f.Type, f.FloorId, f.RoomId, [f.Lng, f.Lat], f.Name, f.Details, f.Quantity, f.Version,
-        new StateResponse(f.Condition, f.Presence, f.FaultyCount, f.UpdatedAt, f.WorkingCount, f.UpdatedAt is null ? null : f.ReportVersion, f.Confirmations, IsUncertain(f)),
+        new StateResponse(f.Condition, f.Presence, f.FaultyCount, f.UpdatedAt, f.WorkingCount, f.UpdatedAt is null ? null : f.ReportVersion, f.Confirmations, IsUncertain(f), f.Seen, f.Thanks),
         f.Changes.Any(c => c is { Kind: "added", Status: LastingChange.Waiting }),
         f.Changes.Count(c => c is { Kind: not "added", Status: LastingChange.Waiting }));
 
