@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { TOILET_PRESENTATION } from '../../shared/roomPresentation'
 import { Icon } from '../../shared/brand'
+import { UNIVERSITY_CREDIT } from '../adapter'
 import { StateBadge } from './StateKey'
 import { MARKER_STATES, markerStateLabels, markerStateMeanings } from './facilityState'
 import './map-legend.css'
@@ -113,6 +114,8 @@ export function MapLegend({ disabled = false }: { disabled?: boolean }) {
           <li><Icon name="stairs" size={22} /><strong>Stairs</strong></li>
         </ul>
       </div>
+      {/* The 3D view has no map credits of its own; the building, floors and rooms come from this data (#290). */}
+      <p className="b3d-legend-credit">{UNIVERSITY_CREDIT}</p>
     </section>
   </div>
 }

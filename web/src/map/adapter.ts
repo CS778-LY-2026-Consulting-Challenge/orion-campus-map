@@ -16,6 +16,8 @@ import Pbf from 'pbf'
 import { indoorPaths, type IndoorPaths } from './indoorRoute'
 
 const SYNC_URL = 'https://api.mapsindoors.com/sync'
+/** The credit for that data, shown with the map credits on the campus map and in the 3D view (#290). */
+export const UNIVERSITY_CREDIT = 'Building and room data: University of Auckland (MapsIndoors)'
 const SOLUTION = 'solutionId=auckland&v=5'
 
 // Places the map never shows (#77, #92): childcare centres, and every floor
