@@ -72,6 +72,6 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         var db = scope.ServiceProvider.GetRequiredService<OrionDb>();
         if (new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString()).Database != databaseName)
             throw new InvalidOperationException("The API is not using the database made for the tests.");
-        await db.Database.ExecuteSqlRawAsync("""TRUNCATE "FacilityEvents", "LastingChanges", "Facilities" RESTART IDENTITY""");
+        await db.Database.ExecuteSqlRawAsync("""TRUNCATE "Confirmations", "FacilityEvents", "LastingChanges", "Facilities" RESTART IDENTITY""");
     }
 }

@@ -23,7 +23,14 @@ public record StateChangeRequest(string? Condition, string? Presence, int? Fault
 /// </summary>
 public record FacilityEditRequest(int? Quantity, string? FloorId, string? RoomId, double[]? Point, string? Name = null, string? Details = null);
 
-public record StateResponse(string Condition, string Presence, int? FaultyCount, DateTime? UpdatedAt, int? WorkingCount);
+/// <summary>Asks to confirm the shown report (#296). The browser key is an HMAC of "{facility id}:{report version}".</summary>
+public record ConfirmRequest(int? ReportVersion, string? BrowserKey);
+
+/// <param name="ReportVersion">The version at which the shown report was made; a confirmation names it. Null until someone reports.</param>
+/// <param name="Confirmations">How many other phones confirmed the shown report.</param>
+/// <param name="Uncertain">Not working, or not there, with too few confirmations yet to be trusted (#296).</param>
+public record StateResponse(string Condition, string Presence, int? FaultyCount, DateTime? UpdatedAt, int? WorkingCount,
+    int? ReportVersion = null, int Confirmations = 0, bool Uncertain = false);
 public record FacilityResponse(Guid Id, string Type, string FloorId, string? RoomId, double[] Point, string Name, string? Details,
     int Quantity, int Version, StateResponse State, bool Unconfirmed, int WaitingChanges);
 public record StateValues(string Condition, string Presence, int? FaultyCount, int? WorkingCount);
@@ -43,6 +50,15 @@ public static partial class FacilityEndpoints
     public const string WritePolicy = "writes";
     public const string TeamPolicy = "team";
     public const int MaxQuantity = 999;
+    /// <summary>
+    /// The reporting phone's key for the report it is making (#296), so it
+    /// cannot confirm that report later. Optional: an older page sends none.
+    /// </summary>
+    public const string ReportKeyHeader = "X-Report-Key";
+    /// <summary>Other phones that must confirm a Not working report before it is trusted (#296). The reporter does not count.</summary>
+    public const int NotWorkingConfirmationsNeeded = 2;
+    /// <summary>Other phones that must confirm a Not there report before it is trusted (#296). The reporter does not count.</summary>
+    public const int AbsentConfirmationsNeeded = 3;
 
     /// <summary>
     /// The types of an Added facility. Toilets and study spaces are rooms in
@@ -62,6 +78,7 @@ public static partial class FacilityEndpoints
         app.MapGet("/api/buildings/{buildingId}/facilities", ListFacilities);
         app.MapPost("/api/facilities", AddFacility).RequireRateLimiting(WritePolicy);
         app.MapPatch("/api/facilities/{id:guid}/state", UpdateState).RequireRateLimiting(WritePolicy);
+        app.MapPost("/api/facilities/{id:guid}/confirmations", Confirm).RequireRateLimiting(WritePolicy);
         app.MapPatch("/api/facilities/{id:guid}", EditFacility).RequireRateLimiting(WritePolicy);
         app.MapDelete("/api/facilities/{id:guid}", RemoveFacility).RequireRateLimiting(WritePolicy);
         app.MapGet("/api/updates", RecentUpdates).RequireRateLimiting(TeamPolicy);
@@ -99,6 +116,7 @@ public static partial class FacilityEndpoints
     static async Task<IResult> AddFacility(NewFacilityRequest request, HttpRequest http, ShownFloorsOptions shownFloors, OrionDb db, TimeProvider clock, CancellationToken cancel)
     {
         if (!TryReadRequestId(http, out var requestId)) return InvalidRequestId();
+        if (!TryReadReportKey(http, out var reportKey)) return InvalidReportKey();
 
         var buildingId = shownFloors.FirstOrDefault(b => b.Value.Contains(request.FloorId)).Key;
         var name = request.Name?.Trim() ?? "";
@@ -153,10 +171,14 @@ public static partial class FacilityEndpoints
             WorkingCount = initial.Condition == "working" ? quantity : initial.WorkingCount,
             UpdatedAt = initial.Condition == "unknown" ? null : now,
             Version = 1,
+            // What the adder found is a report others can confirm.
+            ReportVersion = initial.Condition == "unknown" ? null : 1,
             Changes = [new LastingChange { Kind = "added", At = now }],
         };
         var removed = new FacilitySnapshot("unknown", "unknown", null, Removed: true);
         db.Facilities.Add(facility);
+        if (facility.ReportVersion is { } reported && reportKey is not null)
+            db.Confirmations.Add(new Confirmation { FacilityId = facility.Id, ReportVersion = reported, BrowserKey = reportKey, IsReporter = true });
         db.FacilityEvents.Add(new FacilityEvent
         {
             Facility = facility,
@@ -190,6 +212,7 @@ public static partial class FacilityEndpoints
     static async Task<IResult> UpdateState(Guid id, StateChangeRequest change, HttpRequest http, OrionDb db, TimeProvider clock, CancellationToken cancel)
     {
         if (!TryReadRequestId(http, out var requestId)) return InvalidRequestId();
+        if (!TryReadReportKey(http, out var reportKey)) return InvalidReportKey();
         if (ReadExpectedVersion(http, out var expected) is { } refused) return refused;
 
         var save = requestId is { } key
@@ -212,6 +235,9 @@ public static partial class FacilityEndpoints
         facility.FaultyCount = change.FaultyCount;
         facility.WorkingCount = change.Condition == "working" ? facility.Quantity : change.WorkingCount;
         facility.UpdatedAt = Now(clock);
+        // A new report: the confirmations of the one before no longer apply (ADR 0002).
+        // SaveChange moves the version on by one, to the version of this report.
+        await StartNewReport(db, facility, facility.Version + 1, reportKey, cancel);
         return await SaveChange(db, transaction, facility, "state", before, facility.UpdatedAt.Value, save, cancel, () => Results.Ok(ToResponse(facility)));
     }
 
@@ -417,6 +443,9 @@ public static partial class FacilityEndpoints
             facility.Restore(target.Before, now);
             // An undo is a change too: the version goes on up, never back.
             facility.Version += 1;
+            // A report shown again starts with no confirmations: they were deleted when it was replaced.
+            if ((before.Condition, before.Presence, before.UpdatedAt) != (facility.Condition, facility.Presence, facility.UpdatedAt))
+                await StartNewReport(db, facility, facility.UpdatedAt is null ? null : facility.Version, null, cancel);
         }
         // Undoing a decision puts the change back in the list to check.
         if (target.LastingChange is { IsEmpty: false } change) change.Status = LastingChange.Waiting;
@@ -436,6 +465,76 @@ public static partial class FacilityEndpoints
         await transaction.CommitAsync(cancel);
         return Results.NoContent();
     }
+
+    /// <summary>
+    /// "Still right?" (#296): a phone agrees with the facility's shown report.
+    /// One phone counts once, and the phone that made the report is not
+    /// counted. Sending the same confirmation again changes nothing, so a
+    /// Retry is safe. The facility's version stays: nothing about it changed.
+    /// </summary>
+    static async Task<IResult> Confirm(Guid id, ConfirmRequest request, OrionDb db, CancellationToken cancel)
+    {
+        if (request.ReportVersion is not { } reportVersion)
+            return Error(StatusCodes.Status400BadRequest, "invalid", "Say which report you are confirming.");
+        if (!IsBrowserKey(request.BrowserKey)) return InvalidReportKey();
+        var key = request.BrowserKey!.ToLowerInvariant();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancel);
+        var facility = await LockFacility(db, id, cancel);
+        if (facility is null || facility.Removed) return NotFound();
+        // An approved new total clears the report (#305), so then there is nothing to confirm either.
+        if (facility.ReportVersion is null || facility.UpdatedAt is null)
+            return Error(StatusCodes.Status409Conflict, "conflict", "Nobody has reported this facility yet, so there is nothing to confirm.");
+        // Someone reported since: the app loads the list again and the student checks the new report.
+        if (facility.ReportVersion != reportVersion) return VersionConflict();
+
+        var earlier = await db.Confirmations.SingleOrDefaultAsync(
+            c => c.FacilityId == id && c.ReportVersion == reportVersion && c.BrowserKey == key, cancel);
+        if (earlier is { IsReporter: true })
+            return Error(StatusCodes.Status409Conflict, "own-report", "You made this report, so you cannot confirm it.");
+        if (earlier is null)
+        {
+            db.Confirmations.Add(new Confirmation { FacilityId = id, ReportVersion = reportVersion, BrowserKey = key });
+            facility.Confirmations += 1;
+            await db.SaveChangesAsync(cancel);
+        }
+        await transaction.CommitAsync(cancel);
+        return Results.Ok(ToResponse(facility));
+    }
+
+    /// <summary>
+    /// Makes the facility's shown report a new one: its confirmations start
+    /// again at 0, the rows of earlier reports are deleted (ADR 0002), and the
+    /// reporting phone's key, if sent, is kept so it cannot confirm its own report.
+    /// </summary>
+    static async Task StartNewReport(OrionDb db, Facility facility, int? reportVersion, string? reportKey, CancellationToken cancel)
+    {
+        await db.Confirmations.Where(c => c.FacilityId == facility.Id).ExecuteDeleteAsync(cancel);
+        facility.ReportVersion = reportVersion;
+        facility.Confirmations = 0;
+        if (reportVersion is { } version && reportKey is not null)
+            db.Confirmations.Add(new Confirmation { FacilityId = facility.Id, ReportVersion = version, BrowserKey = reportKey, IsReporter = true });
+    }
+
+    /// <summary>Not working, or not there, until enough other phones confirm it (#296). Other reports are trusted at once.</summary>
+    static bool IsUncertain(Facility f) =>
+        f.Presence == "absent" ? f.Confirmations < AbsentConfirmationsNeeded :
+        f.Condition == "not-working" && f.Confirmations < NotWorkingConfirmationsNeeded;
+
+    /// <summary>A browser key is 64 hex characters: an HMAC-SHA-256.</summary>
+    static bool IsBrowserKey(string? key) => key is { Length: 64 } && key.All(Uri.IsHexDigit);
+
+    /// <summary>Reads the optional reporting phone's key. False when one was sent but is not a browser key.</summary>
+    static bool TryReadReportKey(HttpRequest http, out string? reportKey)
+    {
+        reportKey = null;
+        if (!http.Headers.TryGetValue(ReportKeyHeader, out var value)) return true;
+        if (!IsBrowserKey(value.ToString())) return false;
+        reportKey = value.ToString().ToLowerInvariant();
+        return true;
+    }
+
+    static IResult InvalidReportKey() => Error(StatusCodes.Status400BadRequest, "invalid", "The confirmation key is not valid.");
 
     /// <summary>The server's time, cut to whole microseconds as PostgreSQL keeps it, so a time restored by undo equals the one first sent.</summary>
     static DateTime Now(TimeProvider clock)
@@ -465,7 +564,7 @@ public static partial class FacilityEndpoints
 
     static FacilityResponse ToResponse(Facility f) => new(
         f.Id, f.Type, f.FloorId, f.RoomId, [f.Lng, f.Lat], f.Name, f.Details, f.Quantity, f.Version,
-        new StateResponse(f.Condition, f.Presence, f.FaultyCount, f.UpdatedAt, f.WorkingCount),
+        new StateResponse(f.Condition, f.Presence, f.FaultyCount, f.UpdatedAt, f.WorkingCount, f.UpdatedAt is null ? null : f.ReportVersion, f.Confirmations, IsUncertain(f)),
         f.Changes.Any(c => c is { Kind: "added", Status: LastingChange.Waiting }),
         f.Changes.Count(c => c is { Kind: not "added", Status: LastingChange.Waiting }));
 

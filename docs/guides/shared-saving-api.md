@@ -149,6 +149,29 @@ A student's report (#146), with `If-Match`. It replaces the latest report and th
 
 Anything else gets 400, as does a `faultyCount` above the quantity. The quantity cannot be changed here. Closing the card sends nothing, so nobody's report is replaced with Unknown. Not there is a report, not a removal: the facility stays listed.
 
+### `POST /api/facilities/{id}/confirmations` — "Still right?"
+
+Another phone agrees with the facility's shown report (#296). No `If-Match` or `Idempotency-Key`: sending the same confirmation again changes nothing, so Retry is safe, and the facility's `version` does not change.
+
+```json
+{ "reportVersion": 4, "browserKey": "3f9a…(64 hex characters)" }
+```
+
+- `reportVersion` is `state.reportVersion` from the list: the facility version at which the shown report was made. It is `null` until someone reports, and then there is nothing to confirm (409).
+- `browserKey` is HMAC-SHA-256 of `"{facility id}:{reportVersion}"`, made with a random secret that never leaves the browser. A phone's key is different for every report, so the server cannot link two confirmations to one phone (ADR 0002).
+- **One phone counts once:** the same key again answers 200 with the count unchanged.
+- **The reporter cannot confirm their own report:** a report (`PATCH …/state`) or an addition with a checked state may send the reporting phone's key for the new report in the `X-Report-Key` header. Its version is the facility's version plus one (it is `If-Match` plus one). That key is kept, not counted, and confirming with it answers 409 with `error: "own-report"`.
+- **A new report starts again:** it deletes the confirmations of the report before and sets `state.confirmations` to 0. A confirmation of the old report answers 412 (`version-conflict`): the app loads the list again and the student checks the new report. A team undo that shows an earlier report again also starts at 0.
+- Answers 200 with the facility, or 400 (no `reportVersion`, or a key that is not 64 hex characters), 404, 409 or 412 as above. Same rate limit as other writes.
+
+Every listed facility's `state` also has:
+
+| Field | Meaning |
+|---|---|
+| `reportVersion` | The version of the shown report, or `null` when nobody has reported |
+| `confirmations` | How many other phones confirmed it; the reporter is never counted |
+| `uncertain` | `true` for **Not working** until 2 other phones confirm it, and for **Not there** until 3 do. Other states are never uncertain |
+
 ### `PATCH /api/facilities/{id}?waits=true` — edit information
 
 Asks to correct the recorded `quantity` (integer 1–999), location (`floorId`, nullable `roomId`, and `point`), `name` and `details` together (#261). Uses the same `If-Match`, `Idempotency-Key`, shown-floor checks and rate limit as other writes. The correction waits for the team's check, and the answer is 202 with the facility as everyone still sees it, with one more in `waitingChanges`. A request that changes nothing answers 200 and sends nothing to the team.
@@ -338,4 +361,5 @@ To run everything locally, see the README. The API tests create a database of th
 - **Seed data (#133).** The team adds the first facilities on site. Until then, buildings show no recorded facilities.
 - **Official facilities from the map data,** the `kind: official | added` split, outdoor facilities and the `other` type are in the ADR 0002 proposal (#228), not in this build.
 - **Checking an added facility's place on the server** (#238, raised on #236). The API does not yet check that the point lies on the chosen floor, that the room exists, or that a `study` facility is in a room that may be listed as a study space. These checks need the floor shapes and room kinds, which only the browser reads from the map data (ADR 0001). Until the server can read them too, the add form (#150) must apply the study-space rule, and the team rejects mistakes.
+- **The "Still right?" button and the Uncertain look on the card** (#296): the API above is built; the card waits for the design in #295.
 - **Rate limits are in memory,** so they hold for one API instance only. Several instances would need a shared store.

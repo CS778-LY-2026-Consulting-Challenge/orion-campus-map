@@ -43,6 +43,13 @@ public class Facility
     /// change it has not seen.
     /// </summary>
     public int Version { get; set; } = 1;
+    /// <summary>
+    /// The version at which the shown report was made, so a confirmation names
+    /// the report it agrees with (#296); null until someone reports.
+    /// </summary>
+    public int? ReportVersion { get; set; }
+    /// <summary>How many other phones confirmed the shown report (#296). A new report starts it again at 0.</summary>
+    public int Confirmations { get; set; }
     /// <summary>Its lasting changes. Queries load only the waiting ones.</summary>
     public List<LastingChange> Changes { get; set; } = [];
 
@@ -147,6 +154,12 @@ public class Facility
         var copy = (Facility)MemberwiseClone();
         copy.Restore(saved.After, saved.At);
         copy.Version = saved.Version;
+        // Right after a report, it was the shown report and nobody had confirmed it yet (#296).
+        if (saved.Kind is "state" or "added")
+        {
+            copy.ReportVersion = saved.After.UpdatedAt is null ? null : saved.Version;
+            copy.Confirmations = 0;
+        }
         return copy;
     }
 }
