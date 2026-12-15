@@ -238,13 +238,16 @@ const savedIndoor = z.object({
   points: z.array(lngLat),
   floors: z.array(z.string()),
   paths: z.array(z.object({ from: z.number().int().nonnegative(), to: z.number().int().nonnegative(), metres: z.number().nonnegative(), stairs: z.boolean() })),
+  levels: z.array(z.object({ id: z.string(), name: z.string() })),
+  links: z.array(z.object({ from: z.number().int().nonnegative(), to: z.number().int().nonnegative(), kind: z.enum(['lift', 'stairs']) })),
   places: z.array(z.object({ point: z.number().int().nonnegative(), kind: z.enum(['entrance', 'lift', 'stairs']), to: z.string().nullable() })),
 })
 
-/** A building's paths on each floor, with its entrances, lifts and stairs, for walks inside it. */
+/** A building's paths on each floor and between floors, with its entrances, lifts and stairs, for walks inside it. */
 export function loadIndoorPaths(code: string, signal?: AbortSignal): Promise<IndoorPaths> {
   return until(once(`indoor:${code}`, async () => {
-    const key = `indoor:${code}:${SAVED}`
+    // Saved with the lifts and stairs between floors (#311); copies saved before them are not read.
+    const key = `indoor:${code}:floors:${SAVED}`
     const saved = check(savedIndoor.nullable(), await readSaved(key), `the saved paths of building ${code}`)
     if (saved) return saved
     const buildings = await buildingListJson()

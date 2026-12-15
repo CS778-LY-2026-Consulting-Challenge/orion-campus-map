@@ -380,6 +380,8 @@ it('finds a building\'s paths on each floor, with its entrances, for walks insid
     points: [[174.76005, -36.85], [174.76005, -36.84995]],
     floors: ['900-1', '900-1'],
     paths: [{ from: 0, to: 1, metres: 5, stairs: false }],
+    levels: [{ id: '900-0', name: '0' }, { id: '900-1', name: '1' }],
+    links: [],
     places: [{ point: 0, kind: 'entrance', to: null }],
   })
 })

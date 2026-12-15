@@ -5,7 +5,7 @@ import { rememberWelcomeClosed, welcomeClosed } from './app/welcome'
 import { loadBuilding, loadCampusMap, type CampusBuilding, type CampusMapData } from './map/adapter'
 import { CampusMap, type CampusMapHandle } from './map/campus/CampusMap'
 import { START_VIEW, type CampusView } from './map/campus/view'
-import { Building3D } from './map/floor3d/Building3D'
+import { Building3D, type IndoorRouteDrawing } from './map/floor3d/Building3D'
 import { BUILDINGS_IN_3D } from './map/floor3d/diorama/styles'
 import { resolvePlaceDetails } from './features/places/placeDetails'
 import { useSharedFacilities } from './features/places/sharedFacilities'
@@ -68,9 +68,9 @@ function App() {
   const facilities = shared.facilities
   const details = place && building && resolvePlaceDetails(place.selection, building, facilities)
   const showingDetails = details !== null && place?.showDetails === true
-  // A walk on its floor to the selected room or facility, while its route sheet is open.
+  // A walk inside the building, on one floor or between floors, while its route sheet is open.
   const [indoorChoice, setIndoorChoice] = useState<IndoorChoice | null>(null)
-  const indoorRoute = useIndoorRoute(building, indoorChoice)
+  const indoorRoute = useIndoorRoute(building, facilities, indoorChoice)
   // Fills the end being chosen; the next choice goes to the other end while it is empty.
   const chooseIndoorEnd = (end: IndoorEndChoice) => setIndoorChoice((choice) => {
     if (!choice) return choice
@@ -79,7 +79,15 @@ function App() {
     return { ...filled, picking: filled[other] === null ? other : choice.picking }
   })
   const indoorLine = indoorRoute?.status === 'ready' && indoorRoute.result?.found ? indoorRoute.result : null
-  const drawnRoute = useMemo(() => indoorLine && { floorId: indoorLine.floorId, line: indoorLine.line, before: indoorLine.before, after: indoorLine.after }, [indoorLine])
+  // The floor of the walk in view: where it starts walking, until a step asks for another floor.
+  const indoorKey = indoorLine && indoorLine.legs.map((leg) => `${leg.floorId}:${leg.line[0].join()}`).join('/')
+  const [shownFloor, setShownFloor] = useState<{ key: string; floorId: string; request: number } | null>(null)
+  const drawnRoute = useMemo((): IndoorRouteDrawing | null => {
+    if (!indoorLine || !indoorKey) return null
+    const walked = indoorLine.legs.find((leg) => leg.line.length > 1) ?? indoorLine.legs[0]
+    const show = shownFloor?.key === indoorKey ? shownFloor : { floorId: walked.floorId, request: 0 }
+    return { legs: indoorLine.legs, before: indoorLine.before, after: indoorLine.after, show }
+  }, [indoorLine, indoorKey, shownFloor])
   // A short thanks after a facility is added, moved or removed.
   const [notice, setNotice] = useState<string | null>(null)
   const [celebration, setCelebration] = useState<{ id: number; kind: 'added' | 'updated' } | null>(null)
@@ -351,7 +359,7 @@ function App() {
             buildingOverviewRequest={buildingOverviewRequest}
             facilityTaskOpen={isEditing || showingDetails || indoorChoice !== null}
             overviewObscured={adding || isEditing || showingDetails || indoorChoice !== null}
-            onDirections={(floorId) => { setPlace(null); setIndoorChoice({ floorId, from: null, to: null, picking: 'from' }) }}
+            onDirections={(floorId) => { setPlace(null); setIndoorChoice({ floorId, from: null, to: null, picking: 'from', avoidStairs: false }) }}
             onShowOverview={() => {
               clearExploreContext()
               setCategoryHighlights([])
@@ -361,8 +369,13 @@ function App() {
               setReturnRoom(null)
             }}
             highlightedFacilityIds={highlightedFacilityIds}
+            onFloorInView={(floorId) => {
+              // The places offered as ends are those of the floor in view.
+              if (floorId) setIndoorChoice((choice) => choice && choice.floorId !== floorId ? { ...choice, floorId } : choice)
+            }}
             onSelect={(selection) => {
-              setIndoorChoice(null)
+              // A walk stays open while its floors are browsed.
+              if (selection !== null) setIndoorChoice(null)
               // Floor navigation clears the old editor, except while choosing
               // a new location: that floor change belongs to the same draft.
               setEditing((current) => current?.picking && selection === null ? current : null)
@@ -468,11 +481,13 @@ function App() {
               </AddLocationSheet>
             ) : indoorChoice && indoorRoute && building ? (
               <IndoorRouteSheet choice={indoorChoice} route={indoorRoute}
-                floorName={building.floors.find((f) => f.id === indoorChoice.floorId)?.name ?? ''}
-                rooms={building.rooms.filter((r) => r.floorId === indoorChoice.floorId)}
+                floors={building.floors}
+                rooms={building.rooms}
                 onPicking={(end) => setIndoorChoice((choice) => choice && { ...choice, picking: end })}
                 onChoose={chooseIndoorEnd}
                 onSwap={() => setIndoorChoice((choice) => choice && { ...choice, from: choice.to, to: choice.from })}
+                onAvoidStairs={(avoidStairs) => setIndoorChoice((choice) => choice && { ...choice, avoidStairs })}
+                onShowFloor={(floorId) => indoorKey && setShownFloor((shown) => ({ key: indoorKey, floorId, request: (shown?.request ?? 0) + 1 }))}
                 onClose={() => setIndoorChoice(null)}>
                 {mapActions}
               </IndoorRouteSheet>
@@ -502,7 +517,7 @@ function App() {
                   const end = details.kind === 'room'
                     ? { kind: 'room' as const, floorId: details.item.floorId, shape: details.item.shape, point: details.item.point, name: details.item.name, label: details.item.name }
                     : { kind: 'facility' as const, floorId: details.item.floorId, shape: null, point: details.item.point, name: details.item.name, label: details.item.name }
-                  setIndoorChoice({ floorId: end.floorId, from: null, to: end, picking: 'from' })
+                  setIndoorChoice({ floorId: end.floorId, from: null, to: end, picking: 'from', avoidStairs: false })
                 }}
                 onEdit={details.kind === 'facility' && canAddHere ? () => {
                   setPlace({ ...place, showDetails: false })
