@@ -409,7 +409,7 @@ What keeps people coming back is fresh information and easy updates, not rewards
 
 ## Conflicts with earlier decisions
 
-The team agreed these changes on #316. [ADR 0003](../adr/0003-optional-accounts-for-roles-and-saved-places.md) records them, and the issue texts change as the [issue plan](2026-12-15-sign-in-issue-plan.md#text-to-change-on-existing-issues) lists.
+The team agreed these changes on #316. [ADR 0003](../adr/0003-optional-accounts-for-roles-and-saved-places.md) records them, and the issue texts change as the [issue plan](2026-12-15-sign-in-issue-plan.md#text-changed-on-existing-issues) lists.
 
 | Earlier decision | What this design changes |
 |---|---|

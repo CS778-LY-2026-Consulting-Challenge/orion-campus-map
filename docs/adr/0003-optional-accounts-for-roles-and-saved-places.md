@@ -37,7 +37,7 @@ We now let anyone sign in with Google or Microsoft, and nobody has to. An accoun
 
 ## Consequences
 
-- #292, #299 and the glossary change, as the [issue plan](../design/2026-12-15-sign-in-issue-plan.md#text-to-change-on-existing-issues) lists.
+- #292, #299 and the glossary change, as the [issue plan](../design/2026-12-15-sign-in-issue-plan.md#text-changed-on-existing-issues) lists.
 - The web app gets a new address. Links to the old GitHub Pages address need a notice or a redirect.
 - Google and Microsoft registrations need owners and a shared contact address, not a personal one.
 - Whether University accounts may sign in is not confirmed. A personal account is the fallback.
