@@ -25,11 +25,14 @@ export class ApiError extends Error {
   readonly kind: 'offline' | 'rejected'
   /** The HTTP status when the server refused, such as 400 or 409. */
   readonly status: number | null
+  /** The server's error code, such as 'own-report' or 'conflict'; null when its answer had none. */
+  readonly code: string | null
 
-  constructor(kind: 'offline' | 'rejected', message: string, status: number | null = null) {
+  constructor(kind: 'offline' | 'rejected', message: string, status: number | null = null, code: string | null = null) {
     super(message)
     this.kind = kind
     this.status = status
+    this.code = code
   }
 }
 
@@ -57,7 +60,7 @@ async function request(path: string, init: RequestInit = {}): Promise<unknown> {
   if (!response.ok) {
     // A proxy or a sleeping host can answer with a page instead of our JSON.
     const body = errorBodySchema.safeParse(await response.json().catch(() => null))
-    throw new ApiError('rejected', body.success ? body.data.message : `Request failed: ${response.status}`, response.status)
+    throw new ApiError('rejected', body.success ? body.data.message : `Request failed: ${response.status}`, response.status, body.success ? body.data.error : null)
   }
   // The answer can still time out or break off after its headers arrive.
   return response.status === 204 ? null : reaching(init.signal, () => response.json())

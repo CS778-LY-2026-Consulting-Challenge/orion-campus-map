@@ -71,3 +71,9 @@ it('does not call a working report Uncertain', () => {
   expect(html).toContain('Confirmed by 1 other student')
   expect(html).toContain('Yes, still working')
 })
+
+it('still asks for an update on an old Uncertain report', () => {
+  const html = card(facility({ updatedAt: '2026-01-01T00:00:00Z' }))
+  expect(html).toContain('facility-latest-report--uncertain')
+  expect(html).toContain(' · Needs update')
+})

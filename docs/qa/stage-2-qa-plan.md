@@ -41,7 +41,7 @@ This plan checks what Stage 2 builds: updating a facility, adding one, seeing ot
 - Use your own test facility for every test that saves. In building 315, add an **Other facility** named `QA test 1` with a total of 1, and one named `QA test group` with a total of 4.
 - Do not report on, edit, delete or undo real facilities.
 - New facilities and corrections wait for the team's check (#305, #306). Check only your own test changes on the team screen; other testers' changes are theirs.
-- When you finish, remove your test facilities: **Edit information → Ask to remove this record**, then approve the request on the team screen. Check that they are gone from the map.
+- When you finish, remove your test facilities: **Fix wrong details → Ask to remove this record**, then approve the request on the team screen. Check that they are gone from the map.
 - Do not test during a demo or a usability session.
 
 ## Test runs
@@ -63,9 +63,9 @@ S2-AC01. Build ticket: #146.
 
 | ID | Steps | Expected result | iPhone | Android | Laptop |
 |---|---|---|---|---|---|
-| 1.1 | Open `QA test 1` and tap **Update & help others**, **Working**, then **Share update**. Count the taps. | The card shows "Working" and "just now". It took three taps; see [difference 1](#differences-from-the-spec). | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| 1.1 | Open `QA test 1` and tap **Is it working? Tell others**, **Working**, then **Share update**. Count the taps. | The card shows "Working" and "just now". It took three taps; see [difference 1](#differences-from-the-spec). | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 1.2 | Update it to **Not working**, then to **It is not here**. | Each new report replaces the one before. After the second, the card says "Not found here" and the facility stays on the map. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
-| 1.3 | Open **Update & help others**, choose an answer, then go back without sharing. | Nothing is saved. The card shows the earlier report. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
+| 1.3 | Open **Is it working? Tell others**, choose an answer, then go back without sharing. | Nothing is saved. The card shows the earlier report. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 1.4 | **Group:** open `QA test group`, choose **Partly available** and enter 3 working. | The card says "Partly available · 3 of 4 working" and "1 not checked". | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 | 1.5 | **Bad input:** in the same form, enter 0, then 4, then nothing. | "Enter how many work, from 1 to 3." shows each time. Nothing is saved. | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail | ☐ Pass ☐ Fail |
 

@@ -140,7 +140,7 @@ export function useSharedFacilities(buildingId: string | null) {
   const confirm = useCallback((facilityId: string, reportVersion: number) =>
     send(() => confirmReport(facilityId, reportVersion, reportKey(facilityId, reportVersion)), (list, saved) => list.acceptChange(saved)), [send])
 
-  /** Seen or thanks for the shown report (#297); then the list loads again to show the new total. */
+  /** Seen or thanks for the shown report (#297); then the list loads again to show the new total, this visit included. */
   const count = useCallback(async (facilityId: string, reportVersion: number, kind: 'seen' | 'thanks') => {
     try {
       await countReport(facilityId, reportVersion, kind)
@@ -148,7 +148,7 @@ export function useSharedFacilities(buildingId: string | null) {
       if (error instanceof ApiError && (error.status === 404 || error.status === 412)) void feed.current?.refresh()
       throw error
     }
-    if (kind === 'thanks') void feed.current?.refresh()
+    void feed.current?.refresh()
   }, [])
 
   const edit = useCallback((facilityId: string, version: number, values: FacilityEdit, requestId: string) =>

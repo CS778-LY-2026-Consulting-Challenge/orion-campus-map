@@ -281,3 +281,10 @@ it('counts a seen or a thanks for one report, with no body (#297)', async () => 
   await countReport(facility.id, 3, 'thanks')
   expect(fetch).toHaveBeenCalledWith(`/api/facilities/${facility.id}/reports/3/thanks`, expect.objectContaining({ method: 'POST' }))
 })
+
+it("keeps the server's error code, so a 409 for your own report can be told from another 409", async () => {
+  stubFetch(Response.json({ error: 'own-report', message: 'You made this report, so you cannot confirm it.' }, { status: 409 }))
+  await expect(confirmReport(facility.id, 3, 'c'.repeat(64))).rejects.toMatchObject({ status: 409, code: 'own-report' })
+  stubFetch(Response.json({ error: 'conflict', message: 'Nobody has reported this facility yet.' }, { status: 409 }))
+  await expect(confirmReport(facility.id, 3, 'c'.repeat(64))).rejects.toMatchObject({ status: 409, code: 'conflict' })
+})

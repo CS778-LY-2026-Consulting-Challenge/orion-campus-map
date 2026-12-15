@@ -6,7 +6,7 @@ import type { PlaceDetails } from './placeDetails'
 import { reportSummary, updatedLabel } from './updateChoices'
 import { markerState, markerStateIcons } from '../../map/floor3d/facilityState'
 import { facilityReviewReason } from './facilityReview'
-import { feedbackLog } from './feedbackLog'
+import { useFeedback } from './feedbackLog'
 import { confirmationProgress, plural, reportCounts, shownReport, uncertainHeadline } from './reportStanding'
 
 /** What the team has not checked yet: the facility itself, or changes to it (#305). */
@@ -27,7 +27,7 @@ function LatestReport({ facility, now, overdue, icon }: { facility: Facility; no
   const { state } = facility
   const report = reportSummary(facility)
   const reportVersion = shownReport(facility)
-  const own = reportVersion !== null && feedbackLog().get(facility.id, reportVersion).own === true
+  const own = useFeedback(facility.id, reportVersion).own === true
   const uncertain = state.uncertain === true
   const progress = confirmationProgress(state)
   const time = state.updatedAt && <time dateTime={state.updatedAt}>{updatedLabel(state.updatedAt, now)}</time>
@@ -40,7 +40,7 @@ function LatestReport({ facility, now, overdue, icon }: { facility: Facility; no
         <strong>{uncertain ? uncertainHeadline(facility) : report.headline}</strong>
         {report.rest && <span>{report.rest}</span>}
         {uncertain
-          ? <span className="facility-report-by">{own ? 'Your update' : '1 student reported this'}{time && <> · {time}</>}</span>
+          ? <span className="facility-report-by">{own ? 'Your update' : '1 student reported this'}{time && <> · {time}</>}{overdue && ' · Needs update'}</span>
           : time && <small>{time}{overdue && ' · Needs update'}</small>}
         {reportVersion !== null && (uncertain || (state.confirmations ?? 0) > 0) && progress && <span>{progress}</span>}
         {confirmed && <span>{confirmed}</span>}
