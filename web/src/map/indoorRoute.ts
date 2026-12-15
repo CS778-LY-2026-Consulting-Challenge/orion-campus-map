@@ -27,6 +27,8 @@ export type IndoorBuilding = { code: string; floors: Record<string, { name: stri
 
 /** Lifts, stairs or doorways this close together, in metres, are one place. */
 const SAME_PLACE = 3
+/** Separate pieces of a floor's paths whose ends come this close, in metres, are joined: the map source leaves gaps of up to about 3 m. */
+const JOIN_GAP = 3
 /** How far a chosen spot can be from the floor's paths, in metres. */
 const MAX_APPROACH = 15
 /** How far a facility, or a room the paths do not enter, can be from the paths, in metres. */
@@ -72,6 +74,7 @@ export function indoorPaths(graph: RouteGraph, building: IndoorBuilding, entranc
     return i
   }
   const paths = onFloor.map((e) => ({ from: own(e.from), to: own(e.to), metres: e.metres, stairs: e.stairs }))
+  paths.push(...gapsClosed(points, floors, paths))
   // A lift or a stairway between floors often ends at a copy of a point on the floor's paths, in the
   // same place: the walk goes on from that point.
   const kept = (n: number) => {
@@ -114,6 +117,28 @@ export function indoorPaths(graph: RouteGraph, building: IndoorBuilding, entranc
     for (const link of links) if (link.kind === kind) for (const at of [link.from, link.to]) add(at, kind, null)
   }
   return { points, paths, floors, levels: bottomUp, links, places }
+}
+
+/**
+ * Paths across the small gaps the map source leaves between pieces of a floor's paths, such as
+ * a lift's landing 1.5 m short of the corridor: on each floor, each pair of pieces is joined where
+ * they come closest, if that is within JOIN_GAP.
+ */
+function gapsClosed(points: LngLat[], floors: string[], paths: IndoorPaths['paths']): IndoorPaths['paths'] {
+  const piece = points.map((_, i) => i)
+  const find = (i: number): number => (piece[i] === i ? i : (piece[i] = find(piece[i])))
+  for (const { from, to } of paths) piece[find(from)] = find(to)
+  const closest = new Map<string, { from: number; to: number; metres: number }>()
+  for (let a = 0; a < points.length; a++) {
+    for (let b = a + 1; b < points.length; b++) {
+      if (floors[a] !== floors[b] || find(a) === find(b)) continue
+      const m = metres(points[a], points[b])
+      if (m > JOIN_GAP) continue
+      const key = `${Math.min(find(a), find(b))}:${Math.max(find(a), find(b))}`
+      if (m < (closest.get(key)?.metres ?? Infinity)) closest.set(key, { from: a, to: b, metres: m })
+    }
+  }
+  return [...closest.values()].map((gap) => ({ ...gap, stairs: false }))
 }
 
 /** Whether a point is in the box round a shape, with a few metres to spare. */

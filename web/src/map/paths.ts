@@ -143,8 +143,8 @@ export type Join = { points: { point: number; cost: number }[]; access: NonNulla
 export function walkBetween(network: Network, start: Join, end: Join) {
   const walk = shortest(network, start.points, new Map(end.points.map((p) => [p.point, p.cost])))
   // Two ends on the same path can just walk along it.
-  const along = start.access && end.access && start.access.path === end.access.path ? Math.abs(start.access.t - end.access.t) * start.access.path.metres : Infinity
-  if (start.access && end.access && along <= (walk?.cost ?? Infinity)) {
+  const along = start.access && end.access && start.access.path === end.access.path ? Math.abs(start.access.t - end.access.t) * start.access.path.metres : null
+  if (start.access && end.access && along !== null && along <= (walk?.cost ?? Infinity)) {
     return { line: [start.access.at, end.access.at], stairs: [start.access.path.stairs], points: [], first: null, last: null }
   }
   if (!walk) return null

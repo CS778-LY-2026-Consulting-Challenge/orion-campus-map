@@ -56,6 +56,21 @@ describe('indoorPaths', () => {
   })
 })
 
+describe('indoorPaths across gaps', () => {
+  it('joins pieces of a floor\'s paths that end within 3 m of each other, and not further apart', () => {
+    // Two corridors on one floor: the second starts 2.5 m past the first's end, a third 5 m past the second's.
+    const gappy: RouteGraph = {
+      nodes: [[0, 0], [10, 0], [12.5, 0], [20, 0], [25, 0], [30, 0]].map(([x, y]) => ({ point: at(x, y), level: 0, barrier: '' })),
+      edges: [[0, 1], [2, 3], [4, 5]].map(([from, to]) => ({ from, to, outside: false, lift: false, stairs: false, metres: 10 })),
+    }
+    const joined = indoorPaths(gappy, { code: '902', floors: { '0': { name: '0', shape: box(-1, -1, 31, 1) } } }, [])
+    const spot = (x: number): IndoorEnd => ({ kind: 'spot', floorId: '902-0', shape: null, point: at(x, 0), name: 'the spot you chose' })
+
+    expect(findIndoorRoute(joined, spot(2), spot(18)).found).toBe(true)
+    expect(findIndoorRoute(joined, spot(2), spot(28))).toEqual({ found: false, reason: 'not-connected' })
+  })
+})
+
 describe('findIndoorRoute', () => {
   const G = '900-G'
   const words = (route: IndoorRoute) => route.steps.map(describeIndoorStep)
