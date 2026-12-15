@@ -125,7 +125,8 @@ it('keeps reporting and editing visible without duplicate add, delete or More en
   const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}}
     onUpdateState={async () => {}} onEdit={() => {}} onAddHere={() => {}} />)
   expect(html).toContain('Is it working? Tell others</button>')
-  expect(html).toContain('Fix wrong details</button>')
+  // Fix wrong details sits under Details (design #295).
+  expect(html).toContain('aria-expanded="false">Details</button>')
   expect(html).not.toContain('Delete record')
   expect(html).not.toContain('Add a facility here')
   expect(html).not.toContain('>More<')
@@ -180,17 +181,18 @@ it('shows a group by its count, and how many of it the latest report found not w
   expect(html).not.toContain('All 8 working')
 })
 
-it('shows corrections directly on editable facilities, and not on rooms or read-only facilities', () => {
+it('offers corrections under Details on editable facilities, and not on rooms or read-only facilities', () => {
   const details = resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])!
   const roomDetails = resolvePlaceDetails({ kind: 'room', id: building.rooms[0].id }, building, [])!
   const corrections = { onEdit: () => {} }
   const html = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} {...corrections} />)
   const roomHtml = renderToStaticMarkup(<PlaceDetailsSheet details={roomDetails} building={building.building} onClose={() => {}} {...corrections} />)
   const readOnlyHtml = renderToStaticMarkup(<PlaceDetailsSheet details={details} building={building.building} onClose={() => {}} />)
-  expect(html).toContain('Fix wrong details</button>')
+  expect(html).toContain('aria-expanded="false">Details</button>')
   expect(html).not.toContain('Ask to remove')
   expect(roomHtml).not.toContain('Fix wrong details')
-  expect(readOnlyHtml).not.toContain('Fix wrong details')
+  // A read-only facility with no report has nothing under Details.
+  expect(readOnlyHtml).not.toContain('>Details</button>')
 })
 
 const editProps = {

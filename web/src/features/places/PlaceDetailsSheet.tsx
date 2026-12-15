@@ -8,7 +8,9 @@ import type { PlaceDetails } from './placeDetails'
 import type { SaveReport } from './updateChoices'
 import { FacilityCollection, type FacilityCollectionData } from './FacilityCollection'
 import { StateUpdate } from './StateUpdate'
-import { ReportFeedback, type ReportFeedbackActions } from './ReportFeedback'
+import { ConfirmReport, SayThanks } from './ReportFeedback'
+import { useReportFeedback, type ReportFeedbackActions } from './useReportFeedback'
+import { reportCounts } from './reportStanding'
 import './place-details.css'
 import '../route/route.css'
 
@@ -51,6 +53,7 @@ export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, r
   }, [])
 
   const { item } = details
+  const feedback = useReportFeedback(details.kind === 'facility' ? details.item : null, reportFeedback)
   const typeLabel = details.kind === 'facility' ? facilityTypeLabels[details.item.type] : (roomWayfinding(details.item)?.label ?? roomKindLabels[details.item.kind])
   const repeatsTitle = typeLabel.trim().toLowerCase() === item.name.trim().toLowerCase()
 
@@ -89,7 +92,13 @@ export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, r
       </header>
       <div className="place-sheet-scroll" role="region" aria-label="Place information" tabIndex={details.kind === 'room' ? 0 : undefined}>
         <PlaceCardContent details={details} building={building} typeLabel={typeLabel} expanded={expanded} />
-        {details.kind === 'facility' && reportFeedback && <ReportFeedback facility={details.item} actions={reportFeedback} />}
+        {expanded && details.kind === 'facility' && <section className="facility-report-details" aria-label="Report details">
+          {feedback.reportVersion !== null && <>
+            <p className="facility-report-counts">{reportCounts(details.item.state)}</p>
+            <p className="facility-report-note">For this update only. Thanks does not confirm it.</p>
+          </>}
+          {onEdit && <button type="button" className="facility-fix-details" onClick={onEdit}><Icon name="present" size={17} />Fix wrong details</button>}
+        </section>}
         {details.kind === 'room' && onSelectFacility && facilityCollection && <FacilityCollection
           facilities={facilityCollection.facilities.filter((facility) => facility.roomId === details.item.id)}
           rooms={[details.item]} status={facilityCollection.status} onRetry={facilityCollection.retry}
@@ -97,12 +106,16 @@ export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, r
       </div>
       {details.kind === 'facility' ? <footer className="facility-actions">
         <p className="facility-saved" role="status">{saved && 'Thanks! Your update helps the next person.'}</p>
+        <ConfirmReport facility={details.item} feedback={feedback} />
         {onUpdateState && <button ref={reportButton} type="button" className="facility-report-button"
           onClick={() => { setSaved(false); setScreen('report') }}><Icon name="contribute" size={21} />Is it working? Tell others</button>}
-        {(onEdit || onDirections) && <div className="facility-secondary-actions">
+        <div className="facility-secondary-actions">
+          <SayThanks feedback={feedback} />
           {onDirections && <button type="button" onClick={onDirections}><Icon name="route" size={17} />Directions</button>}
-          {onEdit && <button type="button" onClick={onEdit}><Icon name="present" size={17} />Fix wrong details</button>}
-        </div>}
+          {(feedback.reportVersion !== null || onEdit) && <button type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
+            {expanded ? 'Less' : 'Details'}
+          </button>}
+        </div>
       </footer> : <footer className="place-sheet-actions">
         {onDirections && <button type="button" className="place-add-here place-route-entry" onClick={onDirections}><Icon name="route" size={17} />Directions</button>}
         {onAddHere && <button type="button" className="place-add-here" onClick={onAddHere}><Icon name="add" size={17} />Add a facility here</button>}

@@ -486,25 +486,26 @@
   .facility-detail-sheet > .facility-actions { grid-column: 2; align-self: center; padding-top: 0; }
 }
 
-/* Confirm and thank the shown report (#296, #297, design #295). */
+/* Confirm and thank the shown report (#296, #297, design #295): compact first, totals under Details. */
 .facility-latest-report--uncertain > svg { color: var(--state-uncertain-ink); }
-.facility-latest-report--uncertain strong, .facility-latest-report--uncertain .facility-report-label { color: var(--state-uncertain-ink); }
+.facility-latest-report--uncertain strong, .facility-latest-report--uncertain .facility-report-label,
 .facility-latest-report--uncertain span, .facility-latest-report--uncertain small { color: var(--state-uncertain-ink); }
-.facility-report-counts { margin: 8px 2px 0; color: var(--ink-muted); font-size: 12px; }
-.report-own-note, .report-feedback-note { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-kiwi); font-size: 13px; }
-.report-feedback { display: grid; gap: 10px; margin-top: 12px; padding: 14px; border: 1px solid var(--divider); border-radius: 14px; background: var(--surface-raised); }
-.report-feedback h3 { margin: 0; color: var(--primary); font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.facility-latest-report--uncertain .facility-report-label { text-transform: uppercase; letter-spacing: .04em; }
+.facility-report-details { display: grid; gap: 4px; margin-top: 10px; }
+.facility-report-counts, .facility-report-note { margin: 0; color: var(--ink-muted); font-size: 12px; }
+.facility-fix-details { display: inline-flex; align-items: center; justify-self: start; gap: 6px; min-height: var(--tap-min); padding: 6px 0; border: 0; background: transparent; color: var(--ink-muted); font-size: 12px; font-weight: 700; }
+.report-own-note, .report-feedback-note { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-kiwi); font-size: 13px; }
+.report-feedback { display: grid; gap: 8px; margin-bottom: 8px; }
 .report-feedback .report-feedback-note { margin: 0; }
-.report-feedback-question { margin: 0; font-size: 13px; font-weight: 700; }
+.report-feedback-question { margin: 0; color: var(--ink-muted); font-size: 12px; }
 .report-confirm { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 10px 16px; border: 1.5px solid var(--primary); border-radius: 12px; background: var(--surface-raised); color: var(--primary); font-weight: 800; }
 .report-confirm.is-done { opacity: .75; }
-.report-thanks { display: flex; align-items: center; gap: 12px; }
-.report-thanks button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; border: 0; border-radius: 12px; background: var(--state-not-working-card); color: var(--state-not-working-ink); font-weight: 800; }
-.report-thanks span { color: var(--ink-muted); font-size: 12px; }
 .report-feedback-status { margin: 0; color: var(--primary); font-size: 12px; }
 .report-feedback-status:empty { display: none; }
-.report-feedback-error { margin: 0; color: var(--state-not-working-ink); font-size: 12px; }
-.report-feedback-reload { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+.report-feedback-error { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--state-not-working-card); color: var(--state-not-working-ink); font-size: 12px; }
+.report-feedback-link { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; }
+.report-feedback-reload { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: 13px; }
 .report-feedback-reload p { margin: 0; }
 .report-feedback-reload button { min-height: var(--tap-min); padding: 6px 12px; border: 1px solid var(--divider); border-radius: 10px; background: transparent; font-weight: 700; }
-.report-confirm:disabled, .report-thanks button:disabled { cursor: default; }
+.report-confirm:disabled, .facility-secondary-actions button:disabled { cursor: default; }
+.facility-secondary-actions .report-thanks:disabled { opacity: .7; }

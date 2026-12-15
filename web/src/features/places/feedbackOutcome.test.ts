@@ -19,9 +19,15 @@ it('loads the newest report when a newer one replaced the shown one (412)', () =
   expect(thanksOutcome(refused(412, 'version-conflict'))).toEqual({ kind: 'replaced' })
 })
 
-it('offers Retry for a confirmation that got no answer, since confirming twice counts once', () => {
-  expect(confirmOutcome(offline)).toEqual({ kind: 'failed', reason: 'Check your connection and try again.', retry: true })
-  expect(confirmOutcome(refused(500))).toMatchObject({ kind: 'failed', retry: true })
+it('offers Retry for a confirmation that got no answer, without claiming it was not saved', () => {
+  const unsure = { kind: 'failed', reason: 'Your confirmation may not have been saved. Please try again.', retry: true }
+  expect(confirmOutcome(offline)).toEqual(unsure)
+  expect(confirmOutcome(refused(500))).toEqual(unsure)
+})
+
+it('says a refused confirmation was not saved, and offers Retry only when waiting can help', () => {
+  expect(confirmOutcome(refused(400))).toEqual({ kind: 'failed', reason: 'The server rejected this confirmation. It was not saved.', retry: false })
+  expect(confirmOutcome(refused(429))).toMatchObject({ kind: 'failed', retry: true })
 })
 
 it('keeps a thanks that got no answer as sent, so it is never counted twice', () => {
@@ -31,5 +37,5 @@ it('keeps a thanks that got no answer as sent, so it is never counted twice', ()
 
 it('lets a thanks the server certainly refused be sent again', () => {
   expect(thanksOutcome(refused(429))).toMatchObject({ kind: 'failed', retry: true })
-  expect(thanksOutcome(refused(404))).toMatchObject({ kind: 'failed', retry: false })
+  expect(thanksOutcome(refused(404))).toMatchObject({ kind: 'failed', reason: 'Thanks not sent.' })
 })

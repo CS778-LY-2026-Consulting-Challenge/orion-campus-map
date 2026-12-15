@@ -7,7 +7,7 @@ import { reportSummary, updatedLabel } from './updateChoices'
 import { markerState, markerStateIcons } from '../../map/floor3d/facilityState'
 import { facilityReviewReason } from './facilityReview'
 import { useFeedback } from './feedbackLog'
-import { confirmationProgress, plural, reportCounts, shownReport, uncertainHeadline } from './reportStanding'
+import { confirmationProgress, plural, shownReport, uncertainHeadline } from './reportStanding'
 
 /** What the team has not checked yet: the facility itself, or changes to it (#305). */
 function FacilityCheckNote({ facility: { unconfirmed, waitingChanges = 0 } }: { facility: Facility }) {
@@ -46,7 +46,6 @@ function LatestReport({ facility, now, overdue, icon }: { facility: Facility; no
         {confirmed && <span>{confirmed}</span>}
       </div>
     </div>
-    {reportVersion !== null && <p className="facility-report-counts">{reportCounts(state)}</p>}
   </>
 }
 
