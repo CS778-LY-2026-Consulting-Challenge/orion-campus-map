@@ -271,4 +271,18 @@ public partial class FacilityTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("unknown", Text(State(await Listed(id)), "condition"));
     }
+
+    [Fact]
+    public async Task A_report_brought_back_by_undoing_a_removal_can_be_confirmed()
+    {
+        var (id, _) = await Reported(NotWorking(1));
+        Assert.Equal(HttpStatusCode.Accepted, (await Remove(id, await VersionOf(id))).StatusCode);
+        await Approve(Assert.Single(await Waiting(), c => Text(c, "kind") == "removed"));
+        Assert.Equal(HttpStatusCode.NoContent, (await Undo(Text((await Updates())[0], "id"))).StatusCode);
+
+        var back = await Listed(id);
+        Assert.NotNull(ReportVersion(back));
+        Assert.Equal(0, Confirmations(back));
+        Assert.Equal(HttpStatusCode.OK, (await Confirm(id, ReportVersion(back), NewKey())).StatusCode);
+    }
 }

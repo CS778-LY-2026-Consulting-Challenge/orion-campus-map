@@ -453,8 +453,9 @@ public static partial class FacilityEndpoints
             facility.Restore(target.Before, now);
             // An undo is a change too: the version goes on up, never back.
             facility.Version += 1;
-            // A report shown again starts with no confirmations: they were deleted when it was replaced.
-            if ((before.Condition, before.Presence, before.UpdatedAt) != (facility.Condition, facility.Presence, facility.UpdatedAt))
+            // A report shown again starts with no confirmations: they were deleted when it was replaced,
+            // or when the facility left the map.
+            if ((before.Condition, before.Presence, before.UpdatedAt, before.Removed) != (facility.Condition, facility.Presence, facility.UpdatedAt, facility.Removed))
                 await StartNewReport(db, facility, facility.UpdatedAt is null ? null : facility.Version, null, cancel);
         }
         // Undoing a decision puts the change back in the list to check.
