@@ -9,6 +9,7 @@ public class OrionDb(DbContextOptions<OrionDb> options) : DbContext(options)
     public DbSet<Facility> Facilities => Set<Facility>();
     public DbSet<FacilityEvent> FacilityEvents => Set<FacilityEvent>();
     public DbSet<LastingChange> LastingChanges => Set<LastingChange>();
+    public DbSet<Confirmation> Confirmations => Set<Confirmation>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -39,6 +40,14 @@ public class OrionDb(DbContextOptions<OrionDb> options) : DbContext(options)
             change.Property(c => c.Name).HasMaxLength(60);
             change.Property(c => c.Details).HasMaxLength(200);
             change.Ignore(c => c.IsEmpty);
+        });
+
+        model.Entity<Confirmation>(confirmation =>
+        {
+            // One row per phone and report, so a phone counts once.
+            confirmation.HasKey(c => new { c.FacilityId, c.ReportVersion, c.BrowserKey });
+            confirmation.Property(c => c.BrowserKey).HasMaxLength(64);
+            confirmation.HasOne<Facility>().WithMany().HasForeignKey(c => c.FacilityId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

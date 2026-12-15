@@ -82,6 +82,10 @@ public static partial class FacilityEndpoints
         }
         // Rejecting a correction or a removal leaves the facility as everyone sees it.
         if (approve || change.Kind == "added") facility.Version += 1;
+        // A new total clears the report, and a facility that leaves the map has
+        // none: either way its confirmations no longer apply (ADR 0002, #296).
+        if (before.UpdatedAt is not null && (facility.Removed || facility.UpdatedAt is null))
+            await StartNewReport(db, facility, null, null, cancel);
         db.FacilityEvents.Add(new FacilityEvent
         {
             FacilityId = facility.Id,

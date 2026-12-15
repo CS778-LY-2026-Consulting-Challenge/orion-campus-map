@@ -27,7 +27,7 @@ var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
     .WithOrigins(allowedOrigins)
     .WithMethods("GET", "POST", "PATCH", "DELETE")
-    .WithHeaders("Content-Type", FacilityEndpoints.PassphraseHeader, FacilityEndpoints.RequestIdHeader, FacilityEndpoints.VersionHeader)));
+    .WithHeaders("Content-Type", FacilityEndpoints.PassphraseHeader, FacilityEndpoints.RequestIdHeader, FacilityEndpoints.VersionHeader, FacilityEndpoints.ReportKeyHeader)));
 
 // The host's proxy adds the caller's address as the last X-Forwarded-For
 // entry; only that entry is used, so callers cannot choose their own.

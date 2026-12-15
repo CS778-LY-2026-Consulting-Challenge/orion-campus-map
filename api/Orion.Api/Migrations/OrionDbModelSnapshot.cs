@@ -23,6 +23,26 @@ namespace Orion.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Orion.Api.Facilities.Confirmation", b =>
+                {
+                    b.Property<Guid>("FacilityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ReportVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("BrowserKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("IsReporter")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("FacilityId", "ReportVersion", "BrowserKey");
+
+                    b.ToTable("Confirmations");
+                });
+
             modelBuilder.Entity("Orion.Api.Facilities.Facility", b =>
                 {
                     b.Property<Guid>("Id")
@@ -36,6 +56,9 @@ namespace Orion.Api.Migrations
                     b.Property<string>("Condition")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int>("Confirmations")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Details")
                         .HasMaxLength(200)
@@ -71,6 +94,9 @@ namespace Orion.Api.Migrations
 
                     b.Property<DateTime?>("RemovedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("ReportVersion")
+                        .HasColumnType("integer");
 
                     b.Property<string>("RoomId")
                         .HasColumnType("text");
@@ -306,6 +332,15 @@ namespace Orion.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("LastingChanges");
+                });
+
+            modelBuilder.Entity("Orion.Api.Facilities.Confirmation", b =>
+                {
+                    b.HasOne("Orion.Api.Facilities.Facility", null)
+                        .WithMany()
+                        .HasForeignKey("FacilityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Orion.Api.Facilities.FacilityEvent", b =>
