@@ -76,6 +76,7 @@ public static partial class FacilityEndpoints
         else
         {
             before = facility.Snapshot();
+            change.EraseFromHistory(await db.FacilityEvents.Where(e => e.FacilityId == facility.Id).ToListAsync(cancel));
             change.EraseText();
             change.Status = LastingChange.Rejected;
         }

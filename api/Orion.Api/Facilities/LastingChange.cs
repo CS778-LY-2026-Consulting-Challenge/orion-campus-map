@@ -11,6 +11,11 @@ public class LastingChange
     public const string Waiting = "waiting";
     public const string Approved = "approved";
     public const string Rejected = "rejected";
+    /// <summary>
+    /// Asked for while the same removal was waiting. The team has nothing more
+    /// to check; it is kept so a retry of the request is answered the same.
+    /// </summary>
+    public const string Duplicate = "duplicate";
 
     public long Id { get; set; }
     public Guid FacilityId { get; set; }
@@ -46,5 +51,31 @@ public class LastingChange
     {
         Name = null;
         Details = null;
+    }
+
+    /// <summary>
+    /// Deletes this change's text from the history of each time it was
+    /// approved and then undone: every event from the approval up to its undo
+    /// gets back the name and details from before the approval. Other values
+    /// stay. Call it before <see cref="EraseText"/>, on the facility's whole
+    /// history.
+    /// </summary>
+    public void EraseFromHistory(IReadOnlyList<FacilityEvent> history)
+    {
+        foreach (var approval in history.Where(e => e.LastingChangeId == Id && e.Kind == "approved"))
+        {
+            // The change waits again, so each approval of it was undone.
+            var undo = history.Single(e => e.UndoesEventId == approval.Id);
+            FacilitySnapshot Erased(FacilitySnapshot snapshot) => snapshot with
+            {
+                Name = Name is not null && snapshot.Name == Name ? approval.Before.Name : snapshot.Name,
+                Details = Details is { Length: > 0 } && snapshot.Details == Details ? approval.Before.Details : snapshot.Details,
+            };
+            foreach (var e in history.Where(e => e.Id >= approval.Id && e.Id <= undo.Id))
+            {
+                e.Before = Erased(e.Before);
+                e.After = Erased(e.After);
+            }
+        }
     }
 }

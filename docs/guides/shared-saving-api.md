@@ -167,7 +167,7 @@ When the team approves a new total, the current condition and presence become `u
 
 ### `DELETE /api/facilities/{id}?waits=true`
 
-Asks to take a whole group off the map and lists for everyone (#261), such as one added by mistake, with `If-Match`. A facility only broken or missing today is reported instead. It waits for the team's check, and the answer is 202 with the facility, which stays listed until then. Asking again while a removal waits gives the team nothing more to check. A request for a facility that does not exist, or was already removed, gets 404.
+Asks to take a whole group off the map and lists for everyone (#261), such as one added by mistake, with `If-Match`. A facility only broken or missing today is reported instead. It waits for the team's check, and the answer is 202 with the facility, which stays listed until then. Asking again while a removal waits gives the team nothing more to check; that request is kept only so a retry of it, even after the team's decision, gets the same answer. A request for a facility that does not exist, or was already removed, gets 404.
 
 ### `GET /api/waiting-changes?building=315` (team)
 

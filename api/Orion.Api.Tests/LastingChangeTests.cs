@@ -222,6 +222,29 @@ public partial class FacilityTests
     }
 
     [Fact]
+    public async Task Rejecting_a_correction_after_its_approval_was_undone_deletes_its_text_from_the_history()
+    {
+        var id = await AddApproved(NewOther());
+        await EditApproved(id, EditNaming("Typed name", "Typed details", quantity: 3));
+        var approval = Text((await Updates())[0], "id");
+        await Report(id, NotWorking(1));
+        Assert.Equal(HttpStatusCode.NoContent, (await Undo(Text((await Updates())[0], "id"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Undo(approval)).StatusCode);
+
+        await Reject(Assert.Single(await Waiting()));
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<OrionDb>();
+        var events = await db.FacilityEvents.AsNoTracking().ToListAsync();
+        var kept = JsonSerializer.Serialize(new { events, changes = await db.LastingChanges.AsNoTracking().ToListAsync() });
+        Assert.DoesNotContain("typed", kept, StringComparison.OrdinalIgnoreCase);
+        // The other values and the decisions stay.
+        var approved = events.Single(e => e.Id == long.Parse(approval));
+        Assert.Equal(("Charger", "By the lifts", 3), (approved.After.Name, approved.After.Details, approved.After.Quantity));
+        Assert.Equal(["added", "approved", "approved", "state", "undo", "undo", "rejected"], events.OrderBy(e => e.Id).Select(e => e.Kind));
+    }
+
+    [Fact]
     public async Task Undoing_an_approved_correction_restores_the_old_value_and_the_change_waits_again()
     {
         var id = await AddApproved(NewOther());
@@ -261,6 +284,25 @@ public partial class FacilityTests
         Assert.Equal(2, Faulty(back));
         Assert.Equal(8, Number(back, "quantity"));
         Assert.Equal("removed", Text(Assert.Single(await Waiting()), "kind"));
+    }
+
+    [Fact]
+    public async Task A_retried_second_request_for_a_removal_does_not_ask_again_after_the_team_decides()
+    {
+        var id = await AddApproved(NewWater());
+        var version = await VersionOf(id);
+        Assert.Equal(HttpStatusCode.Accepted, (await Remove(id, version)).StatusCode);
+        var second = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.Accepted, (await Remove(id, version, second)).StatusCode);
+        await Reject(Assert.Single(await Waiting()));
+
+        // The answer to the second request was lost, so the app sends it again.
+        var retry = await Remove(id, version, second);
+
+        Assert.Equal(HttpStatusCode.Accepted, retry.StatusCode);
+        Assert.Equal(0, Number(await Body(retry), "waitingChanges"));
+        Assert.Empty(await Waiting());
+        Assert.Single(await List());
     }
 
     [Fact]

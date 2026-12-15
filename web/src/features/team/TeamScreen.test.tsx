@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { TeamAlert } from './TeamAlert'
 import { TeamScreen } from './TeamScreen'
 import { building, teamCheck, waitingChange } from './testChanges'
-import { arrivedAfter, newestId, type TeamCheck } from './useTeamCheck'
+import { arrivedAfter, arrivedIn, newestId, type TeamCheck } from './useTeamCheck'
 
 const render = (team: Partial<TeamCheck> = {}, props: Partial<Parameters<typeof TeamScreen>[0]> = {}) => renderToStaticMarkup(
   <TeamScreen building={building} buildingFailed={false} team={teamCheck(team)} onClose={() => {}} {...props} />,
@@ -54,6 +54,12 @@ it('alerts the team only to changes that arrived after the newest one seen', () 
   expect(newestId(list)).toBe(10)
   expect(arrivedAfter(9, list)).toBe(1)
   expect(arrivedAfter(10, list)).toBe(0)
+
+  // Counted from the list as it is now: a change decided meanwhile, here or on another phone, no longer counts.
+  expect(arrivedIn({ phase: 'ready', changes: list }, 9)).toBe(1)
+  expect(arrivedIn({ phase: 'ready', changes: list.slice(0, 2) }, 9)).toBe(0)
+  expect(arrivedIn({ phase: 'ready', changes: list }, null)).toBe(0)
+  expect(arrivedIn({ phase: 'loading' }, 0)).toBe(0)
 
   const alert = (arrived: number) => renderToStaticMarkup(<TeamAlert arrived={arrived} onReview={() => {}} onDismiss={() => {}} />)
   expect(alert(0)).toBe('<div role="status"></div>')

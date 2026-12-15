@@ -23,5 +23,5 @@ export const waitingChange = (extra: Partial<WaitingChange> = {}): WaitingChange
 
 export const teamCheck = (extra: Partial<TeamCheck> = {}): TeamCheck => ({
   passphrase: 'team secret', refusal: null, waiting: { phase: 'loading' }, arrived: 0,
-  unlock: () => {}, lock: () => {}, reload: async () => {}, forget: () => {}, clearArrived: () => {}, ...extra,
+  unlock: () => {}, lock: () => {}, reload: async () => {}, session: () => null, forget: () => {}, clearArrived: () => {}, ...extra,
 })

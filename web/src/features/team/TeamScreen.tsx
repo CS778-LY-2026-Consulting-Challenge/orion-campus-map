@@ -59,7 +59,7 @@ export function TeamScreen({ building, buildingFailed, team, onClose }: Props) {
           <button type="button" onClick={() => team.lock()}>Lock</button>
         </div>
         {view === 'waiting'
-          ? <WaitingChanges building={building} passphrase={passphrase} team={team} />
+          ? <WaitingChanges building={building} team={team} />
           : <TeamUpdates buildingId={building.building.id} passphrase={passphrase} team={team} />}
       </>}
     </section>

@@ -24,9 +24,9 @@ facility_events       id bigint PK; facility_id
                       undoes_event_id: unique, so an event is undone once
                       lasting_change_id: the change that was approved or rejected
                       actor: student | team; at: server time
-                      Rows are only ever added; only a rejected addition's text is deleted.
+                      Rows are only ever added; only a rejected change's text is deleted.
 lasting_changes       id bigint PK; facility_id; kind: added | edited | removed
-                      status: waiting | approved | rejected; at: server time
+                      status: waiting | approved | rejected | duplicate; at: server time
                       the new values of what a correction changes, and nothing else
 event_counts          event_id PK; seen; thanks
 event_confirmations   (event_id, browser_id) PK; browser_id differs per event; Sprint 2
@@ -41,7 +41,7 @@ There is no building table: building details come from the map data, and rows ca
 - **Anyone can update a facility's state, and it shows at once.** It wears off with time, and the next report replaces it.
 - **Anyone can send a lasting change; the team checks it** (#305, #306, agreed 15 December 2026). An added facility shows to everyone at once, marked Unconfirmed until the team approves it. A correction or a removal changes nothing until then: everyone keeps seeing the old values and the old place. Moving is a correction, so it waits too. Other is handled like any fixed type. Facilities saved before this rule count as approved.
 - **Waiting corrections hold only what they change,** so two of them for one facility do not overwrite each other. If both change the same thing, the team sees the first one's value as the old value of the second.
-- **Rejecting deletes the free text a student typed,** because a name or details can say something about a person. The record that a change was rejected stays, without the text. Rejecting an addition takes the facility off the map and deletes its text from every update about it.
+- **Rejecting deletes the free text a student typed,** because a name or details can say something about a person. The record that a change was rejected stays, without the text. Rejecting an addition takes the facility off the map and deletes its text from every update about it. Rejecting a correction that was approved and then undone also deletes its text from the updates in between.
 - **The team can undo its own decision.** The change then waits for a check again. Deleted text does not come back.
 - **Every change people see adds an event and updates the facility's current state in one transaction.** A correction or a removal adds its event when the team decides. `updated_at` is a copy of the latest event's time. Undo adds an event that restores the previous values, and is refused if a newer event exists. After an undo, the card shows the time of the update now shown again.
 - **No user table, IP address, device or name is stored.** `actor` says only student or team. Rate limits per IP address are kept in memory, which works for one API instance only; with several instances on AWS they need a shared store, decided with hosting.

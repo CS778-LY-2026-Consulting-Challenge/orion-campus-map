@@ -8,14 +8,14 @@ import { changeRows, changeTitles, rejectionWarning } from './describeChange'
 import { teamErrorMessage } from './updateDescriptions'
 import type { TeamCheck } from './useTeamCheck'
 
-type Props = { building: BuildingData; passphrase: string; team: TeamCheck }
+type Props = { building: BuildingData; team: TeamCheck }
 
 /**
  * The changes waiting for the team's check (#306), the longest waiting first.
  * Approving can be undone, so it is one tap; rejecting can delete a student's
  * text for good, so it asks once more.
  */
-export function WaitingChanges({ building, passphrase, team }: Props) {
+export function WaitingChanges({ building, team }: Props) {
   const now = useNow()
   const [rejecting, setRejecting] = useState<string | null>(null)
   const [deciding, setDeciding] = useState(false)
@@ -36,14 +36,19 @@ export function WaitingChanges({ building, passphrase, team }: Props) {
   }
 
   const decide = async (change: WaitingChange, decision: 'approve' | 'reject') => {
+    // A decision belongs to the session it was made in: after Lock, its answer changes nothing here.
+    const session = team.session()
+    if (session === null) return
     setDeciding(true)
     setNotice(null)
     try {
-      await decideChange(change, decision, passphrase)
+      await decideChange(change, decision, session.passphrase)
+      if (!session.lasts()) return
       team.forget(change.id)
       setNotice({ text: `${decision === 'approve' ? 'Approved' : 'Rejected'}: ${changeTitles[change.kind].toLowerCase()}, ${change.facility.name}.`, failed: false })
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
+      if (!session.lasts()) return
       if (error.status === 401) {
         team.lock(teamErrorMessage(error))
         return

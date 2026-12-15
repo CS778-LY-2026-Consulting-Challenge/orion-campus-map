@@ -285,9 +285,13 @@ public static partial class FacilityEndpoints
         if (facility.Removed) return NotFound();
         if (facility.Version != expected) return VersionConflict();
 
-        // Asking twice for one removal gives the team one to check.
-        if (facility.Changes.Any(c => c.Kind == "removed")) return Accepted(facility);
-        return await SaveWaiting(db, transaction, facility, new LastingChange { Kind = "removed" }, Now(clock), save, cancel);
+        // Asking twice for one removal gives the team one to check. The second
+        // request is kept, so a retry of it after the team's decision does not
+        // ask again.
+        var asked = facility.Changes.Any(c => c.Kind == "removed");
+        if (asked && save is null) return Accepted(facility);
+        var removal = new LastingChange { Kind = "removed", Status = asked ? LastingChange.Duplicate : LastingChange.Waiting };
+        return await SaveWaiting(db, transaction, facility, removal, Now(clock), save, cancel);
     }
 
     /// <summary>Keeps a correction or removal of a locked facility for the team to check. What everyone sees, and its version, stay as they are.</summary>

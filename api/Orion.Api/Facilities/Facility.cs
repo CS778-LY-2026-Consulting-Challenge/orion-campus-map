@@ -164,7 +164,7 @@ public record FacilitySnapshot(string Condition, string Presence, DateTime? Upda
 
 /// <summary>
 /// One change to a facility. Rows are only ever added; only the text of a
-/// rejected addition is deleted from them. An undo restores the Before of the
+/// rejected change is deleted from them. An undo restores the Before of the
 /// event it undoes, so undoing an addition removes the facility. An undo
 /// itself cannot be undone.
 /// </summary>
