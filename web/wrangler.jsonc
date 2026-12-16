@@ -9,6 +9,8 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": true,
+  // Keeps the Worker's logs in Cloudflare's dashboard, to check forwarding.
+  "observability": { "enabled": true },
   "assets": {
     "directory": "./dist",
     // Files are served without running the Worker; only these paths reach it.
