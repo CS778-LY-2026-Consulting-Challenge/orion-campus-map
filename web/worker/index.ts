@@ -17,7 +17,10 @@ export const PROXY_SECRET_HEADER = 'X-Orion-Proxy-Secret'
 export default {
   fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
-    const forwarded = new Request(new URL(url.pathname + url.search, env.API_ORIGIN), request)
+    // A redirect from the API, such as the sign-in reply's return to the app
+    // with its session cookie, goes to the browser: following it here would
+    // lose the cookie and show the wrong page.
+    const forwarded = new Request(new URL(url.pathname + url.search, env.API_ORIGIN), new Request(request, { redirect: 'manual' }))
     // Every request now reaches Render from Cloudflare's servers. The caller's
     // own address keeps their own rate limit, and the secret shows the API that
     // it came from here, not from someone choosing their own.

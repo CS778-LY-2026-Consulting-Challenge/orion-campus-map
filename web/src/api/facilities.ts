@@ -53,10 +53,17 @@ const errorBodySchema =z.object({ error: z.string(), message: z.string() })
 export const SAVE_TIMEOUT_MS = 90_000
 
 /**
+ * Quick updates, confirmations and thanks are never linked to an account
+ * (ADR 0003), so they are sent without the session cookie, even when the
+ * person is signed in. The API does not read a session on them either.
+ */
+const anonymous = { credentials: 'omit' } as const satisfies RequestInit
+
+/**
  * Calls the API at /api on the web app's own site (#324): the Cloudflare Worker
  * forwards it to the API on Render, and in development Vite forwards it.
  */
-async function request(path: string, init: RequestInit = {}): Promise<unknown> {
+export async function request(path: string, init: RequestInit = {}): Promise<unknown> {
   const response = await reaching(init.signal, () => fetch(path, init))
   if (!response.ok) {
     // A proxy or a sleeping host can answer with a page instead of our JSON.
@@ -159,7 +166,7 @@ export async function addFacility(facility: NewFacility, requestId: string, own?
  * phone cannot confirm its own report (#296).
  */
 export async function updateFacilityState(facilityId: string, version: number, change: StateChange, requestId: string, reportKey?: string): Promise<Facility> {
-  const body = await request(`${facilityPath(facilityId)}/state`, sendJson('PATCH', change, requestId, version, reportKey))
+  const body = await request(`${facilityPath(facilityId)}/state`, { ...sendJson('PATCH', change, requestId, version, reportKey), ...anonymous })
   return responseFacilitySchema.parse(body)
 }
 
@@ -174,6 +181,7 @@ export async function confirmReport(facilityId: string, reportVersion: number, b
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ reportVersion, browserKey }),
     signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
+    ...anonymous,
   })
   return responseFacilitySchema.parse(body)
 }
@@ -184,7 +192,7 @@ export async function confirmReport(facilityId: string, reportVersion: number, b
  * replaced it.
  */
 export async function countReport(facilityId: string, reportVersion: number, count: 'seen' | 'thanks'): Promise<void> {
-  await request(`${facilityPath(facilityId)}/reports/${reportVersion}/${count}`, { method: 'POST', signal: AbortSignal.timeout(SAVE_TIMEOUT_MS) })
+  await request(`${facilityPath(facilityId)}/reports/${reportVersion}/${count}`, { method: 'POST', signal: AbortSignal.timeout(SAVE_TIMEOUT_MS), ...anonymous })
 }
 
 /**

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppShell } from './app/AppShell'
 import { BuildingTransition } from './app/BuildingTransition'
 import { rememberWelcomeClosed, welcomeClosed } from './app/welcome'
+import { rememberPlace, takePlace, takeSignInResult } from './features/account/signInReturn'
 import { loadBuilding, loadCampusMap, type CampusBuilding, type CampusMapData } from './map/adapter'
 import { CampusMap, type CampusMapHandle } from './map/campus/CampusMap'
 import { START_VIEW, type CampusView } from './map/campus/view'
@@ -42,6 +43,10 @@ const PILOT_BUILDING_CODE = '315'
 const BUILDINGS_TAKING_ADDITIONS: ReadonlySet<string> = new Set([PILOT_BUILDING_CODE])
 type ExploreOrigin = { scope: 'building'; floorId: null } | { scope: 'floor'; floorId: string }
 
+// Back from signing in (#325): where the person was, and why it came back
+// without signing in, if it did. Read once, when the page opens.
+const signInReturn = { place: takePlace(), result: takeSignInResult() }
+
 function App() {
   const [campus, setCampus] = useState<CampusMapData | null>(null)
   const [campusError, setCampusError] = useState(false)
@@ -59,11 +64,13 @@ function App() {
     clearArrived()
   }, [clearArrived])
   // Where the outdoor map was, so back from 3D returns to the same place (#126).
-  const [view, setView] = useState<CampusView>(START_VIEW)
+  const [view, setView] = useState<CampusView>(signInReturn.place?.view ?? START_VIEW)
   const mapRef = useRef<CampusMapHandle>(null)
   const openingFocus = useRef<HTMLElement | null>(null)
-  const [selectedBuildingCode, setSelectedBuildingCode] = useState<string | null>(null)
-  const [showWelcome, setShowWelcome] = useState(() => !welcomeClosed())
+  const [selectedBuildingCode, setSelectedBuildingCode] = useState<string | null>(signInReturn.place?.selectedBuilding ?? null)
+  const [showWelcome, setShowWelcome] = useState(() => !welcomeClosed() && !signInReturn.place)
+  const [signInResult, setSignInResult] = useState(signInReturn.result)
+  const forgetSignInResult = useCallback(() => setSignInResult(null), [])
   // The building open in 3D, if any.
   const [open, setOpen] = useState<string | null>(null)
   const [building, setBuilding] = useState<BuildingData | null>(null)
@@ -322,6 +329,9 @@ function App() {
             onSearchBuilding={(code) => { selectBuilding(code); mapRef.current?.focusBuilding(code) }}
             pilot={pilot} pilotFailed={pilotFailed}
             team={team} teamOpen={teamOpen} onTeamOpen={showTeam}
+            meOpen={signInReturn.place !== null || signInReturn.result !== null}
+            signInResult={signInResult} onSignInResultShown={forgetSignInResult}
+            onLeaveForSignIn={() => rememberPlace({ view: mapRef.current?.getView() ?? view, selectedBuilding: selectedBuildingCode })}
             onOpenRoom={(roomId) => {
               clearExploreContext()
               pendingRoom.current = roomId

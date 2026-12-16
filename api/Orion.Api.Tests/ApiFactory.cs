@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -64,10 +66,16 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Team:Passphrase", Passphrase);
         builder.UseSetting("Site:Address", SiteAddress);
         builder.UseSetting("Site:ProxySecret", ProxySecret);
+        // Made up: the tests never contact Google (FakeGoogle).
+        builder.UseSetting("Authentication:Google:ClientId", "test-client-id");
+        builder.UseSetting("Authentication:Google:ClientSecret", "test-client-secret");
+        builder.ConfigureTestServices(services => services.Configure<GoogleOptions>(GoogleDefaults.AuthenticationScheme,
+            options => options.BackchannelHttpHandler = new FakeGoogle()));
         // All the tests share one address, so the normal limits would refuse later tests.
         builder.UseSetting("RateLimits:WritesPerMinute", "10000");
         builder.UseSetting("RateLimits:TeamPerMinute", "10000");
         builder.UseSetting("RateLimits:CountsPerMinute", "10000");
+        builder.UseSetting("RateLimits:SignInPerMinute", "10000");
     }
 
     /// <summary>Clients call the API as the site's own pages do.</summary>
@@ -77,13 +85,13 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         client.DefaultRequestHeaders.Add("Origin", SiteAddress);
     }
 
-    /// <summary>Deletes every facility and event, after checking the API uses the database made for this run.</summary>
+    /// <summary>Deletes every account, facility and event, after checking the API uses the database made for this run.</summary>
     public async Task EmptyDatabase()
     {
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<OrionDb>();
         if (new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString()).Database != databaseName)
             throw new InvalidOperationException("The API is not using the database made for the tests.");
-        await db.Database.ExecuteSqlRawAsync("""TRUNCATE "ReportCounts", "Confirmations", "FacilityEvents", "LastingChanges", "Facilities" RESTART IDENTITY""");
+        await db.Database.ExecuteSqlRawAsync("""TRUNCATE "Sessions", "SignInMethods", "Accounts", "ReportCounts", "Confirmations", "FacilityEvents", "LastingChanges", "Facilities" RESTART IDENTITY""");
     }
 }

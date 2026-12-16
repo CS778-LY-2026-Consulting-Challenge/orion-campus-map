@@ -8,12 +8,16 @@ React frontend and C# ASP.NET Core API starter. The app reads University map dat
 
 Install Node.js compatible with Vite and the .NET 10 SDK.
 
-The API needs two secrets: a PostgreSQL connection string and a team passphrase for undo. Ask the backend owner for the development database's string (never the production one). Store both once with user secrets, which keep them outside the repository. Use single quotes, and the key=value form that Npgsql reads, not a `postgresql://` URL. Any passphrase works locally:
+The API needs four secrets: a PostgreSQL connection string, a team passphrase for undo, and the client ID and secret of Orion's Google sign-in registration (#323). Ask the backend owner for the development database's string (never the production one) and for the Google values. Store them once with user secrets, which keep them outside the repository. Use single quotes, and the key=value form that Npgsql reads, not a `postgresql://` URL. Any passphrase works locally. Without the Google values, any placeholder lets the API start; only signing in then fails:
 
 ```powershell
 dotnet user-secrets set 'ConnectionStrings:Orion' 'Host=<host>;Database=<database>;Username=<user>;Password=<password>;SSL Mode=VerifyFull' --project api/Orion.Api
 dotnet user-secrets set 'Team:Passphrase' '<any local passphrase>' --project api/Orion.Api
+dotnet user-secrets set 'Authentication:Google:ClientId' '<client ID>' --project api/Orion.Api
+dotnet user-secrets set 'Authentication:Google:ClientSecret' '<client secret>' --project api/Orion.Api
 ```
+
+Sign in at `http://localhost:5173`, the return address registered for development; Google refuses a laptop's network address, so sign-in cannot be tried on a phone through `npm run dev:phone`. While the registration is in Testing, only its test users can sign in.
 
 Then open two terminals from the repository root. The API reads user secrets only in the Development environment, and creates or updates its tables when it starts:
 

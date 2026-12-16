@@ -2,6 +2,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Orion.Api;
+using Orion.Api.Accounts;
 using Orion.Api.Facilities;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -20,6 +21,8 @@ builder.Services.AddSingleton(new TeamOptions(passphrase));
 builder.Services.AddSingleton(builder.Configuration.GetSection("ShownFloors").Get<ShownFloorsOptions>()
     ?? throw new InvalidOperationException("Set ShownFloors in appsettings.json."));
 builder.Services.AddSingleton(TimeProvider.System);
+// Signing in with Google (#325). Its client ID and secret are secrets, like the passphrase.
+builder.AddSignIn();
 
 // The web app's public address (#324). The browser sees one site: a Cloudflare
 // Worker serves the web app and forwards /api/… here, and in development Vite
@@ -53,16 +56,30 @@ var teamPerMinute = limits.GetValue<int>("TeamPerMinute");
 // Seen and thanks (#297) have their own limit: every card a student opens
 // counts once, and those must not use up the writes of everyone on campus Wi-Fi.
 var countsPerMinute = limits.GetValue<int>("CountsPerMinute");
-if (writesPerMinute < 1 || teamPerMinute < 1 || countsPerMinute < 1)
+// Starting a sign-in, and the company's reply.
+var signInPerMinute = limits.GetValue<int>("SignInPerMinute");
+if (writesPerMinute < 1 || teamPerMinute < 1 || countsPerMinute < 1 || signInPerMinute < 1)
     throw new InvalidOperationException("Set RateLimits in appsettings.json.");
 builder.Services.AddRateLimiter(options =>
 {
     options.AddPolicy(FacilityEndpoints.WritePolicy, http => PerAddress(http, writesPerMinute));
     options.AddPolicy(FacilityEndpoints.TeamPolicy, http => PerAddress(http, teamPerMinute));
     options.AddPolicy(FacilityEndpoints.CountsPolicy, http => PerAddress(http, countsPerMinute));
-    options.OnRejected = (context, cancel) => new ValueTask(
-        FacilityEndpoints.Error(StatusCodes.Status429TooManyRequests, "too-many-requests", "Too many requests. Try again in a minute.")
+    options.AddPolicy(AccountEndpoints.SignInPolicy, http => PerAddress(http, signInPerMinute));
+    // The company's reply is answered by Google's handler before any endpoint, so its limit applies to its path.
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
+        http.Request.Path.StartsWithSegments(AccountEndpoints.GoogleReply) ? PerAddress(http, signInPerMinute) : RateLimitPartition.GetNoLimiter(""));
+    options.OnRejected = (context, cancel) =>
+    {
+        // The browser itself opened these, so it returns to the app, which says sign-in did not work.
+        if (AccountEndpoints.IsSignIn(context.HttpContext.Request.Path))
+        {
+            context.HttpContext.Response.Redirect("/?signin=failed");
+            return ValueTask.CompletedTask;
+        }
+        return new ValueTask(FacilityEndpoints.Error(StatusCodes.Status429TooManyRequests, "too-many-requests", "Too many requests. Try again in a minute.")
             .ExecuteAsync(context.HttpContext));
+    };
 });
 
 // A body the API cannot read, such as a quantity of 2.5, is refused like any
@@ -74,6 +91,7 @@ app.UseForwardedHeaders();
 app.Use((http, next) =>
 {
     Site.UseCallerAddress(http, proxySecret);
+    Site.AnswerAs(http, siteUri);
     return Site.MayChange(http.Request, siteOrigin)
         ? next(http)
         : FacilityEndpoints.Error(StatusCodes.Status403Forbidden, "forbidden", "Changes can only be made from the Orion site.").ExecuteAsync(http);
@@ -90,6 +108,9 @@ app.Use(async (http, next) =>
         await FacilityEndpoints.Error(error.StatusCode, "invalid", "The request could not be read. Check its fields and values.").ExecuteAsync(http);
     }
 });
+// After the rate limiter, so it also limits Google's reply, which this answers.
+app.UseAuthentication();
+app.UseAuthorization();
 
 // One API instance applies its own migrations when it starts.
 using (var scope = app.Services.CreateScope())
@@ -108,6 +129,7 @@ app.MapGet("/api/health/database", async (OrionDb db, CancellationToken cancel) 
         ? Results.Ok(new { status = "ok" })
         : Results.Problem("The database cannot be reached.", statusCode: StatusCodes.Status503ServiceUnavailable));
 app.MapFacilityEndpoints();
+app.MapAccountEndpoints();
 
 app.Run();
 

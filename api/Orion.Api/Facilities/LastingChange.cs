@@ -28,6 +28,11 @@ public class LastingChange
     /// <summary>The request ID and fingerprint of the correction or removal, as on an event. An addition has them on its event.</summary>
     public Guid? RequestId { get; set; }
     public string? RequestFingerprint { get; set; }
+    /// <summary>
+    /// The signed-in account that sent it, if any. Recorded from #326; null
+    /// once that account is deleted, and the change keeps waiting.
+    /// </summary>
+    public Guid? AuthorAccountId { get; set; }
 
     // Only what a correction changes is kept, and null means no change. So of
     // two corrections waiting for one facility, approving both keeps both,

@@ -23,6 +23,72 @@ namespace Orion.Api.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Orion.Api.Accounts.Account", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("LastSignInAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Accounts");
+                });
+
+            modelBuilder.Entity("Orion.Api.Accounts.Session", b =>
+                {
+                    b.Property<byte[]>("TokenHash")
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("TokenHash");
+
+                    b.HasIndex("AccountId");
+
+                    b.ToTable("Sessions");
+                });
+
+            modelBuilder.Entity("Orion.Api.Accounts.SignInMethod", b =>
+                {
+                    b.Property<string>("Provider")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AddedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Provider", "Subject");
+
+                    b.HasIndex("AccountId");
+
+                    b.ToTable("SignInMethods");
+                });
+
             modelBuilder.Entity("Orion.Api.Facilities.Confirmation", b =>
                 {
                     b.Property<Guid>("FacilityId")
@@ -289,6 +355,9 @@ namespace Orion.Api.Migrations
                     b.Property<DateTime>("At")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("AuthorAccountId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Details")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -332,6 +401,8 @@ namespace Orion.Api.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AuthorAccountId");
+
                     b.HasIndex("FacilityId");
 
                     b.HasIndex("RequestId")
@@ -362,6 +433,28 @@ namespace Orion.Api.Migrations
                     b.ToTable("ReportCounts");
                 });
 
+            modelBuilder.Entity("Orion.Api.Accounts.Session", b =>
+                {
+                    b.HasOne("Orion.Api.Accounts.Account", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Account");
+                });
+
+            modelBuilder.Entity("Orion.Api.Accounts.SignInMethod", b =>
+                {
+                    b.HasOne("Orion.Api.Accounts.Account", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Account");
+                });
+
             modelBuilder.Entity("Orion.Api.Facilities.Confirmation", b =>
                 {
                     b.HasOne("Orion.Api.Facilities.Facility", null)
@@ -390,6 +483,11 @@ namespace Orion.Api.Migrations
 
             modelBuilder.Entity("Orion.Api.Facilities.LastingChange", b =>
                 {
+                    b.HasOne("Orion.Api.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AuthorAccountId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Orion.Api.Facilities.Facility", "Facility")
                         .WithMany("Changes")
                         .HasForeignKey("FacilityId")

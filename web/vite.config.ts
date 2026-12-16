@@ -10,6 +10,9 @@ export default defineConfig({
       // http://localhost:5173 in development), also when the page was opened
       // on a phone at the laptop's address (npm run dev:phone).
       '/api': { target: 'http://localhost:5216', headers: { Origin: 'http://localhost:5173' } },
+      // Google's sign-in reply (#325), at the return address registered for
+      // localhost. Its redirect and session cookie come back to the browser.
+      '^/signin-': { target: 'http://localhost:5216' },
     },
   },
 })

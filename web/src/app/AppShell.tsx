@@ -8,6 +8,8 @@ import { BuildingPanel } from '../features/explore/BuildingPanel'
 import { SearchBar } from '../features/explore/SearchBar'
 import { TeamScreen } from '../features/team/TeamScreen'
 import type { TeamCheck } from '../features/team/useTeamCheck'
+import { MeAccount } from '../features/account/AccountPanel'
+import type { SignInResult } from '../features/account/signInReturn'
 import { DesktopSidebar } from './DesktopSidebar'
 import { MobileNav } from './MobileNav'
 import type { AppSection, PlaceholderSection } from './navigation'
@@ -15,7 +17,7 @@ import './app-shell.css'
 
 const placeholderCopy: Record<PlaceholderSection, { title: string; description: string }> = {
   contribute: { title: 'Contribute', description: 'Updates and contributions are coming soon.' },
-  me: { title: 'Me', description: 'Your personal space is coming soon.' },
+  me: { title: 'Me', description: 'More of your personal space is coming soon.' },
   ask: { title: 'Ask Map', description: 'Ask Map is coming soon. You can explore the campus map now.' },
   help: { title: 'Help', description: 'Help and feedback are coming soon.' },
 }
@@ -31,7 +33,6 @@ const previewItems: Partial<Record<PlaceholderSection, { label: string; icon: Ic
     { label: 'Uncertain state', icon: 'uncertain' },
   ],
   me: [
-    { label: 'Sign in', icon: 'me' },
     { label: 'Kiwi news', icon: 'star' },
     { label: 'Saved places', icon: 'save' },
   ],
@@ -69,10 +70,17 @@ type Props = {
   onSearchBuilding: (code: string) => void
   onBrowseFacilities: () => void
   onOpenBuildingPlace: (code: string, selection: NonNullable<MapSelection>, floorId: string, categoryKey: string) => void
+  /** Me opens at once: the person is back from signing in (#325). */
+  meOpen: boolean
+  /** Why a sign-in came back without signing in, shown once under Me. */
+  signInResult: SignInResult | null
+  onSignInResultShown: () => void
+  /** Keeps where the person is, just before the page leaves to sign in. */
+  onLeaveForSignIn: () => void
 }
 
-export function AppShell({ children, buildings, loading, filter, onChangeFilter, selectedBuilding, has3D, canAdd, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onDirections, routePanel, onAddFacility, pilot, pilotFailed, onOpenRoom, team, teamOpen, onTeamOpen, onSearchBuilding, onBrowseFacilities, onOpenBuildingPlace, guardianHidden, onToggleGuardian }: Props) {
-  const [chosenSection, setSection] = useState<AppSection | 'ask' | 'help'>('explore')
+export function AppShell({ children, buildings, loading, filter, onChangeFilter, selectedBuilding, has3D, canAdd, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onDirections, routePanel, onAddFacility, pilot, pilotFailed, onOpenRoom, team, teamOpen, onTeamOpen, onSearchBuilding, onBrowseFacilities, onOpenBuildingPlace, guardianHidden, onToggleGuardian, meOpen, signInResult, onSignInResultShown, onLeaveForSignIn }: Props) {
+  const [chosenSection, setSection] = useState<AppSection | 'ask' | 'help'>(meOpen ? 'me' : 'explore')
   const section = teamOpen ? 'team' : chosenSection
   const [choosingBuilding, setChoosingBuilding] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -167,6 +175,7 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
               <button type="button" autoFocus aria-label={`Close ${placeholder.title}`}
                 onClick={() => setSection('explore')}><Icon name="close" size={22} /></button>
             </div>
+            {section === 'me' && <MeAccount returned={signInResult} onReturnedShown={onSignInResultShown} onLeave={onLeaveForSignIn} />}
             <img src={kiwiMascot} alt="" />
             <strong>Coming soon</strong>
             <p>{placeholder.description}</p>

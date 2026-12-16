@@ -40,6 +40,22 @@ describe('the Worker in front of the web app', () => {
     expect(reached.headers.get(PROXY_SECRET_HEADER)).toBe('worker-secret')
   })
 
+  it("passes the sign-in reply's redirect and session cookie to the browser instead of following it", async () => {
+    const api = vi.fn<(request: Request) => Promise<Response>>(async () => new Response(null, {
+      status: 302,
+      headers: { Location: '/?from=me', 'Set-Cookie': '__Host-orion-session=token; path=/; secure; samesite=lax; httponly' },
+    }))
+    vi.stubGlobal('fetch', api)
+
+    const response = await worker.fetch(new Request('https://site.example/signin-google?code=1&state=2'), env)
+
+    expect(api).toHaveBeenCalledTimes(1)
+    expect(api.mock.calls[0][0].redirect).toBe('manual')
+    expect(response.status).toBe(302)
+    expect(response.headers.get('Location')).toBe('/?from=me')
+    expect(response.headers.get('Set-Cookie')).toContain('__Host-orion-session=token')
+  })
+
   it('replaces an address or secret the caller sent themselves', async () => {
     const reached = await forward(new Request('https://site.example/api/updates', {
       headers: { 'CF-Connecting-IP': '203.0.113.7', [CALLER_ADDRESS_HEADER]: '198.51.100.1', [PROXY_SECRET_HEADER]: 'guess' },

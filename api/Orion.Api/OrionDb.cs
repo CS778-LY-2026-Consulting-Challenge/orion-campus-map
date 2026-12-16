@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Orion.Api.Accounts;
 using Orion.Api.Facilities;
 
 namespace Orion.Api;
@@ -11,6 +12,9 @@ public class OrionDb(DbContextOptions<OrionDb> options) : DbContext(options)
     public DbSet<LastingChange> LastingChanges => Set<LastingChange>();
     public DbSet<Confirmation> Confirmations => Set<Confirmation>();
     public DbSet<ReportCount> ReportCounts => Set<ReportCount>();
+    public DbSet<Account> Accounts => Set<Account>();
+    public DbSet<SignInMethod> SignInMethods => Set<SignInMethod>();
+    public DbSet<Session> Sessions => Set<Session>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -41,6 +45,25 @@ public class OrionDb(DbContextOptions<OrionDb> options) : DbContext(options)
             change.Property(c => c.Name).HasMaxLength(60);
             change.Property(c => c.Details).HasMaxLength(200);
             change.Ignore(c => c.IsEmpty);
+            // A deleted account's waiting changes stay in the queue, without an author.
+            change.HasOne<Account>().WithMany().HasForeignKey(c => c.AuthorAccountId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        model.Entity<Account>(account => account.Property(a => a.Role).HasMaxLength(20));
+
+        model.Entity<SignInMethod>(method =>
+        {
+            // One account per company account number; a person joins two companies to one account only themselves (#333).
+            method.HasKey(m => new { m.Provider, m.Subject });
+            method.Property(m => m.Provider).HasMaxLength(20);
+            method.Property(m => m.Subject).HasMaxLength(255);
+            method.HasOne(m => m.Account).WithMany().OnDelete(DeleteBehavior.Cascade);
+        });
+
+        model.Entity<Session>(session =>
+        {
+            session.HasKey(s => s.TokenHash);
+            session.HasOne(s => s.Account).WithMany().OnDelete(DeleteBehavior.Cascade);
         });
 
         model.Entity<Confirmation>(confirmation =>
