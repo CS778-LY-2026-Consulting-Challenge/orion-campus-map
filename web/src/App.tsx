@@ -71,7 +71,13 @@ function App() {
   const [selectedBuildingCode, setSelectedBuildingCode] = useState<string | null>(signInReturn.place?.selectedBuilding ?? null)
   const [showWelcome, setShowWelcome] = useState(() => !welcomeClosed() && !signInReturn.place)
   const [signInResult, setSignInResult] = useState(signInReturn.result)
-  const forgetSignInResult = useCallback(() => setSignInResult(null), [])
+  // Me opens once on the way back. The campus map's shell is rebuilt after a
+  // building in 3D, and must open on the map then, not on Me again.
+  const [meOnReturn, setMeOnReturn] = useState(signInReturn.place !== null || signInReturn.result !== null)
+  const returnShown = useCallback(() => {
+    setSignInResult(null)
+    setMeOnReturn(false)
+  }, [])
   // The building open in 3D, if any.
   const [open, setOpen] = useState<string | null>(null)
   const [building, setBuilding] = useState<BuildingData | null>(null)
@@ -330,8 +336,8 @@ function App() {
             onSearchBuilding={(code) => { selectBuilding(code); mapRef.current?.focusBuilding(code) }}
             pilot={pilot} pilotFailed={pilotFailed}
             team={team} teamOpen={teamOpen} onTeamOpen={showTeam}
-            meOpen={signInReturn.place !== null || signInReturn.result !== null}
-            signInResult={signInResult} onSignInResultShown={forgetSignInResult}
+            meOpen={meOnReturn}
+            signInResult={signInResult} onSignInResultShown={returnShown}
             onLeaveForSignIn={() => rememberPlace({ view: mapRef.current?.getView() ?? view, selectedBuilding: selectedBuildingCode, filter })}
             onOpenRoom={(roomId) => {
               clearExploreContext()
