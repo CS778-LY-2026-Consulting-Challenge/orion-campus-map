@@ -19,8 +19,10 @@ import type { LngLat } from '../../shared/types'
 import type { Route, RouteEnd } from '../walking'
 import '../../theme/tokens.css'
 import './campus.css'
-import { BUILDING_CODES_FROM, type CampusView } from './view'
+import { BUILDING_CODES_FROM, globeFitZoom, lowestZoom, type CampusView } from './view'
 import { addLandscapeDetails } from './landscape'
+import { dayAndNight } from './dayAndNight'
+import { addGlobeNames } from './globeNames'
 import { buildingAtPoint } from './selection'
 import { fitInView, focusCampusBuilding } from './focusBuilding'
 import { prefetchTiles, tileUrl, tilesOnTheWayOut } from './earthTiles'
@@ -45,8 +47,20 @@ const STREETS_FROM = 8
 const MERCATOR_EDGE = 85.051129
 // NASA's ocean is a deep navy; lifted and made more vivid, it reads as the lighter blue map apps use.
 const EARTH_COLOURS = { 'raster-brightness-min': 0.3, 'raster-contrast': 0.05, 'raster-saturation': 0.5 }
-/** Zoomed further out than this, the globe shows no place names: country and ocean names crowd it. */
+/** Zoomed further out than this, the globe shows only continent and ocean names: the base map's crowd it. */
 const NAMES_FROM = 4
+
+/**
+ * The moment the globe shows: now, or in development a fixed `?time=` such as
+ * `2026-12-16T08:00Z`, read once when the map opens. A time that is not a date is an error.
+ */
+function globeClock(): () => Date {
+  const asked = import.meta.env.DEV ? new URLSearchParams(location.search).get('time') : null
+  if (asked === null) return () => new Date()
+  const at = new Date(asked)
+  if (Number.isNaN(at.getTime())) throw new Error(`?time= is not a date: ${asked}`)
+  return () => at
+}
 
 type Props = {
   ref?: Ref<CampusMapHandle>
@@ -190,11 +204,29 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
       zoom: view.zoom,
       bearing: view.bearing,
       pitch: view.pitch,
-      // Zoomed right out, the globe still fills most of the screen rather than shrinking to a dot.
-      minZoom: 1.5,
+      // The lowest zoom is set below, for each latitude.
+      minZoom: 0,
       attributionControl: { compact: false, customAttribution: UNIVERSITY_CREDIT },
     })
     m.addControl(new maplibregl.NavigationControl(), 'top-right')
+    // Zoomed right out, the whole globe fits the screen with a margin, wherever it is turned:
+    // MapLibre's own minimum zoom would leave it bigger away from the equator. MapLibre's limits
+    // still apply first (the maximum zoom, and the flat map's edges); this only raises the lowest
+    // zoom. The screen's size is the transform's, which a resize sets before it constrains.
+    m.setTransformConstrain((lngLat, zoom) => {
+      const kept = m.transform.defaultConstrain(lngLat, zoom)
+      const lowest = lowestZoom(globeFitZoom(m.transform.width, m.transform.height), kept.center.lat)
+      return { center: kept.center, zoom: Math.min(m.getMaxZoom(), Math.max(kept.zoom, lowest)) }
+    })
+    // A map zoomed right out stays zoomed right out when the screen changes size, as when a phone
+    // turns: the globe fits the new screen, rather than keeping the size that fitted the old one.
+    let fitted = { width: m.transform.width, height: m.transform.height }
+    m.on('resize', () => {
+      const lat = m.getCenter().lat
+      const wasLowest = m.getZoom() <= lowestZoom(globeFitZoom(fitted.width, fitted.height), lat) + 0.01
+      fitted = { width: m.transform.width, height: m.transform.height }
+      if (wasLowest) m.setZoom(lowestZoom(globeFitZoom(fitted.width, fitted.height), lat))
+    })
     // Directions and locate, in a group of their own under the zoom buttons; their icons and clicks come from React.
     const group = document.createElement('div')
     group.className = 'maplibregl-ctrl maplibregl-ctrl-group'
@@ -261,9 +293,9 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
       }
       // The whole Earth as a globe, not a flat map repeated side by side; MapLibre turns it into the
       // flat map as it zooms in. Its satellite colours lie over the base map's land and sea, under its
-      // place names, and fade out as the streets come in; a glow of air rings the globe.
+      // place names, and fade out as the streets come in.
       m.setProjection({ type: 'globe' })
-      const credit = '<a href="https://earthobservatory.nasa.gov/features/BlueMarble">NASA Blue Marble</a>'
+      const credit = '<a href="https://earthobservatory.nasa.gov/features/BlueMarble">NASA Blue Marble</a>, <a href="https://earthobservatory.nasa.gov/features/NightLights">Black Marble</a>'
       const fading: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], EARTH_UNTIL, 1, STREETS_FROM, 0]
       const firstLabel = m.getStyle().layers.find((layer) => layer.type === 'symbol')?.id
       for (const layer of m.getStyle().layers) {
@@ -280,6 +312,16 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
       m.addSource('blue-marble', { type: 'raster', tiles: [BLUE_MARBLE], tileSize: 256, maxzoom: 8, attribution: credit })
       m.addLayer({ id: 'blue-marble', type: 'raster', source: 'blue-marble', maxzoom: STREETS_FROM,
         paint: { 'raster-opacity': fading, 'raster-fade-duration': 400, ...EARTH_COLOURS } }, firstLabel)
+      // MapLibre's air round the globe, fading out as the streets come in. The day and night layer
+      // turns it off and draws its own, unless the browser has no WebGL 2.
+      m.setSky({
+        'sky-color': '#000000', 'horizon-color': '#A9CCF2', 'fog-color': '#DCEBFA',
+        'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, EARTH_UNTIL, 1, STREETS_FROM, 0],
+      })
+      // Day and night as they are now, and a glow of air round the globe. They fade out with the
+      // satellite colours: `fading` above, in JavaScript, as the layer is drawn by hand.
+      const earthShows = (zoom: number) => Math.min(1, Math.max(0, (STREETS_FROM - zoom) / (STREETS_FROM - EARTH_UNTIL)))
+      m.addLayer(dayAndNight({ strength: earthShows, now: globeClock() }), firstLabel)
       // The satellite tiles a zoom out from here passes through are fetched ahead, while the browser is idle.
       m.once('idle', () => {
         const { lng, lat } = m.getCenter()
@@ -290,11 +332,8 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
       const space = () => container.current?.classList.toggle('is-space', m.getZoom() < STREETS_FROM)
       m.on('zoom', space)
       space()
-      m.setSky({
-        'sky-color': '#000000', 'horizon-color': '#A9CCF2', 'fog-color': '#DCEBFA',
-        'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, EARTH_UNTIL, 1, STREETS_FROM, 0],
-      })
       addLandscapeDetails(m, colour)
+      addGlobeNames(m, NAMES_FROM)
       m.addImage('building-tag', tag(colour('--surface-sheet'), colour('--label-stroke')), { pixelRatio: 2, stretchX: [[16, 24]], stretchY: [[14, 18]], content: [16, 6, 24, 26] })
       m.addImage('building-tag-selected', tag(colour('--surface-kiwi'), colour('--building-selected-outline')), { pixelRatio: 2, stretchX: [[16, 24]], stretchY: [[14, 18]], content: [16, 6, 24, 26] })
       m.addSource('buildings', { type: 'geojson', data: outlines(buildings), promoteId: 'code' })
