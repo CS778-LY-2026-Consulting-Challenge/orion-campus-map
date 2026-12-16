@@ -2,6 +2,8 @@ import type maplibregl from 'maplibre-gl'
 import type { FeatureCollection, Point } from 'geojson'
 import type { LngLat } from '../../shared/types'
 
+type Kind = 'continent' | 'ocean'
+
 /** The names on the globe: continents in white, oceans in light blue. No countries. */
 const CONTINENTS: [string, LngLat][] = [
   ['Africa', [19, 6]],
@@ -29,7 +31,7 @@ const OCEANS: [string, LngLat][] = [
  */
 export function addGlobeNames(map: maplibregl.Map, until: number) {
   map.addSource('globe-names', { type: 'geojson', data: names() })
-  const layer = (kind: string, font: string, size: number, colour: string, halo: string): maplibregl.SymbolLayerSpecification => ({
+  const layer = (kind: Kind, font: string, size: number, colour: string, halo: string): maplibregl.SymbolLayerSpecification => ({
     id: `globe-${kind}-names`, type: 'symbol', source: 'globe-names', maxzoom: until,
     filter: ['==', ['get', 'kind'], kind],
     layout: { 'text-field': ['get', 'name'], 'text-font': [font], 'text-size': size, 'text-max-width': 6, 'text-letter-spacing': 0.04 },
@@ -40,7 +42,7 @@ export function addGlobeNames(map: maplibregl.Map, until: number) {
 }
 
 function names(): FeatureCollection<Point> {
-  const feature = (kind: string) => ([name, coordinates]: [string, LngLat]) =>
+  const feature = (kind: Kind) => ([name, coordinates]: [string, LngLat]) =>
     ({ type: 'Feature' as const, properties: { name, kind }, geometry: { type: 'Point' as const, coordinates } })
   return { type: 'FeatureCollection', features: [...CONTINENTS.map(feature('continent')), ...OCEANS.map(feature('ocean'))] }
 }

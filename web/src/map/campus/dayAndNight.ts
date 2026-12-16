@@ -14,7 +14,8 @@ import { onGlobe, subsolarPoint } from './sun'
  * mercator square as a fine grid, with a row at each pole, drawn through MapLibre's own
  * projection, so it lies on the globe exactly as the satellite tiles do: one pass multiplies
  * what is under it by the shade of night, a second adds the lights. The glow is a shell a
- * little larger than the globe, drawn only while the map is a globe.
+ * little larger than the globe, drawn only while the map is a globe, in place of MapLibre's
+ * own air, which this layer turns off.
  */
 export function dayAndNight({ strength, now }: {
   /** 1 where the night shows in full, 0 where it is gone: it fades out as the streets come in. */
@@ -23,76 +24,89 @@ export function dayAndNight({ strength, now }: {
   now: () => Date
 }): maplibregl.CustomLayerInterface {
   let map: maplibregl.Map
-  let gl: WebGL2RenderingContext | null = null
-  const nights = new Map<string, Program<(typeof NIGHT_UNIFORMS)[number]>>()
-  let glow: Program<(typeof GLOW_UNIFORMS)[number]> | null = null
-  let night: Mesh | null = null
-  let shell: Mesh | null = null
-  let lights: WebGLTexture | null = null
+  /** What the layer has made on the GPU: all of it, or nothing before it is added and after it is removed. */
+  let gpu: {
+    gl: WebGL2RenderingContext
+    night: Mesh
+    shell: Mesh
+    glow: Program<(typeof GLOW_UNIFORMS)[number]>
+    /** The night's programs, one for each of MapLibre's projections. */
+    nights: Map<string, Program<(typeof NIGHT_UNIFORMS)[number]>>
+    lights: WebGLTexture | null
+  } | null = null
   let clock: ReturnType<typeof setInterval> | undefined
+  const fetchLights = () => { void loadLights() }
 
   return {
     id: 'day-and-night',
     type: 'custom',
     renderingMode: '2d',
-    onAdd(m, context) {
+    onAdd(m, gl) {
       map = m
-      // MapLibre 5 draws with WebGL 2 where it can; without it, the globe stays in daylight.
-      if (!(context instanceof WebGL2RenderingContext)) return
-      gl = context
-      night = mercatorGrid(gl)
-      shell = sphere(gl)
-      glow = compile(gl, GLOW_VERTEX, GLOW_FRAGMENT, GLOW_UNIFORMS)
+      // MapLibre 5 draws with WebGL 2 where it can. Without it (Safari before 15 has no WebGL 2 at
+      // all), the globe stays in daylight with MapLibre's own air round it.
+      if (typeof WebGL2RenderingContext === 'undefined' || !(gl instanceof WebGL2RenderingContext)) return
+      gpu = { gl, night: mercatorGrid(gl), shell: sphere(gl), glow: compile(gl, GLOW_VERTEX, GLOW_FRAGMENT, GLOW_UNIFORMS), nights: new Map(), lights: null }
+      // This layer draws the air itself: MapLibre's, lit by the real sun, would haze the whole globe.
+      m.setSky({ ...m.getSky(), 'atmosphere-blend': 0 })
       // The line between day and night moves a quarter of a degree a minute.
       clock = setInterval(() => { if (strength(m.getZoom()) > 0) m.triggerRepaint() }, 60_000)
       // The lights are fetched once the map has settled, so they never hold up the campus.
-      m.once('idle', () => { void loadLights() })
+      m.once('idle', fetchLights)
     },
-    onRemove() {
+    onRemove(m) {
       clearInterval(clock)
-      if (!gl) return
-      for (const p of [...nights.values(), glow]) if (p) gl.deleteProgram(p.program)
-      for (const mesh of [night, shell]) if (mesh) gl.deleteVertexArray(mesh.vao)
-      if (lights) gl.deleteTexture(lights)
-    },
-    render(_context, { shaderData, defaultProjectionData: projection }) {
-      const amount = strength(map.getZoom())
-      if (!gl || !night || !shell || !glow || amount <= 0) return
-      const sun = onGlobe(subsolarPoint(now()))
-      let p = nights.get(shaderData.variantName)
-      if (!p) {
-        p = compile(gl, `#version 300 es\n${shaderData.vertexShaderPrelude}\n${shaderData.define}\n${NIGHT_VERTEX}`, NIGHT_FRAGMENT, NIGHT_UNIFORMS)
-        nights.set(shaderData.variantName, p)
+      m.off('idle', fetchLights)
+      if (!gpu) return
+      const { gl } = gpu
+      for (const program of [...gpu.nights.values(), gpu.glow]) gl.deleteProgram(program.program)
+      for (const mesh of [gpu.night, gpu.shell]) {
+        gl.deleteVertexArray(mesh.vao)
+        for (const buffer of mesh.buffers) gl.deleteBuffer(buffer)
       }
-      gl.useProgram(p.program)
-      gl.uniformMatrix4fv(p.uniforms.u_projection_matrix, false, projection.mainMatrix)
-      gl.uniformMatrix4fv(p.uniforms.u_projection_fallback_matrix, false, projection.fallbackMatrix)
-      gl.uniform4f(p.uniforms.u_projection_tile_mercator_coords, ...projection.tileMercatorCoords)
-      gl.uniform4f(p.uniforms.u_projection_clipping_plane, ...projection.clippingPlane)
-      gl.uniform1f(p.uniforms.u_projection_transition, projection.projectionTransition)
-      gl.uniform3f(p.uniforms.u_sun, ...sun)
-      gl.uniform1f(p.uniforms.u_strength, amount)
+      gl.deleteTexture(gpu.lights)
+      gpu = null
+    },
+    render(_gl, { shaderData, defaultProjectionData: projection }) {
+      const amount = strength(map.getZoom())
+      if (!gpu || amount <= 0) return
+      const { gl, night, shell, glow, nights, lights } = gpu
+      const sun = onGlobe(subsolarPoint(now()))
+      let nightProgram = nights.get(shaderData.variantName)
+      if (!nightProgram) {
+        nightProgram = compile(gl, `#version 300 es\n${shaderData.vertexShaderPrelude}\n${shaderData.define}\n${NIGHT_VERTEX}`, NIGHT_FRAGMENT, NIGHT_UNIFORMS)
+        nights.set(shaderData.variantName, nightProgram)
+      }
+      const { uniforms } = nightProgram
+      gl.useProgram(nightProgram.program)
+      gl.uniformMatrix4fv(uniforms.u_projection_matrix, false, projection.mainMatrix)
+      gl.uniformMatrix4fv(uniforms.u_projection_fallback_matrix, false, projection.fallbackMatrix)
+      gl.uniform4f(uniforms.u_projection_tile_mercator_coords, ...projection.tileMercatorCoords)
+      gl.uniform4f(uniforms.u_projection_clipping_plane, ...projection.clippingPlane)
+      gl.uniform1f(uniforms.u_projection_transition, projection.projectionTransition)
+      gl.uniform3f(uniforms.u_sun, ...sun)
+      gl.uniform1f(uniforms.u_strength, amount)
       gl.activeTexture(gl.TEXTURE0)
       gl.bindTexture(gl.TEXTURE_2D, lights)
-      gl.uniform1i(p.uniforms.u_lights, 0)
+      gl.uniform1i(uniforms.u_lights, 0)
       gl.enable(gl.BLEND)
       gl.bindVertexArray(night.vao)
       // Night: multiply the colours under it, leaving the canvas's alpha as it is.
-      gl.uniform1i(p.uniforms.u_pass, 0)
+      gl.uniform1i(uniforms.u_pass, 0)
       gl.blendFuncSeparate(gl.ZERO, gl.SRC_COLOR, gl.ZERO, gl.ONE)
       gl.drawElements(gl.TRIANGLES, night.count, gl.UNSIGNED_INT, 0)
       if (lights) {
-        gl.uniform1i(p.uniforms.u_pass, 1)
+        gl.uniform1i(uniforms.u_pass, 1)
         gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE)
         gl.drawElements(gl.TRIANGLES, night.count, gl.UNSIGNED_INT, 0)
       }
-      // The glow belongs to the round globe: it goes as the globe flattens into the map.
-      const round = shaderData.define.includes('GLOBE') ? projection.projectionTransition : 0
-      if (round > 0) {
+      // How far the map has turned into a globe, from 0 (flat) to 1: the glow goes as it flattens.
+      const globeness = shaderData.define.includes('GLOBE') ? projection.projectionTransition : 0
+      if (globeness > 0) {
         gl.useProgram(glow.program)
         gl.uniformMatrix4fv(glow.uniforms.u_matrix, false, projection.mainMatrix)
         gl.uniform3f(glow.uniforms.u_sun, ...sun)
-        gl.uniform1f(glow.uniforms.u_strength, amount * round)
+        gl.uniform1f(glow.uniforms.u_strength, amount * globeness)
         // Added to the colours under it; where there is only space, it is what the stars show through.
         gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ONE, gl.ONE)
         gl.bindVertexArray(shell.vao)
@@ -106,8 +120,10 @@ export function dayAndNight({ strength, now }: {
     const picture = new Image()
     picture.src = lightsPicture
     await picture.decode()
-    if (!gl) return
-    lights = gl.createTexture()
+    // The layer may have been removed while the picture decoded.
+    if (!gpu) return
+    const { gl } = gpu
+    const lights = gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D, lights)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, picture)
     // Zoomed out, the whole picture is a few hundred pixels across: mipmaps keep the lights from glittering.
@@ -117,11 +133,12 @@ export function dayAndNight({ strength, now }: {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
     gl.bindTexture(gl.TEXTURE_2D, null)
+    gpu.lights = lights
     map.triggerRepaint()
   }
 }
 
-type Mesh = { vao: WebGLVertexArrayObject; count: number }
+type Mesh = { vao: WebGLVertexArrayObject; buffers: WebGLBuffer[]; count: number }
 
 /** Columns and rows across the mercator square: fine enough that its flat triangles follow the globe's curve. */
 const CELLS = 256
@@ -167,15 +184,16 @@ function mesh(gl: WebGL2RenderingContext, size: number, rows: number, at: (colum
     }
   }
   const vao = gl.createVertexArray()
+  const buffers = [gl.createBuffer(), gl.createBuffer()]
   gl.bindVertexArray(vao)
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffers[0])
   gl.bufferData(gl.ARRAY_BUFFER, points, gl.STATIC_DRAW)
   gl.enableVertexAttribArray(0)
   gl.vertexAttribPointer(0, size, gl.FLOAT, false, size * 4, 0)
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer())
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers[1])
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, corners, gl.STATIC_DRAW)
   gl.bindVertexArray(null)
-  return { vao, count: corners.length }
+  return { vao, buffers, count: corners.length }
 }
 
 const NIGHT_UNIFORMS = [
@@ -269,14 +287,20 @@ type Program<U extends string> = { program: WebGLProgram; uniforms: Record<U, We
 
 function compile<U extends string>(gl: WebGL2RenderingContext, vertex: string, fragment: string, names: readonly U[]): Program<U> {
   const program = gl.createProgram()
-  for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
+  const shaders = ([[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const).map(([type, source]) => {
     const shader = gl.createShader(type)!
     gl.shaderSource(shader, source)
     gl.compileShader(shader)
     if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(`Day and night shader: ${gl.getShaderInfoLog(shader)}`)
     gl.attachShader(program, shader)
-  }
+    return shader
+  })
   gl.linkProgram(program)
+  // Once linked, the program keeps what it needs: the shaders can go.
+  for (const shader of shaders) {
+    gl.detachShader(program, shader)
+    gl.deleteShader(shader)
+  }
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(`Day and night shader: ${gl.getProgramInfoLog(program)}`)
   const uniforms = Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(program, name)])) as Program<U>['uniforms']
   return { program, uniforms }

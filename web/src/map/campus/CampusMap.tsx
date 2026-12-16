@@ -50,10 +50,16 @@ const EARTH_COLOURS = { 'raster-brightness-min': 0.3, 'raster-contrast': 0.05, '
 /** Zoomed further out than this, the globe shows only continent and ocean names: the base map's crowd it. */
 const NAMES_FROM = 4
 
-/** The moment the globe shows: now, or in development a `?time=` such as `2026-12-16T08:00Z`. */
-function globeTime() {
+/**
+ * The moment the globe shows: now, or in development a fixed `?time=` such as
+ * `2026-12-16T08:00Z`, read once when the map opens. A time that is not a date is an error.
+ */
+function globeClock(): () => Date {
   const asked = import.meta.env.DEV ? new URLSearchParams(location.search).get('time') : null
-  return asked ? new Date(asked) : new Date()
+  if (asked === null) return () => new Date()
+  const at = new Date(asked)
+  if (Number.isNaN(at.getTime())) throw new Error(`?time= is not a date: ${asked}`)
+  return () => at
 }
 
 type Props = {
@@ -191,7 +197,6 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
 
   useEffect(() => {
     if (!container.current) return
-    let fitZoom = globeFitZoom(container.current.clientWidth, container.current.clientHeight)
     const m = new maplibregl.Map({
       container: container.current,
       style: BASE_STYLE,
@@ -199,17 +204,29 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
       zoom: view.zoom,
       bearing: view.bearing,
       pitch: view.pitch,
-      // Zoomed right out, the whole globe fits the screen with a margin, wherever it is
-      // turned: MapLibre's own minimum zoom would leave it bigger away from the equator.
+      // The lowest zoom is set below, for each latitude.
       minZoom: 0,
-      transformConstrain: (lngLat, zoom) => {
-        const lat = Math.max(-MERCATOR_EDGE, Math.min(MERCATOR_EDGE, lngLat.lat))
-        return { center: new maplibregl.LngLat(lngLat.lng, lat), zoom: Math.max(zoom, lowestZoom(fitZoom, lat)) }
-      },
       attributionControl: { compact: false, customAttribution: UNIVERSITY_CREDIT },
     })
     m.addControl(new maplibregl.NavigationControl(), 'top-right')
-    m.on('resize', () => { fitZoom = globeFitZoom(m.getContainer().clientWidth, m.getContainer().clientHeight) })
+    // Zoomed right out, the whole globe fits the screen with a margin, wherever it is turned:
+    // MapLibre's own minimum zoom would leave it bigger away from the equator. MapLibre's limits
+    // still apply first (the maximum zoom, and the flat map's edges); this only raises the lowest
+    // zoom. The screen's size is the transform's, which a resize sets before it constrains.
+    m.setTransformConstrain((lngLat, zoom) => {
+      const kept = m.transform.defaultConstrain(lngLat, zoom)
+      const lowest = lowestZoom(globeFitZoom(m.transform.width, m.transform.height), kept.center.lat)
+      return { center: kept.center, zoom: Math.min(m.getMaxZoom(), Math.max(kept.zoom, lowest)) }
+    })
+    // A map zoomed right out stays zoomed right out when the screen changes size, as when a phone
+    // turns: the globe fits the new screen, rather than keeping the size that fitted the old one.
+    let fitted = { width: m.transform.width, height: m.transform.height }
+    m.on('resize', () => {
+      const lat = m.getCenter().lat
+      const wasLowest = m.getZoom() <= lowestZoom(globeFitZoom(fitted.width, fitted.height), lat) + 0.01
+      fitted = { width: m.transform.width, height: m.transform.height }
+      if (wasLowest) m.setZoom(lowestZoom(globeFitZoom(fitted.width, fitted.height), lat))
+    })
     // Directions and locate, in a group of their own under the zoom buttons; their icons and clicks come from React.
     const group = document.createElement('div')
     group.className = 'maplibregl-ctrl maplibregl-ctrl-group'
@@ -295,9 +312,16 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
       m.addSource('blue-marble', { type: 'raster', tiles: [BLUE_MARBLE], tileSize: 256, maxzoom: 8, attribution: credit })
       m.addLayer({ id: 'blue-marble', type: 'raster', source: 'blue-marble', maxzoom: STREETS_FROM,
         paint: { 'raster-opacity': fading, 'raster-fade-duration': 400, ...EARTH_COLOURS } }, firstLabel)
-      // Day and night as they are now, and a glow of air round the globe, fading out with the satellite colours.
+      // MapLibre's air round the globe, fading out as the streets come in. The day and night layer
+      // turns it off and draws its own, unless the browser has no WebGL 2.
+      m.setSky({
+        'sky-color': '#000000', 'horizon-color': '#A9CCF2', 'fog-color': '#DCEBFA',
+        'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, EARTH_UNTIL, 1, STREETS_FROM, 0],
+      })
+      // Day and night as they are now, and a glow of air round the globe. They fade out with the
+      // satellite colours: `fading` above, in JavaScript, as the layer is drawn by hand.
       const earthShows = (zoom: number) => Math.min(1, Math.max(0, (STREETS_FROM - zoom) / (STREETS_FROM - EARTH_UNTIL)))
-      m.addLayer(dayAndNight({ strength: earthShows, now: globeTime }), firstLabel)
+      m.addLayer(dayAndNight({ strength: earthShows, now: globeClock() }), firstLabel)
       // The satellite tiles a zoom out from here passes through are fetched ahead, while the browser is idle.
       m.once('idle', () => {
         const { lng, lat } = m.getCenter()
@@ -308,8 +332,6 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
       const space = () => container.current?.classList.toggle('is-space', m.getZoom() < STREETS_FROM)
       m.on('zoom', space)
       space()
-      // MapLibre's own air is off: it hazes the whole globe. The day and night layer draws a glow at its edge instead.
-      m.setSky({ 'sky-color': '#000000', 'horizon-color': '#A9CCF2', 'fog-color': '#DCEBFA', 'atmosphere-blend': 0 })
       addLandscapeDetails(m, colour)
       addGlobeNames(m, NAMES_FROM)
       m.addImage('building-tag', tag(colour('--surface-sheet'), colour('--label-stroke')), { pixelRatio: 2, stretchX: [[16, 24]], stretchY: [[14, 18]], content: [16, 6, 24, 26] })
