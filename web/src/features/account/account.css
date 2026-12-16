@@ -11,7 +11,12 @@
 .account-panel .account-keep { color: var(--ink-muted); font-size: 13px; }
 .account-panel a { color: var(--primary); font-weight: 700; }
 .account-panel button { min-height: var(--tap-min); padding: 10px 16px; border-radius: 12px; font: inherit; font-weight: 800; }
-.account-primary { border: 0; background: var(--primary); color: var(--on-primary); }
+/* Google's light sign-in button: white, a grey outline, dark text and the full-colour "G". */
+.account-google {
+  display: inline-flex; align-items: center; justify-content: center; gap: 12px;
+  border: 1px solid #747775; background: #fff; color: #1f1f1f;
+}
+.account-google-logo { flex: none; }
 .account-secondary { border: 1px solid var(--divider); background: var(--surface-sheet); color: var(--primary); }
 .account-danger { border: 0; background: var(--brand-plum); color: var(--on-primary); }
 .account-quiet { border: 0; background: transparent; color: var(--ink-muted); text-decoration: underline; }

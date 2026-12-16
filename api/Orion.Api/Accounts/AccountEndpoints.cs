@@ -13,7 +13,7 @@ public record MeResponse(string Role);
 
 /// <summary>
 /// Signing in with Google, signing out and deleting the account (#325).
-/// Microsoft follows once it is registered (#323). The API talks to Google
+/// Google is the only way to sign in (#323). The API talks to Google
 /// itself, so no company's script runs on our page.
 /// </summary>
 public static class AccountEndpoints
