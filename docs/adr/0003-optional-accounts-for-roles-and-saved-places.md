@@ -10,7 +10,7 @@ ADR 0002 says the database keeps nothing about people. That made the shared team
 
 We now let anyone sign in with Google, and nobody has to. An account holds an account number from the company, a role, dates, and, for Volunteers and Admins, a name the person types. If the person chooses, it also holds their saved places and followed facilities. It never holds an email address, full name or photo from the company.
 
-Updated 17 December 2026: Google is the only way to sign in. The team first chose Google and Microsoft; Microsoft was dropped on #323, and no other way is planned (#322).
+Updated 17 December 2026: Google is the only way to sign in. The team first chose Google and Microsoft; Microsoft was dropped on #323, and no other way is planned (#322). The first Admin now comes from an invitation made with the passphrase, not from a role set in the database (#358).
 
 ## What changes in ADR 0002
 
@@ -19,7 +19,7 @@ Updated 17 December 2026: Google is the only way to sign in. The team first chos
 - **Who sent and who decided a lasting change** is kept on `lasting_changes`, and deleted 30 days after the decision.
 - **Quick updates, confirmations and thanks are never linked to an account,** even when the person is signed in: the web app sends them without the session cookie, and the API does not read one on them.
 - **A Volunteer's or an Admin's own lasting change goes live at once,** and an Admin can undo it. Everyone else's waits for a check, in one queue in the order changes arrive.
-- **The team passphrase is retired** once every Team member has signed in as Admin. The first Admin is set directly in the database.
+- **The team passphrase is retired** once every Team member has signed in as Admin. The first Admin comes from an invitation link made with the passphrase.
 
 ## Rules
 

@@ -1,6 +1,6 @@
 # Design: sign-in and roles
 
-Date: 15 December 2026, updated the same day after the review on #316, and on 17 December 2026 when Google became the only way to sign in (#322). Terms are defined in the [glossary](../../GLOSSARY.md). The reasons for the sign-in methods are in the [research note](../research/2026-12-15-sign-in.md), and the decision is recorded in [ADR 0003](../adr/0003-optional-accounts-for-roles-and-saved-places.md).
+Date: 15 December 2026, updated the same day after the review on #316, and on 17 December 2026 when Google became the only way to sign in (#322) and the first Admin became an invitation (#358). Terms are defined in the [glossary](../../GLOSSARY.md). The reasons for the sign-in methods are in the [research note](../research/2026-12-15-sign-in.md), and the decision is recorded in [ADR 0003](../adr/0003-optional-accounts-for-roles-and-saved-places.md).
 
 **Status: agreed.** The team agreed this design on #316 on 15 December 2026. This document describes the final version; the priorities of its issues decide what is built first. What is still open is listed under [Open questions](#open-questions).
 
@@ -35,7 +35,7 @@ Another way could be added later without a database change, because `SignInMetho
 | **Visitor** | Anyone who is not signed in. Most students | Nothing to do | Everything that works today: the map, quick updates, lasting changes that wait for a check, following. How many thanks their updates received and how many people they helped, kept only in this browser |
 | **Member** | Anyone who signed in | Choose a way to sign in | Saved places and follows on the account, if they choose. **My changes.** Reporting, once #312 decides what can be reported |
 | **Volunteer** | Someone the team trusts to look after the map. A student or a staff member | Invitation link from an Admin | **Verify** a state. Approve or reject waiting changes. Their own changes go live at once. Later: choose which buildings, facility types and kinds of alert they receive |
-| **Admin** | A signed-in Team member | The first one is set in the database; then an invitation link from an Admin | Invite people, remove a role, suspend and lift a suspension. Undo. Handle reports |
+| **Admin** | A signed-in Team member | An invitation link: the first one made with the passphrase, then from an Admin | Invite people, remove a role, suspend and lift a suspension. Undo. Handle reports |
 
 In one line each:
 
@@ -242,7 +242,7 @@ Why it is built this way:
 - Using the app does not make a session longer. A stolen session works for a fixed time at most, and the rule is simple to test.
 - The token is 32 random bytes. The database keeps only its SHA-256 hash.
 - The API reads the role and any suspension from the database on every request, so a removed role or a suspension stops at once.
-- Getting or losing a role, and being suspended, end the person's other sessions.
+- Getting or losing a role, and being suspended, end the person's other sessions, in the same transaction as the change. An old session never holds the new role, even for a moment.
 - Starting a sign-in, the sign-in reply, and accepting an invitation are rate-limited per IP address, in memory like the existing limits.
 - A content security policy, set by the host, limits which scripts can run.
 
@@ -389,7 +389,7 @@ The existing requests that need no account do not change. `POST /api/facilities`
 | Sign-in is live | The same, so nobody is locked out |
 | Every Team member has signed in as Admin | Nothing: it is removed from the server |
 
-The first Admin is set directly in the database by a Team member, following [Setting a role in the database](../guides/shared-saving-api.md#setting-a-role-in-the-database). If every Admin loses access, a Team member sets a role in the database the same way.
+The first Admin comes from an Admin invitation made with the passphrase, following [Making the first Admin](../guides/shared-saving-api.md#making-the-first-admin). Nobody changes a role in the database by hand. If every Admin loses access after the passphrase is retired, a Team member adds an Admin invitation to the database and sends its link in the same way.
 
 ## Testing
 
@@ -447,7 +447,7 @@ This is the only list of the decisions. Agreed on #316 on 15 December 2026.
 | 7 | Are 90 days for unused accounts and 30 days after the decision for authors right? | Yes |
 | 8 | Where is the session kept? | In a cookie that scripts cannot read, with the web app moved to a host that forwards `/api` |
 | 9 | Do Volunteers get a separate Verify action? | Yes, and it settles an Uncertain state at once |
-| 10 | How is the first Admin made? | Set directly in the database |
+| 10 | How is the first Admin made? | Set directly in the database. Changed on 17 December 2026: with an invitation link made with the passphrase, so nobody copies a session or changes a role by hand (#358) |
 | 11 | Can Admins delete accounts? | No. They suspend; only the owner deletes |
 | 12 | Coins and a shop? | Not now. See [Left out](#left-out) |
 | 13 | Does the check queue favour signed-in people? | No. One queue, in the order changes arrive |

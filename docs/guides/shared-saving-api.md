@@ -279,43 +279,24 @@ Optional accounts (#325, design in `docs/design/2026-12-15-sign-in-and-roles.md`
 
 The functions are in `web/src/api/account.ts`, and the panel under Me is `web/src/features/account/`. Before leaving for Google, the app waits for `/api/health` ("Getting ready…") and keeps the map's view and the selected building in this tab's session storage, so it opens there again.
 
-#### Setting a role in the database
+#### Making the first Admin
 
-There is no screen for roles yet (#326), so a Team member with access to the Neon project sets a role directly in the database:
+Nothing needs to be set yet. Until #326, every session lasts 30 days and a role gives no extra power.
 
-- **The first Admin**, now. Until #326, every session lasts 30 days and a role gives no extra power, so the guide below is all that is needed.
-- **Recovery**, once #326 is live, when every Admin has lost access. Ending the account's sessions in step 5 matters more then: a Volunteer or Admin session lasts 12 hours, and a role change must end the person's other sessions, as the design says.
+Once #326 is live, the first Admin comes from an invitation link, like every other Volunteer and Admin. Nobody copies a session cookie, and nobody changes a role in the database by hand: having the link is what shows that the right person accepted it.
 
-Never pick the account by when it signed in: two people signing in at about the same time look alike. Find it from the person's own session instead. The database keeps only the SHA-256 hash of each session's token, and the hash cannot be used to sign in, so the person sends only the hash.
+1. **A Team member makes an Admin invitation with the team passphrase.** `POST /api/invitations` accepts the passphrase as well as an Admin, until the passphrase is retired. #326 adds the exact steps here.
+2. **The Team member sends the link privately** to the person who will be Admin. It works once and for 7 days, and the database keeps only its hash.
+3. **The person opens it, signs in with Google and types the name the team will see.** The API gives the role and ends the person's other sessions in one transaction, and the new session lasts 12 hours.
+4. **Me** shows Admin.
 
-1. **The person signs in** on the live site, on a laptop.
-2. **The person finds their session's hash.** In the browser's developer tools, open **Application → Cookies**, choose the site and copy the value of `__Host-orion-session`. In the **Console** of the same tab, paste this, with the value between the quotes (the browser may first ask you to type "allow pasting"):
+If the wrong person accepts it, an Admin removes that role in **People**.
 
-   ```js
-   [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('<cookie value>')))].map((b) => b.toString(16).padStart(2, '0')).join('')
-   ```
+#### If every Admin loses access
 
-   It prints 64 letters and digits. Send only those to the Team member who sets the role, never the cookie itself.
-3. **The Team member finds the account.** In the Neon console, open the project, choose the `production` branch and open the **SQL Editor**. Use `dev` to try it on local data first.
+While the passphrase still works, make a new Admin invitation with it, as above.
 
-   ```sql
-   SELECT "AccountId", "ExpiresAt" FROM "Sessions" WHERE "TokenHash" = decode('<the 64 characters>', 'hex') AND "ExpiresAt" > now();
-   ```
-
-   It must answer exactly one row. If it answers none, stop and change nothing: the hash was copied wrongly or the session has ended, so the person signs in and sends a new one.
-4. **Set the role**, in lower case (`member`, `volunteer` or `admin`), on that `AccountId`. Neon should answer `UPDATE 1`:
-
-   ```sql
-   UPDATE "Accounts" SET "Role" = 'admin' WHERE "Id" = '<AccountId from step 3>';
-   ```
-
-5. **End the account's sessions**, so no session from before the change stays open. Neon answers `DELETE` with at least 1:
-
-   ```sql
-   DELETE FROM "Sessions" WHERE "AccountId" = '<AccountId from step 3>';
-   ```
-
-6. **The person signs in again.** **Me** shows the new role. That shows the right account was changed, because `/api/me` reads the person's own session. Until #326, the new session still lasts 30 days.
+Once the passphrase is retired, a Team member with access to the Neon project adds an Admin invitation to the `production` database directly, then sends its link privately in the same way. The Team member makes the link's token on their own machine and stores only its hash, so the database never holds the token. Accepting it gives the role and ends other sessions as above, so a role is still never changed in `Accounts` by hand. #326 adds the SQL here, once the `Invitations` table exists.
 
 ### Health checks
 
