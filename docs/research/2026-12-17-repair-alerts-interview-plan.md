@@ -16,7 +16,7 @@ The desk research could not answer these questions. Its findings and sources are
 
 ## Before the interviews
 
-#293 asks us to check with the teaching team before staff interviews or surveys, because the answer on #172 covered usability testing only. The owner of #312 reports that the teaching team confirmed on 15 December 2026 that interviews of any kind are allowed. Record who confirmed it on #312. Surveys are not covered: check with the teaching team before running one.
+#293 asks us to check with the teaching team before staff interviews or surveys, because the answer on #172 covered usability testing only. The teaching team confirmed on 15 December 2026 that interviews of any kind are allowed. This is [recorded on #312](https://github.com/CS778-LY-2026-Consulting-Challenge/orion-campus-map/issues/312#issuecomment-7787735289). Surveys are not covered: check with the teaching team before running one.
 
 ## Questions to answer
 
