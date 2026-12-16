@@ -84,7 +84,7 @@ export function FacilityList({ facilities, onSelect, onHighlight, highlightedIds
 export function MapRoomList({ rooms, highlightedIds = [], onHighlight }: { rooms: Room[]; highlightedIds?: string[]; onHighlight: (ids: string[]) => void }) {
   const [expanded, setExpanded] = useState(false)
   const categories = summarizeRooms(rooms)
-  const common = categories.filter(({ key }) => key === 'study' || key === 'toilet')
+  const common = categories.filter(({ key }) => key === 'study' || key === 'toilets')
   const moreCount = categories.length - common.length
   if (categories.length === 0) return null
   return <section className="room-facilities map-rooms" aria-label="Rooms on the University map">

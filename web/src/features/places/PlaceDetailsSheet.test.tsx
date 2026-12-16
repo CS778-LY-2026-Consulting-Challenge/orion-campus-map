@@ -7,11 +7,12 @@ import { PlaceDetailsSheet } from './PlaceDetailsSheet'
 import { EditFacilitySheet } from './EditFacilitySheet'
 import { StateUpdate } from './StateUpdate'
 import { RemoveFacilitySheet } from './RemoveFacilitySheet'
+import { placed } from '../../test/placed'
 
 const building: BuildingData = {
   building: { id: 'demo', code: 'D01', name: 'Demo Hall', entranceFloorId: 'demo-0', shape: [] },
   floors: [{ id: 'demo-0', buildingId: 'demo', name: '0', order: 0, shape: [] }],
-  rooms: [{ id: 'demo-0/D01-001', floorId: 'demo-0', code: 'D01-001', name: 'Study room', kind: 'study', toiletType: null, shape: null, point: [174.7, -36.8], details: 'Quiet study area.' }],
+  rooms: [{ id: 'demo-0/D01-001', floorId: 'demo-0', code: 'D01-001', name: 'Study room', kind: 'study', toiletType: null, ...placed('study'), shape: null, point: [174.7, -36.8], details: 'Quiet study area.' }],
 }
 
 const facility: Facility = {

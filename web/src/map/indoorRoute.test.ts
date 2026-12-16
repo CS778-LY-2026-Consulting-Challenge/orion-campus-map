@@ -3,6 +3,7 @@ import type { LngLat, Shape } from '../shared/types'
 import type { RouteGraph } from './entrances'
 import type { Facility, Room } from '../shared/types'
 import { describeIndoorStep, findIndoorRoute, indoorPaths, landmarksOf, placeChoices, type IndoorEnd, type IndoorRoute } from './indoorRoute'
+import { placed } from '../test/placed'
 
 // A made-up building near 174.76 E, 36.85 S, 40 m by 30 m, with two floors. No University data is stored here.
 const M_LNG = 1 / (111_320 * Math.cos((36.85 * Math.PI) / 180))
@@ -214,7 +215,7 @@ describe('findIndoorRoute between several floors', () => {
 
 describe('landmarksOf', () => {
   const room = (kind: Room['kind'], name: string, code: string | null = null): Room =>
-    ({ id: name, floorId: '900-G', code, name, kind, toiletType: null, shape: box(0, 0, 2, 2), point: at(1, 1), details: null })
+    ({ id: name, floorId: '900-G', code, name, kind, toiletType: null, ...placed(kind, name), shape: box(0, 0, 2, 2), point: at(1, 1), details: null })
   const facility = (type: Facility['type'], quantity: number) => ({ id: type, type, floorId: '900-G', roomId: null, point: at(3, 3), name: 'x', details: null, quantity, version: 1,
     state: { condition: 'unknown', presence: 'unknown', faultyCount: null, updatedAt: null } }) as Facility
 

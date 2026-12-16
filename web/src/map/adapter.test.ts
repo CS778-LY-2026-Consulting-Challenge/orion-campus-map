@@ -35,7 +35,7 @@ const location = (id: string, props: Record<string, unknown>, geometry: unknown 
   geometry,
   properties: {
     name: 'Seminar Room', building: '900', floor: '0', type: 'Teaching spaces', locationType: 'room',
-    externalId: '900-101', description: null, anchor: at(174.76005, -36.84995), ...props,
+    externalId: '900-101', description: null, anchor: at(174.76005, -36.84995), categories: {}, status: 3, ...props,
   },
 })
 
@@ -59,6 +59,8 @@ it('converts one building and its rooms to the shared types, with IDs built from
   expect(data.rooms).toEqual([
     {
       id: '900-1/900-101', floorId: '900-1', code: '900-101', name: 'Seminar Room', kind: 'teaching', toiletType: null,
+      place: { subtype: 'teaching', groups: ['learning'] },
+      source: { name: 'Seminar Room', type: 'Teaching spaces', categories: [] },
       shape: [square(174.76, -36.85)], point: [174.76005, -36.84995], details: 'Opens 8am to 9pm',
     },
     expect.objectContaining({ id: '900-0/source-r-2', floorId: '900-0', code: null, kind: 'stairs', toiletType: null, details: null }),
@@ -415,4 +417,46 @@ it('rejects a routing graph with a path that has no length, or leads to a point 
     const { loadEntrances } = await fresh()
     await expect(loadEntrances('900')).rejects.toThrow('routing graph')
   }
+})
+
+it('gives each room its agreed category, keeping what the source says (#301)', () => {
+  const rooms = toBuildingData(findBuilding([building], '900'), [
+    location('lib', { name: 'General Library', type: 'Library', externalId: '900-201', categories: { 'Things to do': 'Things to do' } }),
+    location('kit', { name: 'Kitchen', type: 'Kitchen', externalId: '900-202' }),
+    location('gym', { name: 'Recreation Centre', type: 'Gyms', externalId: '900-203', categories: { 'Things to do': 'Things to do', 'Student Services': 'Student services' } }),
+    location('shop', { name: 'Campus Store', type: 'General Facility', externalId: '900-204', categories: { Shopping: 'Shopping' } }),
+    location('off', { name: 'Office', type: 'Office Accommodation', externalId: '900-205', categories: { 'Learning spaces': 'Learning spaces' } }),
+  ], '900').rooms
+
+  expect(rooms.map((r) => [r.code, r.place])).toEqual([
+    // A library shows with learning, not with things to do.
+    ['900-201', { subtype: 'library', groups: ['learning'] }],
+    // A kitchen with no category falls back to Student services, not to food.
+    ['900-202', { subtype: 'kitchen', groups: ['services'] }],
+    // Several source categories make one room in several groups.
+    ['900-203', { subtype: 'gym', groups: ['services', 'things-to-do'] }],
+    ['900-204', { subtype: 'retail', groups: ['shopping'] }],
+    // An office is never a destination, whatever its category.
+    ['900-205', null],
+  ])
+  expect(rooms[2].source).toEqual({ name: 'Recreation Centre', type: 'Gyms', categories: ['Things to do', 'Student Services'] })
+})
+
+it('lists only records the source publishes, and names generic ones by their type (#301)', () => {
+  const rooms = toBuildingData(findBuilding([building], '900'), [
+    location('hidden', { name: 'Tutorial Room', externalId: '900-301', status: 1 }),
+    location('wc', { name: 'Nonasgn Rentable', type: 'Accessible', externalId: '900-302', categories: { 'Toilets and Showers': 'Toilets and Showers' } }),
+    location('plain', { name: 'Unclassified Facilities', type: 'Unclassified Facilities', externalId: '900-303', categories: { 'Learning spaces': 'Learning spaces' } }),
+  ], '900').rooms
+
+  // Unpublished: still drawn, never listed.
+  expect(rooms[0]).toMatchObject({ code: '900-301', place: null, name: 'Tutorial Room' })
+  expect(rooms[1]).toMatchObject({ name: 'Toilet', place: { subtype: 'toilet', groups: ['toilets'] }, source: { name: 'Nonasgn Rentable' } })
+  // A category does not rescue a record with only a generic name.
+  expect(rooms[2]).toMatchObject({ name: 'Room', place: null })
+})
+
+it('rejects a location without its categories or publication status', () => {
+  const { categories: _, ...withoutCategories } = location('r', {}).properties
+  expect(() => toBuildingData(findBuilding([building], '900'), [{ ...location('r', {}), properties: withoutCategories }], '900')).toThrow(MapDataError)
 })

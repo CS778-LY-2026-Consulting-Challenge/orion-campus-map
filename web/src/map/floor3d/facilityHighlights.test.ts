@@ -3,13 +3,14 @@ import type { BuildingData, Facility, Shape } from '../../shared/types'
 import { makeFrame } from './frame'
 import { buildScene } from './scene'
 import { facilityHighlights } from './facilityHighlights'
+import { placed } from '../../test/placed'
 
 const point = (x: number, y: number): [number, number] => [x / 100_000, y / 100_000]
 const rectangle = (x: number, y: number, size: number): Shape => [[[point(x, y), point(x + size, y), point(x + size, y + size), point(x, y + size), point(x, y)]]]
 const data: BuildingData = {
   building: { id: 'test', code: 'test', name: 'Test building', shape: rectangle(0, 0, 20), entranceFloorId: 'lower' },
   floors: ['lower', 'upper'].map((id, order) => ({ id, buildingId: 'test', name: String(order), order, shape: rectangle(0, 0, 20) })),
-  rooms: ['lower', 'upper'].map((floorId) => ({ id: `${floorId}-room`, floorId, name: 'Room', code: null, kind: 'other', toiletType: null, shape: rectangle(1, 1, 4), point: point(3, 3), details: null })),
+  rooms: ['lower', 'upper'].map((floorId) => ({ id: `${floorId}-room`, floorId, name: 'Room', code: null, kind: 'other', toiletType: null, ...placed('other'), shape: rectangle(1, 1, 4), point: point(3, 3), details: null })),
 }
 const frame = makeFrame(data.building.shape)
 const scene = buildScene(data, frame)

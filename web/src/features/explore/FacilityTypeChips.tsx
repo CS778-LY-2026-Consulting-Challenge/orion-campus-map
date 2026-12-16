@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../shared/brand'
 import type { FilterChoice } from '../filter/filter'
-import { ALL_FILTER_OPTIONS } from '../filter/filterOptions'
+import { ALL_FILTER_OPTIONS, type FilterOption } from '../filter/filterOptions'
 
 type Props = {
   filter: FilterChoice
@@ -9,7 +9,7 @@ type Props = {
   onAsk: () => void
 }
 
-const COMMON = ['room:study', 'room:toilet', 'facility:water', 'facility:microwave', 'facility:printer'] as const
+const COMMON = ['room:study', 'room:toilets', 'facility:water', 'facility:microwave', 'facility:printer'] as const satisfies readonly FilterOption['id'][]
 const options = [
   ...COMMON.flatMap((key) => ALL_FILTER_OPTIONS.filter((option) => option.id === key)),
   ...ALL_FILTER_OPTIONS.filter((option) => !COMMON.some((key) => key === option.id)),

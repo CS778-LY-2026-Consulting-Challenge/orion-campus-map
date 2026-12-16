@@ -182,6 +182,7 @@
 .app-placeholder > img { display: block; width: 90px; height: 100px; margin: var(--space-3) auto 0; object-fit: contain; }
 .app-placeholder > strong { display: block; color: var(--brand-plum); font: 600 21px var(--font-display); }
 .app-placeholder > p { margin: var(--space-1) auto 0; max-width: 340px; color: var(--ink-muted); font-size: 14px; }
+.app-placeholder > p.app-install-hint { margin-top: var(--space-4); font-size: 13px; }
 .app-placeholder-items {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2);
   margin: var(--space-5) 0 0; padding: 0; list-style: none; text-align: left;

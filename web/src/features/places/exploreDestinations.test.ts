@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest'
 import type { Facility, Room } from '../../shared/types'
 import { availableCategory, combinedCategory, exploreCategories } from './exploreDestinations'
+import { placed } from '../../test/placed'
 
-const room: Room = { id: 'demo/kitchen', floorId: 'demo-0', code: 'D01', name: 'Kitchen', kind: 'food', toiletType: null, shape: null, point: [0, 0], details: null }
+const room: Room = { id: 'demo/kitchen', floorId: 'demo-0', code: 'D01', name: 'Kitchen', kind: 'food', toiletType: null, ...placed('food'), shape: null, point: [0, 0], details: null }
 const facility: Facility = { id: 'microwave', type: 'microwave', floorId: 'demo-0', roomId: room.id, point: [0, 0], name: 'Microwave', details: null, quantity: 8, version: 1, state: { condition: 'unknown', presence: 'unknown', faultyCount: null, updatedAt: null } }
 
 it('counts eight devices as one destination and opens that facility directly', () => {
@@ -64,7 +65,7 @@ it('combines categories at each location, prioritizes places with all choices an
     { ...facility, id: 'hall', roomId: null },
     { ...facility, id: 'other-floor', roomId: null, floorId: 'demo-1' },
   ]
-  const choice = { roomKinds: [], facilityTypes: ['microwave', 'printer'] as const, onlyWorking: false }
+  const choice = { roomCategories: [], facilityTypes: ['microwave', 'printer'] as const, onlyWorking: false }
   const category = combinedCategory(records, [room], floors, { ...choice, facilityTypes: [...choice.facilityTypes] })
   expect(category.locations).toHaveLength(2)
   expect(category.locations[0]).toMatchObject({ hasAll: true, selection: { kind: 'room', id: room.id } })

@@ -4,9 +4,10 @@ import type { IndoorRoute } from '../../map/indoorRoute'
 import type { Floor, Room } from '../../shared/types'
 import { IndoorRouteSheet } from './IndoorRouteSheet'
 import type { IndoorChoice, IndoorRouteView } from './useIndoorRoute'
+import { placed } from '../../test/placed'
 
 // A made-up floor and walk. No University data is stored here.
-const room: Room = { id: '900-2/900-201', floorId: '900-2', code: '900-201', name: 'Study area', kind: 'study', toiletType: null,
+const room: Room = { id: '900-2/900-201', floorId: '900-2', code: '900-201', name: 'Study area', kind: 'study', toiletType: null, ...placed('study'),
   shape: [[[[0, 0], [1, 0], [1, 1], [0, 0]]]], point: [0.5, 0.5], details: null }
 const floors: Floor[] = [0, 1, 2].map((order) => ({ id: `900-${order}`, buildingId: '900', name: `${order}`, order, shape: [] }))
 const walk: IndoorRoute = {

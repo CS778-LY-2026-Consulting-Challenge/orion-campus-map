@@ -1,3 +1,5 @@
+import type { IconName } from './brand'
+import { PLACE_GROUPS, placeGroupLabels } from './placeCategories'
 import type { Room } from './types'
 
 /**
@@ -12,13 +14,33 @@ export function isRestricted(room: Room) {
 
 /** An open study space (see GLOSSARY.md): a designated study room the public can use. */
 export function isOpenStudySpace(room: Room): boolean {
-  return room.kind === 'study' && !isRestricted(room)
+  return room.place?.subtype === 'study' && !isRestricted(room)
     && !/prayer|community|disab|resource room/i.test(`${room.name} ${room.details ?? ''}`)
 }
 
-/** Room categories offered by both the overview and the map filter. */
-export const MAP_ROOM_KINDS = ['study', 'toilet', 'teaching', 'lab', 'food', 'service', 'office', 'lift', 'stairs', 'other'] as const satisfies readonly Room['kind'][]
-
+/** Whether lists, filters and counts offer the room: it has an agreed category (#300) and the public can use it. */
 export function isListedMapRoom(room: Room): boolean {
-  return room.kind === 'study' ? isOpenStudySpace(room) : !isRestricted(room)
+  if (!room.place) return false
+  return room.place.subtype === 'study' ? isOpenStudySpace(room) : !isRestricted(room)
+}
+
+/**
+ * The room categories the overview and the map filter offer: open study
+ * spaces first, as students look for them most, then the seven browse groups.
+ */
+export const MAP_ROOM_CATEGORIES = ['study', ...PLACE_GROUPS] as const
+export type MapRoomCategory = (typeof MAP_ROOM_CATEGORIES)[number]
+
+export const mapRoomCategoryLabels: Record<MapRoomCategory, string> = { study: 'Study space', ...placeGroupLabels }
+
+export const mapRoomCategoryIcons: Record<MapRoomCategory, IconName> = {
+  study: 'study', learning: 'teaching', toilets: 'toilet', food: 'food', services: 'service',
+  'things-to-do': 'star', shopping: 'shopping', parking: 'parking',
+}
+
+/** The categories a listed room is in. A room in several groups is still one room. */
+export function mapRoomCategories(room: Room): MapRoomCategory[] {
+  if (!isListedMapRoom(room) || !room.place) return []
+  const groups: MapRoomCategory[] = room.place.groups
+  return room.place.subtype === 'study' ? ['study', ...groups] : groups
 }

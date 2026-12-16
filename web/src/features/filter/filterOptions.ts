@@ -1,18 +1,19 @@
 // What the filter offers (#160), for the filter sheet and the home screen
-// chips: room kinds from the University's map data, then the facility types
+// chips: room categories from the University's map data (#301), then the facility types
 // students report. The two are kept apart, as they are different things.
-import type { RoomKind, FacilityType } from '../../shared/types'
+import type { FacilityType } from '../../shared/types'
 import type { IconName } from '../../shared/brand'
-import { facilityTypeLabels, roomKindLabels } from '../../shared/placeLabels'
-import { FILTER_FACILITY_TYPES, FILTER_ROOM_KINDS, toggled, type FilterChoice } from './filter'
+import { facilityTypeLabels } from '../../shared/placeLabels'
+import { mapRoomCategoryIcons, mapRoomCategoryLabels, type MapRoomCategory } from '../../shared/placeEligibility'
+import { FILTER_FACILITY_TYPES, FILTER_ROOM_CATEGORIES, toggled, type FilterChoice } from './filter'
 
 /** Option identity includes its source; icon names can be shared across groups. */
-export type FilterOption = { id: `room:${RoomKind}` | `facility:${FacilityType}`; icon: IconName; label: string; chosen: (choice: FilterChoice) => boolean; toggle: (choice: FilterChoice) => FilterChoice }
+export type FilterOption = { id: `room:${MapRoomCategory}` | `facility:${FacilityType}`; icon: IconName; label: string; chosen: (choice: FilterChoice) => boolean; toggle: (choice: FilterChoice) => FilterChoice }
 
-const roomOptions: FilterOption[] = FILTER_ROOM_KINDS.map((kind) => ({
-  id: `room:${kind}`, icon: kind, label: roomKindLabels[kind],
-  chosen: (choice) => choice.roomKinds.includes(kind),
-  toggle: (choice) => ({ ...choice, roomKinds: toggled(FILTER_ROOM_KINDS, choice.roomKinds, kind) }),
+const roomOptions: FilterOption[] = FILTER_ROOM_CATEGORIES.map((category) => ({
+  id: `room:${category}`, icon: mapRoomCategoryIcons[category], label: mapRoomCategoryLabels[category],
+  chosen: (choice) => choice.roomCategories.includes(category),
+  toggle: (choice) => ({ ...choice, roomCategories: toggled(FILTER_ROOM_CATEGORIES, choice.roomCategories, category) }),
 }))
 const facilityOptions: FilterOption[] = FILTER_FACILITY_TYPES.map((type) => ({
   id: `facility:${type}`, icon: type, label: facilityTypeLabels[type],

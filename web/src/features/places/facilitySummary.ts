@@ -1,6 +1,6 @@
 import type { IconName } from '../../shared/brand'
-import { isListedMapRoom, MAP_ROOM_KINDS } from '../../shared/placeEligibility'
-import { facilityTypeLabels, roomKindLabels } from '../../shared/placeLabels'
+import { mapRoomCategories, mapRoomCategoryIcons, mapRoomCategoryLabels, MAP_ROOM_CATEGORIES } from '../../shared/placeEligibility'
+import { facilityTypeLabels } from '../../shared/placeLabels'
 import { facilityTypeSchema, type Facility, type Room } from '../../shared/types'
 import { facilityTypeIcons, markerStateLabels, type MarkerState } from '../../map/floor3d/facilityState'
 
@@ -53,10 +53,10 @@ export function summarizeFacilities(facilities: Facility[]) {
 }
 
 export function summarizeRooms(rooms: Room[]): SummaryCategory[] {
-  return MAP_ROOM_KINDS.map((kind): SummaryCategory => {
-    const matching = rooms.filter((room) => room.kind === kind && isListedMapRoom(room))
+  return MAP_ROOM_CATEGORIES.map((category): SummaryCategory => {
+    const matching = rooms.filter((room) => mapRoomCategories(room).includes(category))
     return {
-      key: kind, group: 'room', label: roomKindLabels[kind], icon: kind,
+      key: category, group: 'room', label: mapRoomCategoryLabels[category], icon: mapRoomCategoryIcons[category],
       ids: matching.map((room) => room.id), members: [], count: matching.length, summary: 'From the University map',
     }
   }).filter(({ count }) => count > 0)
