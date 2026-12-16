@@ -290,3 +290,12 @@ it('tells a student who edits that another change is already waiting', () => {
   const html = renderToStaticMarkup(<EditFacilitySheet {...editProps} facility={{ ...facility, waitingChanges: 1 }} />)
   expect(html).toContain('Another change is already waiting; yours is checked as well.')
 })
+
+it('offers Save on room and facility cards, for Saved places (#341)', () => {
+  const facilityHtml = renderToStaticMarkup(<PlaceDetailsSheet details={resolvePlaceDetails({ kind: 'facility', id: facility.id }, building, [facility])!}
+    building={building.building} onClose={() => {}} />)
+  const roomHtml = renderToStaticMarkup(<PlaceDetailsSheet details={resolvePlaceDetails({ kind: 'room', id: building.rooms[0].id }, building, [])!}
+    building={building.building} onClose={() => {}} />)
+  expect(facilityHtml).toMatch(/class="save-toggle" aria-pressed="false"/)
+  expect(roomHtml).toMatch(/class="save-toggle" aria-pressed="false"/)
+})

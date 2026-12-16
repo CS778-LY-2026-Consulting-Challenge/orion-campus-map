@@ -79,8 +79,11 @@ export function createFeedbackLog(storage: Storage | null = safeStorage(), locks
 
   const load = () => {
     if (!stored) return
+    let text: string | null
+    // Storage that stops answering keeps the marks this page already has.
+    try { text = storage!.getItem(STORAGE_KEY) } catch { stored = false; return }
     try {
-      const parsed = storedSchema.safeParse(JSON.parse(storage!.getItem(STORAGE_KEY) ?? '[]'))
+      const parsed = storedSchema.safeParse(JSON.parse(text ?? '[]'))
       entries = new Map(parsed.success ? parsed.data : [])
     } catch { entries = new Map() }
   }

@@ -7,6 +7,8 @@ import { FacilityTypeChips } from '../features/explore/FacilityTypeChips'
 import { BuildingPanel } from '../features/explore/BuildingPanel'
 import { SearchBar } from '../features/explore/SearchBar'
 import { TeamScreen } from '../features/team/TeamScreen'
+import { SavedPlacesList } from '../features/saved/SavedPlacesList'
+import type { SavedPlace } from '../features/saved/savedPlaces'
 import type { TeamCheck } from '../features/team/useTeamCheck'
 import { DesktopSidebar } from './DesktopSidebar'
 import { MobileNav } from './MobileNav'
@@ -15,7 +17,7 @@ import './app-shell.css'
 
 const placeholderCopy: Record<PlaceholderSection, { title: string; description: string }> = {
   contribute: { title: 'Contribute', description: 'Updates and contributions are coming soon.' },
-  me: { title: 'Me', description: 'Your personal space is coming soon.' },
+  me: { title: 'Me', description: 'More of your personal space is coming soon.' },
   ask: { title: 'Ask Map', description: 'Ask Map is coming soon. You can explore the campus map now.' },
   help: { title: 'Help', description: 'Help and feedback are coming soon.' },
 }
@@ -33,7 +35,6 @@ const previewItems: Partial<Record<PlaceholderSection, { label: string; icon: Ic
   me: [
     { label: 'Sign in', icon: 'me' },
     { label: 'Kiwi news', icon: 'star' },
-    { label: 'Saved places', icon: 'save' },
   ],
 }
 
@@ -69,9 +70,13 @@ type Props = {
   onSearchBuilding: (code: string) => void
   onBrowseFacilities: () => void
   onOpenBuildingPlace: (code: string, selection: NonNullable<MapSelection>, floorId: string, categoryKey: string) => void
+  /** The campus buildings, or null while they load or after they failed to load: saved places are then not checked (#341). */
+  campusBuildings: CampusBuilding[] | null
+  /** Opens a saved place on the map (#341). */
+  onOpenSaved: (place: SavedPlace) => void
 }
 
-export function AppShell({ children, buildings, loading, filter, onChangeFilter, selectedBuilding, has3D, canAdd, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onDirections, routePanel, onAddFacility, pilot, pilotFailed, onOpenRoom, team, teamOpen, onTeamOpen, onSearchBuilding, onBrowseFacilities, onOpenBuildingPlace, guardianHidden, onToggleGuardian }: Props) {
+export function AppShell({ children, buildings, loading, filter, onChangeFilter, selectedBuilding, has3D, canAdd, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onDirections, routePanel, onAddFacility, pilot, pilotFailed, onOpenRoom, team, teamOpen, onTeamOpen, onSearchBuilding, onBrowseFacilities, onOpenBuildingPlace, campusBuildings, onOpenSaved, guardianHidden, onToggleGuardian }: Props) {
   const [chosenSection, setSection] = useState<AppSection | 'ask' | 'help'>('explore')
   const section = teamOpen ? 'team' : chosenSection
   const [choosingBuilding, setChoosingBuilding] = useState(false)
@@ -167,6 +172,7 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
               <button type="button" autoFocus aria-label={`Close ${placeholder.title}`}
                 onClick={() => setSection('explore')}><Icon name="close" size={22} /></button>
             </div>
+            {section === 'me' && <SavedPlacesList buildings={campusBuildings} onOpen={(place) => { setSection('explore'); onOpenSaved(place) }} />}
             <img src={kiwiMascot} alt="" />
             <strong>Coming soon</strong>
             <p>{placeholder.description}</p>
