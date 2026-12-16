@@ -120,3 +120,17 @@ it('keeps marks in memory once storage stops taking writes, so the page cannot t
   expect(await log.claim('f1', 4, 'thanked')).toBe(false)
   expect(log.get('f1', 4)).toEqual({ thanked: true })
 })
+
+it('keeps the marks it has when storage stops answering reads', async () => {
+  const items = new Map<string, string>()
+  let reads = true
+  const flaky = {
+    getItem: (key: string) => { if (!reads) throw new DOMException('Denied', 'SecurityError'); return items.get(key) ?? null },
+    setItem: (key: string, value: string) => { items.set(key, value) },
+  } as Storage
+  const log = createFeedbackLog(flaky)
+  expect(await log.claim('f1', 4, 'thanked')).toBe(true)
+  reads = false
+  expect(await log.claim('f1', 4, 'thanked')).toBe(false)
+  expect(log.get('f1', 4)).toEqual({ thanked: true })
+})

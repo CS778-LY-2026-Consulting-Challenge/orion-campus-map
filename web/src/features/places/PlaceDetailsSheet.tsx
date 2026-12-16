@@ -9,6 +9,7 @@ import type { SaveReport } from './updateChoices'
 import { FacilityCollection, type FacilityCollectionData } from './FacilityCollection'
 import { StateUpdate } from './StateUpdate'
 import { ConfirmReport, SayThanks } from './ReportFeedback'
+import { SaveToggle } from '../saved/SaveToggle'
 import { useReportFeedback, type ReportFeedbackActions } from './useReportFeedback'
 import { reportCounts } from './reportStanding'
 import './place-details.css'
@@ -88,7 +89,10 @@ export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, r
         <div><span className={`place-sheet-eyebrow${repeatsTitle ? ' repeats-title' : ''}`}>{typeLabel}</span><h2 ref={headingRef} tabIndex={-1}>
           {item.name}{details.kind === 'facility' && details.item.quantity > 1 && <span className="place-quantity"> ×{details.item.quantity}</span>}
         </h2></div>
-        <button type="button" className="place-sheet-close" aria-label="Close details" onClick={close}><Icon name="close" size={22} /></button>
+        <div className="place-sheet-heading-actions">
+          <SaveToggle place={{ kind: details.kind, id: item.id, buildingCode: building.code, name: item.name }} />
+          <button type="button" className="place-sheet-close" aria-label="Close details" onClick={close}><Icon name="close" size={22} /></button>
+        </div>
       </header>
       <div className="place-sheet-scroll" role="region" aria-label="Place information" tabIndex={details.kind === 'room' ? 0 : undefined}>
         <PlaceCardContent details={details} building={building} typeLabel={typeLabel} expanded={expanded} />
