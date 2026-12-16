@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 import type { Me } from '../../api/account'
 import { isInAppBrowser } from './inAppBrowser'
 import type { SignInResult } from './signInReturn'
+// Google's "G" from its pre-approved sign-in assets, unchanged: only the button around it is cropped away.
+// https://developers.google.com/identity/branding-guidelines
+import googleG from './google-g.svg'
 import { useAccount, type AccountBusy, type AccountNote, type AccountStatus } from './useAccount'
 import './account.css'
 
@@ -75,8 +78,9 @@ export function AccountPanel({ status, note, busy, openElsewhere, onRetry, onSig
               <span role="status">{copied === true ? 'Link copied.' : copied === false ? 'Copy the address above by hand.' : ''}</span>
             </div>
           ) : (
-            <button type="button" className="account-primary" disabled={busy !== null} onClick={onSignIn}>
-              {busy === 'waking' ? 'Getting ready…' : 'Continue with Google'}
+            <button type="button" className="account-google" disabled={busy !== null} onClick={onSignIn}>
+              <img className="account-google-logo" src={googleG} alt="" width={20} height={20} />
+              <span>{busy === 'waking' ? 'Getting ready…' : 'Continue with Google'}</span>
             </button>
           )}
         </>

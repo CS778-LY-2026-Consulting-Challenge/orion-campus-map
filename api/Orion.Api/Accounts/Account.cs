@@ -2,7 +2,7 @@ namespace Orion.Api.Accounts;
 
 // Optional accounts (ADR 0003, design in docs/design/2026-12-15-sign-in-and-roles.md).
 // An account holds the company's account number, a role and dates. Never a
-// name, email address or photo from Google or Microsoft (L-AC09).
+// name, email address or photo from Google (L-AC09).
 
 /// <summary>Someone who signed in. Everyone who signs in is a Member until an Admin invites them (#326).</summary>
 public class Account
@@ -19,7 +19,7 @@ public class Account
 /// <summary>A way to sign in to an account: a company and the account number it gives for the person.</summary>
 public class SignInMethod
 {
-    /// <summary>google, or microsoft once it is registered.</summary>
+    /// <summary>google: the only way to sign in (#323).</summary>
     public required string Provider { get; set; }
     /// <summary>The company's account number for the person (Google's <c>sub</c>).</summary>
     public required string Subject { get; set; }

@@ -171,7 +171,7 @@ public partial class FacilityTests
     }
 
     [Fact]
-    public async Task Only_Google_is_offered_until_Microsoft_is_registered()
+    public async Task Only_Google_is_offered()
     {
         var start = await Browser().GetAsync("/api/auth/microsoft/start?returnTo=%2F");
 
