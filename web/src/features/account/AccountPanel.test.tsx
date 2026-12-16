@@ -19,7 +19,7 @@ it('says accounts are optional, and what we keep, before the person continues', 
 it('offers Google only, with its logo on the button', () => {
   const html = panel({ phase: 'signed-out' })
 
-  expect(html).toMatch(/<button[^>]*class="account-google"[^>]*><svg[^>]*aria-hidden="true"[^>]*>.*<\/svg><span>Continue with Google<\/span><\/button>/)
+  expect(html).toMatch(/<button[^>]*class="account-google"[^>]*><img class="account-google-logo" src="[^"]*google-g\.svg" alt=""[^>]*\/><span>Continue with Google<\/span><\/button>/)
   expect(html).not.toContain('Microsoft')
 })
 

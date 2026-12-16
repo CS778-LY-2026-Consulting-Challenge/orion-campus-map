@@ -11,12 +11,18 @@
 .account-panel .account-keep { color: var(--ink-muted); font-size: 13px; }
 .account-panel a { color: var(--primary); font-weight: 700; }
 .account-panel button { min-height: var(--tap-min); padding: 10px 16px; border-radius: 12px; font: inherit; font-weight: 800; }
-/* Google's light sign-in button: white, a grey outline, dark text and the full-colour "G". */
-.account-google {
-  display: inline-flex; align-items: center; justify-content: center; gap: 12px;
-  border: 1px solid #747775; background: #fff; color: #1f1f1f;
+/*
+ * Google's light sign-in button (https://developers.google.com/identity/branding-guidelines):
+ * white, a 1 px #747775 outline, #1f1f1f text in Google Sans Medium 14/20, and the "G"
+ * with 12 px before it, 10 px after it and 12 px after the label. Google Sans loads from
+ * Google Fonts with the app's other fonts (theme/tokens.css), only once this button shows.
+ */
+.account-panel .account-google {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 0 12px; border: 1px solid #747775; background: #fff; color: #1f1f1f;
+  font: 500 14px/20px 'Google Sans', Roboto, Arial, sans-serif; letter-spacing: 0.25px;
 }
-.account-google-logo { flex: none; }
+.account-google-logo { flex: none; display: block; }
 .account-secondary { border: 1px solid var(--divider); background: var(--surface-sheet); color: var(--primary); }
 .account-danger { border: 0; background: var(--brand-plum); color: var(--on-primary); }
 .account-quiet { border: 0; background: transparent; color: var(--ink-muted); text-decoration: underline; }
