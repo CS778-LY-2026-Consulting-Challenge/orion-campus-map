@@ -40,7 +40,7 @@ export function useFacilitySubmission({ building, onSaved, onLockChange }: Optio
     try {
       const checked = submission.input.initialState.condition !== 'unknown'
       const saved = await addFacility(submission.input, submission.requestId, checked ? { id: submission.id, reportKey: reportKey(submission.id, 1) } : undefined)
-      if (saved.state.reportVersion != null) feedbackLog().mark(saved.id, saved.state.reportVersion, 'own')
+      if (saved.state.reportVersion != null) await feedbackLog().mark(saved.id, saved.state.reportVersion, 'own')
       onSaved(saved)
     } catch (cause) {
       if (!(cause instanceof ApiError)) {

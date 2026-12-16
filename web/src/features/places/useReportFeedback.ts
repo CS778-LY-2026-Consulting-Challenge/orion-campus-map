@@ -44,14 +44,16 @@ export function useReportFeedback(facility: Facility | null, actions: ReportFeed
   const count = useRef(actions?.count)
   useEffect(() => { count.current = actions?.count })
   useEffect(() => {
-    if (reportVersion === null || own || !log.claim(facilityId, reportVersion, 'seen')) return
-    count.current?.(reportVersion, 'seen').catch((error: unknown) => { if (!(error instanceof ApiError)) throw error })
+    if (reportVersion === null || own) return
+    void log.claim(facilityId, reportVersion, 'seen').then((claimed) => {
+      if (claimed) return count.current?.(reportVersion, 'seen').catch((error: unknown) => { if (!(error instanceof ApiError)) throw error })
+    })
   }, [facilityId, reportVersion, own, log])
 
   /** Acts on a failure; returns the step to show, or null when there is none. */
   const settle = (version: number, outcome: FeedbackOutcome): FeedbackStep | null => {
     if (outcome.kind === 'replaced') { setReplaced(version); actions?.reload(); return null }
-    if (outcome.kind === 'own') { log.mark(facilityId, version, 'own'); return null }
+    if (outcome.kind === 'own') { void log.mark(facilityId, version, 'own'); return null }
     if (outcome.kind === 'unknown') return { phase: 'unknown' }
     return { phase: 'failed', reason: outcome.reason, retry: outcome.retry }
   }
@@ -69,22 +71,23 @@ export function useReportFeedback(facility: Facility | null, actions: ReportFeed
       if (step) setConfirmStep({ version, step })
       return
     }
-    log.mark(facilityId, version, 'confirmed')
+    await log.mark(facilityId, version, 'confirmed')
     setConfirmStep(null)
     setReplaced(null)
   }
 
   // A thanks is claimed before it is sent, so a lost answer or another tab cannot send it twice.
   const thank = async () => {
-    if (reportVersion === null || !actions || !log.claim(facilityId, reportVersion, 'thanked')) return
+    if (reportVersion === null || !actions) return
     const version = reportVersion
+    if (!await log.claim(facilityId, version, 'thanked')) return
     setThanksStep({ version, step: { phase: 'saving' } })
     try {
       await actions.count(version, 'thanks')
     } catch (error) {
       setThanksStep(null)
       const outcome = error instanceof ApiError ? thanksOutcome(error) : null
-      if (outcome?.kind !== 'unknown') log.unmark(facilityId, version, 'thanked')
+      if (outcome?.kind !== 'unknown') await log.unmark(facilityId, version, 'thanked')
       if (!outcome) throw error
       const step = settle(version, outcome)
       if (step) setThanksStep({ version, step })

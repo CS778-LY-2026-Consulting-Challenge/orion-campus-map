@@ -181,6 +181,7 @@ Seen and thanks for the shown report (#297). `reportVersion` is `state.reportVer
 - Answers 204. 404 when the facility does not exist or was removed. 412 when the card shows an older report, or nobody has reported: the app ignores the failure, so a count never blocks the card.
 - The facility's `version` does not change.
 - They have their own rate limit, `CountsPerMinute` (300 a minute per address), so opening cards never uses up the writes of everyone on campus Wi-Fi.
+- **The browser's record is bounded.** The web app keeps what it did for each report (own, confirmed, thanked, seen) in local storage, at most 2,000 reports. Past that, it forgets replaced reports first, then reports it only saw, so a browser that opened more than 2,000 current reports can count one as seen again. A thanks is claimed under a browser-wide Web Lock before it is sent, so two tabs cannot both send it; pages served without HTTPS or localhost have no Web Locks, and there only tabs acting at the very same moment could.
 - `state.seen` and `state.thanks` are the totals of the shown report; a new report starts them at 0. The totals of every report are kept in `ReportCounts`, with its confirmations, so a contributor can see later what their report did (#298).
 
 ### `PATCH /api/facilities/{id}?waits=true` — edit information

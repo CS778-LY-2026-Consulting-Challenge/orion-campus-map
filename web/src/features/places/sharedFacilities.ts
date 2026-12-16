@@ -131,10 +131,12 @@ export function useSharedFacilities(buildingId: string | null) {
 
   /** A report starts a new report at the next version; this phone's key for it means the phone cannot confirm it (#296). */
   const updateState = useCallback((facilityId: string, version: number, change: StateChange, requestId: string) =>
-    send(() => updateFacilityState(facilityId, version, change, requestId, reportKey(facilityId, version + 1)), (list, saved) => {
-      if (saved.state.reportVersion != null) feedbackLog().mark(saved.id, saved.state.reportVersion, 'own')
-      list.acceptChange(saved)
-    }), [send])
+    send(async () => {
+      const saved = await updateFacilityState(facilityId, version, change, requestId, reportKey(facilityId, version + 1))
+      // Marked before the card shows it, so this phone never sees Confirm on its own report.
+      if (saved.state.reportVersion != null) await feedbackLog().mark(saved.id, saved.state.reportVersion, 'own')
+      return saved
+    }, (list, saved) => list.acceptChange(saved)), [send])
 
   /** "Still right?" for the shown report (#296). A newer report (412) loads the list again. */
   const confirm = useCallback((facilityId: string, reportVersion: number) =>

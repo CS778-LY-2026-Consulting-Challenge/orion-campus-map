@@ -19,22 +19,22 @@ it('starts a new report with nothing done', () => {
   expect(log.get('f1', 5)).toEqual({})
 })
 
-it('lets an action be claimed once, and again only after a claim the server did not count is taken back', () => {
+it('lets an action be claimed once, and again only after a claim the server did not count is taken back', async () => {
   const log = createFeedbackLog(memoryStorage())
-  expect(log.claim('f1', 4, 'thanked')).toBe(true)
-  expect(log.claim('f1', 4, 'thanked')).toBe(false)
+  expect(await log.claim('f1', 4, 'thanked')).toBe(true)
+  expect(await log.claim('f1', 4, 'thanked')).toBe(false)
   log.unmark('f1', 4, 'thanked')
-  expect(log.claim('f1', 4, 'thanked')).toBe(true)
+  expect(await log.claim('f1', 4, 'thanked')).toBe(true)
 })
 
-it('shares claims between tabs already open, so another tab cannot thank or count the same report again', () => {
+it('shares claims between tabs already open, so another tab cannot thank or count the same report again', async () => {
   const storage = memoryStorage()
   const tabA = createFeedbackLog(storage)
   const tabB = createFeedbackLog(storage)
-  expect(tabA.claim('f1', 4, 'thanked')).toBe(true)
-  expect(tabB.claim('f1', 4, 'thanked')).toBe(false)
-  expect(tabB.claim('f1', 4, 'seen')).toBe(true)
-  expect(tabA.claim('f1', 4, 'seen')).toBe(false)
+  expect(await tabA.claim('f1', 4, 'thanked')).toBe(true)
+  expect(await tabB.claim('f1', 4, 'thanked')).toBe(false)
+  expect(await tabB.claim('f1', 4, 'seen')).toBe(true)
+  expect(await tabA.claim('f1', 4, 'seen')).toBe(false)
 })
 
 it("adds to another tab's marks instead of overwriting them", () => {
@@ -79,9 +79,44 @@ it('ignores a stored list it cannot read', () => {
   expect(createFeedbackLog(storage).get('f1', 4)).toEqual({})
 })
 
-it('still works for the page when storage is blocked', () => {
+it('still works for the page when storage is blocked', async () => {
   const log = createFeedbackLog(null)
   log.mark('f1', 4, 'own')
   expect(log.get('f1', 4)).toEqual({ own: true })
-  expect(log.claim('f1', 4, 'own')).toBe(false)
+  expect(await log.claim('f1', 4, 'own')).toBe(false)
+})
+
+/** Web Locks as a browser gives them: one holder at a time, the rest wait in turn. */
+function fakeLocks() {
+  let queue: Promise<unknown> = Promise.resolve()
+  return { request: (_name: string, callback: () => unknown) => (queue = queue.then(async () => { await null; return callback() })) }
+}
+
+it('lets only one of two tabs claim a thanks when they claim at the same moment', async () => {
+  const storage = memoryStorage()
+  const locks = fakeLocks()
+  const tabA = createFeedbackLog(storage, locks)
+  const tabB = createFeedbackLog(storage, locks)
+  const claims = await Promise.all([tabA.claim('f1', 4, 'thanked'), tabB.claim('f1', 4, 'thanked')])
+  expect(claims.filter(Boolean)).toHaveLength(1)
+})
+
+it("never lets another tab's write slip between a claim's read and its write", async () => {
+  const storage = memoryStorage()
+  const locks = fakeLocks()
+  const tabA = createFeedbackLog(storage, locks)
+  const tabB = createFeedbackLog(storage, locks)
+  // Tab B's claim starts while tab A's is waiting for the lock: it must wait too and then see A's mark.
+  const first = tabA.claim('f1', 4, 'thanked')
+  const second = tabB.claim('f1', 4, 'thanked')
+  expect([await first, await second]).toEqual([true, false])
+})
+
+it('keeps marks in memory once storage stops taking writes, so the page cannot thank twice', async () => {
+  const items = new Map<string, string>()
+  const full = { getItem: (key: string) => items.get(key) ?? null, setItem: () => { throw new DOMException('Full', 'QuotaExceededError') } } as unknown as Storage
+  const log = createFeedbackLog(full)
+  expect(await log.claim('f1', 4, 'thanked')).toBe(true)
+  expect(await log.claim('f1', 4, 'thanked')).toBe(false)
+  expect(log.get('f1', 4)).toEqual({ thanked: true })
 })

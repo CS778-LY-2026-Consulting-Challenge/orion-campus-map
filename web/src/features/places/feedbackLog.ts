@@ -11,8 +11,13 @@ export type FeedbackDone = { own?: true; confirmed?: true; thanked?: true; seen?
 export type FeedbackAction = keyof FeedbackDone
 
 const STORAGE_KEY = 'orion.reportFeedback'
-/** Reports kept at most. Past this, obsolete reports go first, then ones only seen, then the oldest. */
-export const MAX_REPORTS = 500
+/**
+ * Reports kept at most, about 150 KB. Past this, reports a newer one replaced
+ * go first, then ones only seen, then the oldest: so a browser that opened
+ * more than this many current reports can count one of them as seen again.
+ * Seen totals are not trusted (ADR 0002), so this bounded history is a known limit.
+ */
+export const MAX_REPORTS = 2000
 
 const doneSchema = z.object({ own: z.literal(true), confirmed: z.literal(true), thanked: z.literal(true), seen: z.literal(true) }).partial()
 const storedSchema = z.array(z.tuple([z.string(), doneSchema]))
@@ -47,33 +52,59 @@ function prune(entries: Map<string, FeedbackDone>) {
   }
 }
 
+/** The part of the Web Locks API the log uses, so tests can pass their own. */
+export type Locks = { request: (name: string, callback: () => unknown) => Promise<unknown> }
+
+const LOCK_NAME = 'orion.reportFeedback'
+
+/** The browser's Web Locks, or null where they are missing (pages not on HTTPS or localhost). */
+function browserLocks(): Locks | null {
+  return typeof navigator !== 'undefined' && navigator.locks ? navigator.locks : null
+}
+
 /**
- * A log shared through storage. Every change reads storage first and writes
- * back at once, so two tabs add to one log instead of overwriting each other.
- * Where storage is blocked it lasts until the page closes.
+ * A log shared through storage. Every change runs under one Web Lock for the
+ * whole browser, and reads storage, changes it and writes it back inside that
+ * lock: two tabs claiming the same thanks at once queue, and only the first
+ * succeeds. Where locks are missing, changes still re-read storage first, so
+ * only tabs acting at the very same moment can both succeed. When storage
+ * cannot be read or written, the log carries on in this page's memory.
  */
-export function createFeedbackLog(storage: Storage | null = safeStorage()) {
+export function createFeedbackLog(storage: Storage | null = safeStorage(), locks: Locks | null = browserLocks()) {
   let entries = new Map<string, FeedbackDone>()
   let version = 0
+  // Once a write fails, storage would hand back older marks: keep to memory from then on.
+  let stored = storage !== null
   const listeners = new Set<() => void>()
 
   const load = () => {
-    if (!storage) return
+    if (!stored) return
     try {
-      const parsed = storedSchema.safeParse(JSON.parse(storage.getItem(STORAGE_KEY) ?? '[]'))
+      const parsed = storedSchema.safeParse(JSON.parse(storage!.getItem(STORAGE_KEY) ?? '[]'))
       entries = new Map(parsed.success ? parsed.data : [])
     } catch { entries = new Map() }
   }
   const save = () => {
     prune(entries)
-    try { storage?.setItem(STORAGE_KEY, JSON.stringify([...entries])) } catch { /* kept for this page only */ }
+    if (stored) {
+      try { storage!.setItem(STORAGE_KEY, JSON.stringify([...entries])) } catch { stored = false }
+    }
     changed()
   }
   const changed = () => { version += 1; listeners.forEach((listener) => listener()) }
-  const mark = (facilityId: string, reportVersion: number, action: FeedbackAction) => {
+  /** Runs a change of the log under the browser-wide lock, where there is one. */
+  const locked = async <T,>(change: () => T): Promise<T> => {
+    if (!locks) return change()
+    let result!: T
+    await locks.request(LOCK_NAME, () => { result = change() })
+    return result
+  }
+  const set = (facilityId: string, reportVersion: number, action: FeedbackAction, on: boolean) => {
     load()
     const id = reportId(facilityId, reportVersion)
-    const done = { ...entries.get(id), [action]: true as const }
+    const done = { ...entries.get(id) }
+    if (on) done[action] = true
+    else delete done[action]
     entries.delete(id)
     entries.set(id, done)
     save()
@@ -84,26 +115,22 @@ export function createFeedbackLog(storage: Storage | null = safeStorage()) {
     get(facilityId: string, reportVersion: number): FeedbackDone {
       return entries.get(reportId(facilityId, reportVersion)) ?? {}
     },
-    mark,
+    /** Records what this browser did, such as making or confirming a report. */
+    mark: (facilityId: string, reportVersion: number, action: FeedbackAction) =>
+      locked(() => set(facilityId, reportVersion, action, true)),
     /**
      * Marks an action before it is sent, unless this browser already did it,
      * in this tab or another. True when this call may send it.
      */
-    claim(facilityId: string, reportVersion: number, action: FeedbackAction): boolean {
+    claim: (facilityId: string, reportVersion: number, action: FeedbackAction) => locked(() => {
       load()
       if (entries.get(reportId(facilityId, reportVersion))?.[action]) { changed(); return false }
-      mark(facilityId, reportVersion, action)
+      set(facilityId, reportVersion, action, true)
       return true
-    },
+    }),
     /** Takes back a claim that the server certainly did not count, so it can be sent again. */
-    unmark(facilityId: string, reportVersion: number, action: FeedbackAction) {
-      load()
-      const id = reportId(facilityId, reportVersion)
-      const rest = { ...entries.get(id) }
-      delete rest[action]
-      entries.set(id, rest)
-      save()
-    },
+    unmark: (facilityId: string, reportVersion: number, action: FeedbackAction) =>
+      locked(() => set(facilityId, reportVersion, action, false)),
     /** Reads storage again, after another tab changed it. */
     sync() { load(); changed() },
     subscribe(listener: () => void) {
