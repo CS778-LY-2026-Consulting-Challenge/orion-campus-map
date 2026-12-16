@@ -54,7 +54,8 @@ function App() {
   const [pilot, setPilot] = useState<BuildingData | null>(null)
   const [pilotFailed, setPilotFailed] = useState(false)
   // A room found by search, opened once its building has loaded.
-  const pendingRoom = useRef<string | null>(null)
+  // A room or facility to open once its building has loaded: one found by search (#159) or saved (#341).
+  const pendingPlace = useRef<NonNullable<MapSelection> | null>(null)
   // The team's check of waiting changes (#306). Opening or closing its screen counts as having seen what arrived.
   const team = useTeamCheck(pilot?.building.id ?? null)
   const { clearArrived } = team
@@ -204,10 +205,10 @@ function App() {
         setPilot(data)
         setPilotFailed(false)
       }
-      // A room found by search (#159) opens on its floor, selected, with its card.
-      const roomId = pendingRoom.current
-      pendingRoom.current = null
-      if (roomId !== null) setPlace({ selection: { kind: 'room', id: roomId }, showDetails: true })
+      // A room found by search (#159), or a saved place (#341), opens on its floor, selected, with its card.
+      const selection = pendingPlace.current
+      pendingPlace.current = null
+      if (selection !== null) setPlace({ selection, showDetails: true })
     }, () => {
       if (!controller.signal.aborted) setBuildingError(true)
     })
@@ -236,7 +237,7 @@ function App() {
     setExploreReturn(null)
     setExploreCategoryKey(null)
     exploreScroll.current = 0
-    pendingRoom.current = null
+    pendingPlace.current = null
     setReturnRoom(null)
     setCategoryHighlights([])
     setRequestedFloorId(null)
@@ -289,7 +290,7 @@ function App() {
     <>
       {entryStage !== 'visible' && (
         <div className="campus-stage" inert={open !== null}>
-          <AppShell guardianHidden={hideGuardian} onToggleGuardian={toggleGuardian} buildings={campus?.buildings ?? []} loading={!campus && !campusError}
+          <AppShell guardianHidden={hideGuardian} onToggleGuardian={toggleGuardian} buildings={campus?.buildings ?? []} loading={!campus && !campusError} campusBuildings={campus?.buildings ?? null}
             filter={filter} onChangeFilter={setFilter}
             selectedBuilding={selectedBuilding} has3D={selectedBuildingCode !== null && BUILDINGS_IN_3D.has(selectedBuildingCode)}
             canAdd={selectedBuildingCode !== null && BUILDINGS_TAKING_ADDITIONS.has(selectedBuildingCode)}
@@ -334,8 +335,21 @@ function App() {
             onLeaveForSignIn={() => rememberPlace({ view: mapRef.current?.getView() ?? view, selectedBuilding: selectedBuildingCode, filter })}
             onOpenRoom={(roomId) => {
               clearExploreContext()
-              pendingRoom.current = roomId
+              pendingPlace.current = { kind: 'room', id: roomId }
               openBuilding3D(PILOT_BUILDING_CODE)
+            }}
+            onOpenSaved={(saved) => {
+              if (saved.kind === 'building') {
+                if (open !== null) close3D()
+                selectBuilding(saved.id)
+                mapRef.current?.focusBuilding(saved.id)
+                return
+              }
+              clearExploreContext()
+              const selection = { kind: saved.kind, id: saved.id }
+              if (open === saved.buildingCode) { openExplorePlace(selection); return }
+              pendingPlace.current = selection
+              openBuilding3D(saved.buildingCode)
             }}>
             {campusError ? (
               <p role="alert" className="app-message">The campus map could not be loaded. Check your connection and reload the page.</p>
