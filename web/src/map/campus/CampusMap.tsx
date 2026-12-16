@@ -199,8 +199,8 @@ export function CampusMap({ ref, buildings, campuses, view, selectedCode, buildi
       zoom: view.zoom,
       bearing: view.bearing,
       pitch: view.pitch,
-      // Zoomed right out, the whole globe fits the screen with a margin, as in Apple Maps, wherever
-      // it is turned: MapLibre's own minimum zoom would leave it bigger away from the equator.
+      // Zoomed right out, the whole globe fits the screen with a margin, wherever it is
+      // turned: MapLibre's own minimum zoom would leave it bigger away from the equator.
       minZoom: 0,
       transformConstrain: (lngLat, zoom) => {
         const lat = Math.max(-MERCATOR_EDGE, Math.min(MERCATOR_EDGE, lngLat.lat))

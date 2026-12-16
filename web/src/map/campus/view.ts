@@ -9,13 +9,13 @@ export const START_VIEW: CampusView = { center: [174.7697, -36.8517], zoom: 16, 
 /** Building tags have zero opacity at this zoom and fade in above it. */
 export const BUILDING_CODES_FROM = 14.5
 
-/** How much of the screen's shorter side the whole globe fills, zoomed right out: Apple Maps leaves a margin round it. */
+/** How much of the screen's shorter side the whole globe fills, zoomed right out, leaving a margin round it. */
 const GLOBE_FILLS = 0.86
 /** MapLibre's camera: its vertical field of view, in radians. */
 const FIELD_OF_VIEW = 0.6435011087932844
 
 /**
- * The zoom at which the whole globe just fits the map with a margin round it, as in Apple Maps,
+ * The zoom at which the whole globe just fits the map with a margin round it,
  * when the map is looking at the equator: on a phone it fits the width, on a computer the height.
  *
  * MapLibre's camera is 0.5 / tan(fov / 2) heights from the globe's surface, so the globe is
