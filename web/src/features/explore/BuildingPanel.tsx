@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { SaveToggle } from '../saved/SaveToggle'
 import type { CampusBuilding } from '../../map/adapter'
 import { useSharedFacilities } from '../places/sharedFacilities'
 import type { BuildingData, MapSelection } from '../../shared/types'
@@ -53,7 +54,8 @@ export function BuildingPanel({ building, buildingData, has3D, choice, onChoiceC
           <span className="app-building-eyebrow">Building · {building.code}</span>
           <h2 ref={headingRef} tabIndex={-1}>{building.name}</h2>
         </div>
-        <div className="building-heading-actions"><BuildingInformation code={building.code} />
+        <div className="building-heading-actions"><SaveToggle place={{ kind: 'building', id: building.code, buildingCode: building.code, name: building.name }} />
+        <BuildingInformation code={building.code} />
         <button type="button" className="app-building-close" aria-label="Close building details" onClick={onClose}>
           <Icon name="close" size={22} />
         </button></div>
