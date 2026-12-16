@@ -10,7 +10,7 @@ Related: [Pain points and solutions](Orion_Pain_Points_and_Solutions_Prioritised
 
 - **Repairs run through Campus Environment.** The University's "maintenance request" link opens Maximo, its maintenance system, behind University sign-in. Contractors do much of the work.
 - **Staff have a clear routine; students do not.** Faculty of Science staff raise jobs on SuperUoA or through a coordinator, and expect most repairs within a week.
-- **Students cannot open either staff route.** A student account could not open the maintenance request form or SuperUoA. A student's report reaches repair only if a staff member passes it on.
+- **We found no direct route for students.** A team member's student account could not open the maintenance request form or SuperUoA. Whether front desks or other staff pass student reports on is a question for the interviews.
 - **We found no page that tells students how to report a broken facility.** Students get separate routes for printing, safety and general questions.
 - **Large equipment is checked or monitored. For small items we found no such check.** Microwaves, sockets and water fountains probably depend on somebody reporting them. This is our inference, to test in interviews.
 - **Students describe faults that last or come back:** kitchen equipment, the General Library lift, printers and sockets. On Reddit, students describe a desk broken for 4 weeks and a door broken for 3 months.
@@ -50,11 +50,11 @@ A two-page faculty guide from June 2024 sets out the staff routine [24] **[Read]
 | Still affecting staff or students | Contact the facilities coordinator with the request number, then the Facilities and Services Manager |
 | Fault comes back after repair | Raise a new job, say when it happened before, and add the old request number |
 
-SuperUoA is the Staff Service Centre's request portal. The guide's screenshot says questions it cannot answer are passed to the right service provider. The page redirects to University sign-in, and a student account cannot open it **[Checked]**. The guide is written for staff.
+SuperUoA is the Staff Service Centre's request portal. The guide's screenshot says questions it cannot answer are passed to the right service provider. The page redirects to University sign-in, and a team member's student account could not open it **[Checked]**. The guide is written for staff.
 
 Page 2 of the guide lists the faculty's three facilities coordinators, the buildings and floors each covers, and the Facilities and Services Manager. These are the first people to interview.
 
-**For Orion:** the University does not link a repeat fault to the old one unless the reporter adds the number. A fault history on the facility card would show repeat faults that are otherwise hard to see **[Inference]**.
+**For Orion:** the University does not link a repeat fault to the old one unless the reporter adds the number. A history of Orion's own reports and confirmations on the facility card could make repeat faults easier to see **[Inference]**. Orion cannot see University request numbers, so whether this helps staff is a question for the interviews.
 
 ## How faults are found
 
@@ -75,12 +75,12 @@ None of the first three would clearly notice one broken microwave, socket or wat
 | Injury, incident or hazard | QR codes on "See Something, Say Something" posters and campus screens, announced for August 2026 | [9] **[Read]**, start date [10] **[Summary]** |
 | Trapped in a lift, or an emergency | Lift emergency button, or University Security, open 24 hours | [11], [12] **[Read]** |
 | General question | Ask a question form, or a Student Hub | [12] **[Read]** |
-| Dripping tap or running toilet | Maintenance request. A student account cannot open it. | [1] **[Read]**, access **[Checked]** |
+| Dripping tap or running toilet | Maintenance request. A team member's student account could not open it. | [1] **[Read]**, access **[Checked]** |
 | Broken microwave, socket or water fountain | **No specific route found** | |
 
-The safety page says that property damage and maintenance need a maintenance request, not a safety report [9]. A student who scans the poster about a broken microwave may therefore be using the wrong channel **[Inference]**.
+The safety page says that property damage and maintenance need a maintenance request [9], and it asks students to report hazards with the QR codes. A fault can be both. A microwave that simply doesn't heat is a maintenance fault, but one that sparks, smokes or leaks is also a hazard and belongs on the safety route **[Inference]**.
 
-Students have no direct route into the repair system. They can only tell a staff member, a front desk or their faculty, and hope it is passed on **[Inference]**. The interviews should test whether that happens.
+We found no direct route for students into the repair system. Students may tell a staff member, a front desk or their faculty. Whether those reports reach repair, and whether there are other routes, are questions for the interviews.
 
 ## What students say
 
@@ -120,14 +120,14 @@ Snap Send Solve also shows up to three possible matches before it accepts a new 
 
 ## What this means for repair alerts
 
-1. **The gap is real.** The University has a repair system, but students cannot open it. They also cannot see whether a fault is already known.
-2. **Do not copy the safety QR reports.** Orion should send hazards and emergencies to the University's own routes.
-3. **Show a route students can actually use**, for example the Student IT Hub for printers. Do not send students to the maintenance request form or SuperUoA, because they cannot open them.
+1. **The gap is real.** The University has a repair system, but we found no direct route for students into it. Students also cannot see whether a fault is already known.
+2. **Keep the safety route.** Hazards, such as an appliance that sparks or leaks, and emergencies belong on the University's QR codes or with Security. Orion should say so when someone reports a fault, not replace those routes.
+3. **Show a route students can actually use**, for example the Student IT Hub for printers. Do not send students to the maintenance request form or SuperUoA, because a student account could not open them.
 4. **Record what a repair request needs:** building, floor, room code, what is wrong and when it was last confirmed. Edinburgh asks for the exact location and a short description [19].
-5. **Keep a fault history on each facility.** The University logs a repeat fault as a new job [24], so a visible history could show the problem and give staff the old request number.
+5. **Keep a fault history on each facility.** It would show Orion's own reports and confirmations, not University request numbers, which Orion cannot see. The University logs a repeat fault as a new job [24], so ask staff whether such a history would help them, and how.
 6. **Say plainly that Orion has not told the University.** Suggested text: "Reported on Orion only. The University has not been told."
 
-This supports the **change** option so far: tell students and Volunteers about confirmed faults, and point to the official route. Interviews could still change it.
+This supports the **change** option so far: tell students and Volunteers about confirmed faults, and point to a route students can use. Whether anyone would act on alerts is still open, and interviews could change the recommendation.
 
 ## Still unknown
 
@@ -139,6 +139,8 @@ This supports the **change** option so far: tell students and Volunteers about c
 | Who reports most faults: cleaners, security, staff or students? | Same interviews |
 | How long do repairs take, and is the reporter told? | Same interviews |
 | Would staff open a list from Orion? | Same interviews |
+| What evidence would make staff want an alert, and who would receive it and act on it? | Same interviews |
+| Should building staff be able to approve map changes? (from #313) | Same interviews |
 | How common are these problems for students? | Student interviews or a short survey |
 
 ## Next step
