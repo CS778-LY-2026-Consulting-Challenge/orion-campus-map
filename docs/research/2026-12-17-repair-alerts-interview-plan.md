@@ -12,31 +12,33 @@ Find out how staff learn about broken everyday facilities, such as microwaves, s
 
 The desk research could not answer these questions. Its findings and sources are in the repair routine research note.
 
+**What we know so far:** students cannot open the maintenance request form or SuperUoA, which are the staff routes into repair. A student's report reaches repair only if someone on staff passes it on. These interviews test whether that happens.
+
 ## Questions to answer
 
 1. How do staff first hear about a broken everyday facility: from students, from staff, from cleaners or security, or from their own checks?
 2. Does anyone check these facilities regularly?
-3. When a student tells the Student Hub or Student IT Hub, does the report reach the facilities team?
+3. Students cannot raise a repair request themselves. When a student tells a front desk, the Student Hub or the Student IT Hub, does the report reach the facilities team?
 4. How long do these repairs take, and is the reporter told?
 5. Would staff use a list of faults that two students have confirmed? What would make them trust or ignore it?
 6. What should Orion tell students, so that nobody thinks a repair was requested?
 
 ## Who to interview
 
-The [Faculty of Science guide](https://bpb-ap-se2.wpmucdn.com/blogs.auckland.ac.nz/dist/0/594/files/2024/06/Raising-Jobs.pdf) shows that facilities coordinators receive faults and pass them on, so start with them.
+The [Faculty of Science guide](https://bpb-ap-se2.wpmucdn.com/blogs.auckland.ac.nz/dist/0/594/files/2024/06/Raising-Jobs.pdf) shows that facilities coordinators receive faults and pass them on, so start with them. Because students cannot raise requests themselves, front desks are just as important: they are where a student's report has to start.
 
 | Priority | Role | Where | Why | Where to find them |
 |---|---|---|---|---|
 | 1 | Facilities coordinators | Faculty of Science | They take faults from staff and raise jobs. The guide shows which buildings each one covers, including 303, where many Computer Science students study. | Page 2 of the [guide](https://bpb-ap-se2.wpmucdn.com/blogs.auckland.ac.nz/dist/0/594/files/2024/06/Raising-Jobs.pdf) |
 | 1 | Facilities and Services Manager | Faculty of Science | Handles escalations and sees repeat faults | [Science leadership page](https://www.auckland.ac.nz/en/science/about-the-faculty/our-faculty/our-leadership.html) |
+| 1 | Student IT Hub staff | General Library, building 109 | Students report printing and IT faults here | [In-person IT support](https://www.auckland.ac.nz/en/students/digital-tools-support/student-it-hub/in-person-support.html) |
+| 1 | Student Hub advisers | Student Hubs on each campus | Students bring general questions here | [Contact us](https://www.auckland.ac.nz/en/about-us/connect-with-us/contact-us.html) |
 | 2 | Facilities and Services Managers | Faculty of Arts and Education; Faculty of Law | A second faculty shows whether the Science routine is typical | [Arts and Education leadership](https://www.auckland.ac.nz/en/arts/about-the-faculty/our-leadership.html), [Law professional staff](https://www.auckland.ac.nz/en/law/about-auckland-law-school/staff/professional-staff.html) |
-| 2 | Student IT Hub staff | General Library, building 109 | Students report printing and IT faults here | [In-person IT support](https://www.auckland.ac.nz/en/students/digital-tools-support/student-it-hub/in-person-support.html) |
-| 2 | Student Hub advisers | Student Hubs on each campus | Students bring general questions here | [Contact us](https://www.auckland.ac.nz/en/about-us/connect-with-us/contact-us.html) |
 | 3 | Campus Environment, Facilities Management | Central service division | Runs the repair system and contractors | Ask a faculty facilities manager to introduce us |
 | 3 | Health, Safety and Wellbeing advisers | Level 7, 49 Symonds Street | They receive the QR hazard reports and can say where non-safety reports go | [HSW contacts](https://www.auckland.ac.nz/en/health-safety-wellbeing/contact-us.html) |
 | — | Students | Kate Edger, General Library and building 303 | They find the faults | Ask in person, as in the usability tests |
 
-Aim for 3 to 5 staff and 5 students. Two coordinators and the Science manager would already answer most questions.
+Aim for 4 to 6 staff and 5 students. Two coordinators, the Science manager and one front desk would already answer most questions.
 
 **Contact details stay out of this repository.** Names, phone numbers and email addresses are on the linked public pages. The owner of #312 keeps the working contact list privately.
 
@@ -72,7 +74,7 @@ Ask about real past events before mentioning Orion.
 1. Think of the last broken microwave, socket, water fountain or toilet you dealt with. How did you first hear about it?
 2. Who tells you about faults most often: staff, students, cleaners, security or someone else?
 3. Does anyone check these facilities regularly? How often, and what do they check?
-4. When a student tells the Student Hub or Student IT Hub about a broken facility, does it reach you? How?
+4. Students cannot raise a maintenance request themselves. When a student tells you, a front desk or a lecturer about a broken facility, does it reach you? How?
 
 **What happens next**
 
@@ -96,7 +98,7 @@ Ask about real past events before mentioning Orion.
 
 1. How often do students tell you about broken facilities?
 2. Which facilities come up most?
-3. What do you do with those reports? Is there a form or a team you send them to?
+3. Students cannot raise a maintenance request themselves. What do you do with their reports? Is there a form or a team you send them to?
 4. Do students find out whether the fault was fixed?
 5. Where would you like Orion to send students who want to report a fault?
 
@@ -123,7 +125,7 @@ Use one row per interview. Do not record names, contact details or anything that
 | What we hear | Recommendation |
 |---|---|
 | Staff would check a list of confirmed faults | **Build:** a staff view of confirmed faults, starting with one faculty |
-| Staff would not use it, but students do not know where to report | **Change:** show confirmed faults to students and link each facility type to the right University route |
+| Staff would not use it, but front desks do pass reports on | **Change:** show confirmed faults to students, and point them to the front desk that passes reports on for that facility type |
 | Faults are found and fixed quickly without student reports | **Drop:** keep fault states on the map and add no alerts |
 
 After the interviews, add the totals and themes to the research note and post the recommendation on #312 for the team's decision.

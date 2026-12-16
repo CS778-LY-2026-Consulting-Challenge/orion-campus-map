@@ -2,7 +2,7 @@
 
 Date: 15 December 2026
 
-**Status:** desk research for [#312](https://github.com/CS778-LY-2026-Consulting-Challenge/orion-campus-map/issues/312). Interviews and the build, change or drop recommendation are still to come. Updated 17 December 2026.
+**Status:** desk research for [#312](https://github.com/CS778-LY-2026-Consulting-Challenge/orion-campus-map/issues/312). Interviews and the build, change or drop recommendation are still to come. Updated 17 December 2026 with two checks by a team member.
 
 Related: [Pain points and solutions](Orion_Pain_Points_and_Solutions_Prioritised.md) (PP2, PP9, S5).
 
@@ -10,11 +10,12 @@ Related: [Pain points and solutions](Orion_Pain_Points_and_Solutions_Prioritised
 
 - **Repairs run through Campus Environment.** The University's "maintenance request" link opens Maximo, its maintenance system, behind University sign-in. Contractors do much of the work.
 - **Staff have a clear routine; students do not.** Faculty of Science staff raise jobs on SuperUoA or through a coordinator, and expect most repairs within a week.
+- **Students cannot open either staff route.** A student account could not open the maintenance request form or SuperUoA. A student's report reaches repair only if a staff member passes it on.
 - **We found no page that tells students how to report a broken facility.** Students get separate routes for printing, safety and general questions.
 - **Large equipment is checked or monitored. For small items we found no such check.** Microwaves, sockets and water fountains probably depend on somebody reporting them. This is our inference, to test in interviews.
-- **Students describe faults that last or come back:** kitchen equipment, the General Library lift, printers and sockets.
+- **Students describe faults that last or come back:** kitchen equipment, the General Library lift, printers and sockets. On Reddit, students describe a desk broken for 4 weeks and a door broken for 3 months.
 
-Evidence labels: **[Read]** we opened the source. **[Summary]** we saw only a search summary of it. **[Earlier]** it comes from the team's earlier research. **[Inference]** it is our reading, not a stated fact.
+Evidence labels: **[Read]** we opened the source. **[Summary]** we saw only a search summary of it. **[Earlier]** it comes from the team's earlier research. **[Checked]** a team member checked it by hand on 17 December 2026. **[Inference]** it is our reading, not a stated fact.
 
 ## The repair routine
 
@@ -49,7 +50,7 @@ A two-page faculty guide from June 2024 sets out the staff routine [24] **[Read]
 | Still affecting staff or students | Contact the facilities coordinator with the request number, then the Facilities and Services Manager |
 | Fault comes back after repair | Raise a new job, say when it happened before, and add the old request number |
 
-SuperUoA is the Staff Service Centre's request portal. The guide's screenshot says questions it cannot answer are passed to the right service provider. The page redirects to University sign-in, and we do not know whether students can use it. The guide is written for staff.
+SuperUoA is the Staff Service Centre's request portal. The guide's screenshot says questions it cannot answer are passed to the right service provider. The page redirects to University sign-in, and a student account cannot open it **[Checked]**. The guide is written for staff.
 
 Page 2 of the guide lists the faculty's three facilities coordinators, the buildings and floors each covers, and the Facilities and Services Manager. These are the first people to interview.
 
@@ -74,10 +75,12 @@ None of the first three would clearly notice one broken microwave, socket or wat
 | Injury, incident or hazard | QR codes on "See Something, Say Something" posters and campus screens, announced for August 2026 | [9] **[Read]**, start date [10] **[Summary]** |
 | Trapped in a lift, or an emergency | Lift emergency button, or University Security, open 24 hours | [11], [12] **[Read]** |
 | General question | Ask a question form, or a Student Hub | [12] **[Read]** |
-| Dripping tap or running toilet | Maintenance request (University sign-in) | [1] **[Read]** |
+| Dripping tap or running toilet | Maintenance request. A student account cannot open it. | [1] **[Read]**, access **[Checked]** |
 | Broken microwave, socket or water fountain | **No specific route found** | |
 
 The safety page says that property damage and maintenance need a maintenance request, not a safety report [9]. A student who scans the poster about a broken microwave may therefore be using the wrong channel **[Inference]**.
+
+Students have no direct route into the repair system. They can only tell a staff member, a front desk or their faculty, and hope it is passed on **[Inference]**. The interviews should test whether that happens.
 
 ## What students say
 
@@ -93,17 +96,17 @@ The safety page says that property damage and maintenance need a maintenance req
 
 These are individual opinions, and some are old. They show that the problems happen, not how common they are.
 
-### Reddit threads to check
+### Reddit threads
 
-Another AI tool suggested these threads. We could not open Reddit, so none of the claims are checked. A team member should confirm each one before we use it.
+Another AI tool suggested these threads. Our tools cannot open Reddit, so a team member opened all three on 17 December 2026 and confirmed what they say **[Checked]**. Usernames are not recorded.
 
-| Thread | Claimed content |
+| Thread | What it says |
 |---|---|
 | [Piss poor maintenance](https://www.reddit.com/r/universityofauckland/comments/1mt2aya/piss_poor_maintenence/), 18 August 2025 | A broken desk left for 4 weeks. A frosted window sticker requested in March and done at the end of July. A broken door near room 260-098 left for 3 months. Poor upkeep in OGH and Clock Tower rooms. Simple jobs slower since internal staff were replaced by contractors. |
 | [Broken lift at Stuart McCutcheon House](https://www.reddit.com/r/universityofauckland/comments/1n3uqw1/broken_lift_at_stuart_mccutcheon_house_dormitory/), 30 August 2025 | One lift broken for two weeks. This is student accommodation, not a campus building. |
 | [Rec Centre quality and cleanliness](https://www.reddit.com/r/universityofauckland/comments/1i3x3k6/rec_centre_quality_and_cleanliness/), 18 January 2025 | Exposed wires, several accessible bathrooms and lockers out of order, and poor cleanliness. |
 
-If confirmed, the first thread would show repairs taking weeks or months, compared with the one-week aim in the faculty guide [24]. Record only the link and the claim, not usernames.
+The first thread shows simple repairs taking weeks or months, compared with the one-week aim in the faculty guide [24]. The lift thread is about student accommodation, so it is weaker evidence for campus buildings.
 
 ## How other universities do it
 
@@ -117,9 +120,9 @@ Snap Send Solve also shows up to three possible matches before it accepts a new 
 
 ## What this means for repair alerts
 
-1. **The gap is real but narrow.** The University has a repair system. What we could not find is a clear student route into it, or a way to see that a fault is already known.
+1. **The gap is real.** The University has a repair system, but students cannot open it. They also cannot see whether a fault is already known.
 2. **Do not copy the safety QR reports.** Orion should send hazards and emergencies to the University's own routes.
-3. **Show the right route for each facility type**, for example the Student IT Hub for printers.
+3. **Show a route students can actually use**, for example the Student IT Hub for printers. Do not send students to the maintenance request form or SuperUoA, because they cannot open them.
 4. **Record what a repair request needs:** building, floor, room code, what is wrong and when it was last confirmed. Edinburgh asks for the exact location and a short description [19].
 5. **Keep a fault history on each facility.** The University logs a repeat fault as a new job [24], so a visible history could show the problem and give staff the old request number.
 6. **Say plainly that Orion has not told the University.** Suggested text: "Reported on Orion only. The University has not been told."
@@ -130,8 +133,7 @@ This supports the **change** option so far: tell students and Volunteers about c
 
 | Question | How to find out |
 |---|---|
-| Can a student account open the maintenance request form or SuperUoA? | A team member signs in and looks, without submitting |
-| Do the Reddit threads say what was claimed? | A team member opens each thread |
+| Does a student's report to a front desk reach the facilities team? | Ask Student Hub, Student IT Hub and facilities staff |
 | Who won the 2025 maintenance tender? | Ask Campus Environment, or check GETS later |
 | Who looks after microwaves, sockets and water fountains? | Ask Kate Edger, library or Campus Environment staff |
 | Who reports most faults: cleaners, security, staff or students? | Same interviews |
@@ -145,7 +147,7 @@ Interview facilities coordinators, front desk staff and students. Who to ask, th
 
 ## Limits
 
-- **We could not open Reddit.** The Reddit points come from the team's earlier research or are unchecked leads.
+- **Our tools could not open Reddit.** A team member checked the three new threads by hand. The other Reddit points come from the team's earlier research.
 - The University's staff intranet and wiki need sign-in, so the internal routine is not covered.
 - Some contracts and policies here are from 2014 to 2020 and may have changed.
 
