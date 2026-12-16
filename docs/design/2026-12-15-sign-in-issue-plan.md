@@ -1,6 +1,6 @@
 # Sign-in issue plan
 
-Date: 15 December 2026, updated after the review of #321. The design is in [Sign-in and roles](2026-12-15-sign-in-and-roles.md), and the decision in [ADR 0003](../adr/0003-optional-accounts-for-roles-and-saved-places.md).
+Date: 15 December 2026, updated after the review of #321, and on 17 December 2026 when Google became the only way to sign in (#322). The design is in [Sign-in and roles](2026-12-15-sign-in-and-roles.md), and the decision in [ADR 0003](../adr/0003-optional-accounts-for-roles-and-saved-places.md).
 
 The issues are on the board. **Each issue's text is the current version**; this page shows how they fit together. The board clean-up, the gaps and the ideas for bringing people back, which are not about sign-in, are in [Sprint 2 board clean-up](2026-12-15-sprint-2-board-clean-up.md).
 
@@ -11,7 +11,7 @@ The issues are on the board. **Each issue's text is the current version**; this 
 └─ #313 Research: sign-in for Volunteers and the team (decided: build)
    └─ #322 Spec: Sign in, and give each role its own permissions
       ├─ #338 Choose the host                           HITL  P0  Sprint 2
-      ├─ #323 Register with Google and Microsoft        HITL  P0  Sprint 2
+      ├─ #323 Register with Google                      HITL  P0  Sprint 2
       ├─ #339 Ask the teaching team, test Uni accounts  HITL  P0  Sprint 2
       ├─ #324 Move the web app to the new host          AFK   P0  Sprint 2
       ├─ #325 Sign in, sign out, delete my account      AFK   P0  Sprint 2
@@ -24,7 +24,7 @@ The issues are on the board. **Each issue's text is the current version**; this 
       ├─ #331 Retire the team passphrase                HITL  P1
       ├─ #341 Save places on the phone                  AFK   P1
       ├─ #332 Saved places and follows on my account    AFK   P1
-      ├─ #333 Google and Microsoft on one account       AFK   P1
+      ├─ #333 Two ways on one account (not planned)     AFK   P1
       └─ #334 Volunteers choose their alerts            AFK   P2
 
 #292 Sprint 2 Build
@@ -43,7 +43,7 @@ The issues are on the board. **Each issue's text is the current version**; this 
                                                     │               ├─> #328 suspend
                                                     │               ├─> #330 My changes
                                                     │               └─> #334 Volunteer alerts
-                                                    ├─> #333 both companies
+                                                    ├─> #333 (not planned)
                                                     └─> #332 on my account (also #341, #299)
 #341 saved places on the phone ──> #332
 #324 ──> #336 installable web app        #296 ──> #337 "Still working?"

@@ -81,7 +81,7 @@ _Avoid_: Review, moderate
 The project members. Until sign-in is live, the team is recognised by a shared passphrase checked on the server, which unlocks checking changes and undo. Then each Team member signs in as an Admin, and the passphrase is retired.
 
 **Account**:
-What a person gets by signing in with Google or Microsoft. It is optional: nothing that works without one starts to need one. It holds an account number, a role and dates, never an email address, full name or photo.
+What a person gets by signing in with Google. It is optional: nothing that works without one starts to need one. It holds an account number, a role and dates, never an email address, full name or photo.
 
 **Visitor**:
 Anyone who is not signed in. A Visitor can do everything that works without an account, and nothing they do is linked to them.

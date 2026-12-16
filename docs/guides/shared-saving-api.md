@@ -267,7 +267,7 @@ Undoes one update for everyone (#148, #151) and answers 204. Needs the passphras
 
 ### Accounts
 
-Optional accounts (#325, design in `docs/design/2026-12-15-sign-in-and-roles.md`). Only Google is offered until Microsoft is registered (#323). The session is the cookie `__Host-orion-session`: `HttpOnly`, `Secure`, `SameSite=Lax`, path `/`, for 30 days from signing in. The database keeps only the SHA-256 hash of its token. No scheme is the default, so the requests below are the only ones that read a session: quick updates, confirmations, seen and thanks never do, and the app sends them with `credentials: 'omit'`.
+Optional accounts (#325, design in `docs/design/2026-12-15-sign-in-and-roles.md`). Google is the only way to sign in (#322). The session is the cookie `__Host-orion-session`: `HttpOnly`, `Secure`, `SameSite=Lax`, path `/`, for 30 days from signing in. The database keeps only the SHA-256 hash of its token. No scheme is the default, so the requests below are the only ones that read a session: quick updates, confirmations, seen and thanks never do, and the app sends them with `credentials: 'omit'`.
 
 | Request | Answer |
 |---|---|
@@ -278,6 +278,26 @@ Optional accounts (#325, design in `docs/design/2026-12-15-sign-in-and-roles.md`
 | `DELETE /api/me` | 204. Deletes the account, its ways to sign in and its sessions. Its waiting changes stay, without an author. |
 
 The functions are in `web/src/api/account.ts`, and the panel under Me is `web/src/features/account/`. Before leaving for Google, the app waits for `/api/health` ("Getting ready…") and keeps the map's view and the selected building in this tab's session storage, so it opens there again.
+
+#### Setting a role in the database
+
+There is no screen for roles yet (#326). The first Admin is set directly in the database, and so is any role if every Admin loses access. Only a Team member with access to the Neon project does this.
+
+1. The person signs in on the live site, so their account exists.
+2. In the Neon console, open the project, choose the `production` branch and open the **SQL Editor**. Use `dev` to try it on your local data first.
+3. Find the account. We keep no name or email, so tell it by when it last signed in:
+
+   ```sql
+   SELECT "Id", "Role", "CreatedAt", "LastSignInAt" FROM "Accounts" ORDER BY "LastSignInAt" DESC LIMIT 5;
+   ```
+
+4. Set the role, in lower case (`member`, `volunteer` or `admin`). Neon should answer `UPDATE 1`:
+
+   ```sql
+   UPDATE "Accounts" SET "Role" = 'admin' WHERE "Id" = '<the account Id>';
+   ```
+
+5. The role is read on every request, so it applies at once: **Me** shows the new role after a reload.
 
 ### Health checks
 
