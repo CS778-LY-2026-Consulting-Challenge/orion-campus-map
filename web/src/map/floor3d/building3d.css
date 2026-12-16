@@ -802,3 +802,25 @@
     max-height: calc(100% - max(68px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
   }
 }
+
+/* Room categories on the floor (#303, design in #302): a neutral round badge with the
+   category's icon and, zoomed in, the room's name. Round, so it never reads as a facility's
+   square marker, and never a colour of its own, which belongs to facility states. */
+.b3d-place {
+  position: absolute; left: 0; top: 0; will-change: transform;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  width: 26px; height: 26px; padding: 0; border: 1px solid #d4d4d8; border-radius: var(--radius-pill);
+  background: #fffffff0; color: #686471; box-shadow: 0 1px 3px #30264012;
+  font: 600 11px var(--font-body); white-space: nowrap; pointer-events: auto; cursor: pointer;
+}
+.b3d-place svg { flex: none; }
+.b3d-place::after { content: ''; position: absolute; inset: -6px; }
+.b3d-place-name { display: none; }
+/* Zoomed in, and for the selected or matching room, the badge grows to hold the name. */
+.b3d-markers.shows-place-names .b3d-place, .b3d-place.is-selected, .b3d-place.is-match { width: auto; padding: 0 10px 0 5px; }
+.b3d-markers.shows-place-names .b3d-place-name, .b3d-place.is-selected .b3d-place-name, .b3d-place.is-match .b3d-place-name { display: inline; }
+.b3d-place.is-match:not(.is-selected) { border: 2px solid var(--brand-plum); background: var(--accent-star); color: var(--brand-plum); }
+.b3d-place.is-selected { z-index: 1; border-color: var(--label-selected-bg); background: var(--label-selected-bg); color: var(--on-primary); }
+.b3d-place:hover:not(.is-selected) { color: var(--primary); }
+.b3d-place:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; z-index: 5; }
+.b3d-markers.is-picking .b3d-place { pointer-events: none; }

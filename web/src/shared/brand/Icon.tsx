@@ -12,9 +12,9 @@ const PATHS = {
   water: <path d="M12 3.5s6 6.6 6 11a6 6 0 0 1-12 0c0-4.4 6-11 6-11z" />,
   other: <><rect x="4" y="4" width="16" height="16" rx="4" /><path d="M8 12h.01M12 12h.01M16 12h.01" /></>,
   // Room kinds from the map data that the filter offers
-  study: <><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M12 5v14" /></>,
+  study: <path d="M4 5c3-1 6-.5 8 1v13c-2-1.5-5-2-8-1zM20 5c-3-1-6-.5-8 1v13c2-1.5 5-2 8-1z" />,
   toilet: <><circle cx="7" cy="5" r="1.8" /><circle cx="17" cy="5" r="1.8" /><path d="M7 9v11M4.5 9h5l-.5 6M17 9l-3 7h6l-3-7M17 16v4M12 3v18" /></>,
-  teaching: <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 21l4-5 4 5M7 8h10M7 12h6" /></>,
+  teaching: <path d="M2.5 8 12 4l9.5 4-9.5 4zM6.5 10v4.5c3 3 8 3 11 0V10M21.5 8v7" />,
   lab: <><path d="M9 3h6M10 3v7l-6 9a1.5 1.5 0 0 0 1 2h14a1.5 1.5 0 0 0 1-2l-6-9V3M7 16h10" /></>,
   food: <><path d="M5 3v7M8 3v7M3.5 7h6M6.5 10v11M17 3v18M17 3c-5 4-5 10 0 10" /></>,
   service: <><circle cx="12" cy="12" r="9" /><path d="M12 10v7M12 6.5v.01" /></>,
@@ -71,7 +71,16 @@ const PATHS = {
   snow: <><path d="M7.5 13.5h9.5a4 4 0 0 0 .5-8A6 6 0 0 0 6.2 5.3a4.1 4.1 0 0 0 1.3 8.2z" /><path d="M8 17.2v.1M12 19.2v.1M16 17.2v.1M10 21.2v.1M14 21.2v.1" /></>,
   entrance: <><path d="M13 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5" /><path d="M3 12h11M10 8l4 4-4 4" /></>,
   route: <><circle cx="6" cy="18.5" r="2.5" /><circle cx="18" cy="5.5" r="2.5" /><path d="M8.5 18.5H16a3.25 3.25 0 0 0 0-6.5H8a3.25 3.25 0 0 1 0-6.5h7.5" /></>,
-  // Placeholders for the Shopping and Parking groups until #302's icons.
+  // Place icons for the agreed room categories (#302), with study, teaching, lab, food,
+  // toilet and shower above: related subtypes share one (`PLACE_ICONS`).
+  library: <path d="M3 9h18M5 9v9m5-9v9m4-9v9m5-9v9M3 20h18M12 3 3 7h18z" />,
+  computer: <><rect x="3" y="4" width="18" height="13" rx="2" /><path d="M9 21h6m-3-4v4" /></>,
+  bar: <path d="M4 4h16l-8 9zM12 13v7M8 20h8" />,
+  support: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="9" r="2" /><path d="M8 17a4 4 0 0 1 8 0" /></>,
+  kitchen: <path d="M7 9V7a5 5 0 0 1 10 0v2M5 11c0-2 2-3 7-3s7 1 7 3v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM5 12H2l3 4M10 5h4M4 21h16" />,
+  gym: <path d="m4 9 2-2 3 3 6-6 3 3-6 6 3 3-2 2-3-3-3 3-3-3 3-3z" />,
+  community: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-1a6 6 0 0 1 12 0v1M16 6a3 3 0 0 1 0 6m1 3c2.5.5 4 2 4 5" /></>,
+  bike: <><circle cx="5" cy="17" r="3" /><circle cx="19" cy="17" r="3" /><path d="m5 17 4-7 4 7H5m8 0 3-7h-3m1-3h3l2 10M8 10h3" /></>,
   shopping: <><path d="M5 8h14l-1 12H6z" /><path d="M9 8V6.5a3 3 0 0 1 6 0V8" /></>,
   parking: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M10 17V8h3a2.5 2.5 0 0 1 0 5h-3" /></>,
 } as const

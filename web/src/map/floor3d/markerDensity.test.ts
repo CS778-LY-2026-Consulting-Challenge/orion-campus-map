@@ -3,7 +3,7 @@ import { markerDensity, visibleMarkers, type DensityMarker } from './markerDensi
 
 const markers: DensityMarker[] = Array.from({ length: 40 }, (_, i) => ({
   id: String(i), x: 40 + i % 10 * 90, y: 40 + Math.floor(i / 10) * 160,
-  halfWidth: 13, halfHeight: 13, required: false, matchesFilter: false, group: 'place',
+  halfWidth: 13, halfHeight: 13, required: false, matchesFilter: false, group: 'place', nameOnly: false,
 }))
 
 it('scales the budget with viewport size and zoom relative to the floor fit', () => {
@@ -37,6 +37,13 @@ it('shares default space between categories rather than filling it with stairs',
   expect(result.slice(0, 2).map(({ id }) => id)).toEqual(['0', '30'])
 })
 
+
+it('gives room names only the space the icons leave', () => {
+  const mixed = markers.map((marker, i) => i < 20 ? { ...marker, group: 'name', nameOnly: true } : { ...marker, group: `place:${i % 3}` })
+  const result = visibleMarkers(mixed, 1000, 700, 0, false)
+  expect(result).toHaveLength(7)
+  expect(result.every(({ id }) => Number(id) >= 20)).toBe(true)
+})
 
 it('hides background markers for an active filter with zero matches and restores them when cleared', () => {
   expect(visibleMarkers(markers, 1000, 700, 0, true)).toEqual([])

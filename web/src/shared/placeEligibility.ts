@@ -34,7 +34,7 @@ export type MapRoomCategory = (typeof MAP_ROOM_CATEGORIES)[number]
 export const mapRoomCategoryLabels: Record<MapRoomCategory, string> = { study: 'Study space', ...placeGroupLabels }
 
 export const mapRoomCategoryIcons: Record<MapRoomCategory, IconName> = {
-  study: 'study', learning: 'teaching', toilets: 'toilet', food: 'food', services: 'service',
+  study: 'study', learning: 'teaching', toilets: 'toilet', food: 'food', services: 'support',
   'things-to-do': 'star', shopping: 'shopping', parking: 'parking',
 }
 
