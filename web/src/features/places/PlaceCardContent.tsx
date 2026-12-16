@@ -7,6 +7,7 @@ import { reportSummary, updatedLabel } from './updateChoices'
 import { markerState, markerStateIcons } from '../../map/floor3d/facilityState'
 import { facilityReviewReason } from './facilityReview'
 import { useFeedback } from './feedbackLog'
+import { FollowToggle } from '../saved/FollowToggle'
 import { confirmationProgress, plural, shownReport, uncertainHeadline } from './reportStanding'
 
 /** What the team has not checked yet: the facility itself, or changes to it (#305). */
@@ -71,6 +72,7 @@ export function PlaceCardContent({ details, building, typeLabel, expanded }: {
           <strong>{building.name}</strong>
           <span>Floor {floor.name} · {roomCode}</span>
         </span>
+        {details.kind === 'facility' && <FollowToggle facility={details.item} buildingCode={building.code} />}
       </p>
       {wayfinding && <p className="place-room-type"><Icon name={wayfinding.icon} size={22} /><strong>{typeLabel}</strong></p>}
       {report && details.kind === 'facility' && <LatestReport facility={details.item} now={now} overdue={review === 'overdue'} icon={reportIcon} />}

@@ -187,6 +187,18 @@ Seen and thanks for the shown report (#297). `reportVersion` is `state.reportVer
 - **The browser's record is bounded.** The web app keeps what it did for each report (own, confirmed, thanked, seen) in local storage, at most 2,000 reports. Past that, it forgets replaced reports first, then reports it only saw, so a browser that opened more than 2,000 current reports can count one as seen again. A thanks is claimed under a browser-wide Web Lock before it is sent, so two tabs cannot both send it; pages served without HTTPS or localhost have no Web Locks, and there only tabs acting at the very same moment could.
 - `state.seen` and `state.thanks` are the totals of the shown report; a new report starts them at 0. The totals of every report are kept in `ReportCounts`, with its confirmations, so a contributor can see later what their report did (#298).
 
+### `GET /api/buildings/{buildingId}/report-counts` — how reports helped
+
+"My updates" (#298) reads the totals of every counted report in a building, current or replaced:
+
+```json
+[{ "facilityId": "…", "reportVersion": 4, "seen": 12, "confirmations": 1, "thanks": 2 }]
+```
+
+- A report nobody saw, confirmed or thanked has no row and reads as 0. Removed facilities are left out.
+- The answer says nothing about who made or counted a report. The web app keeps the list of reports it sent in local storage and picks those out, and it asks for every building that opens in 3D, so no request says which reports are whose (ADR 0002).
+- In-app alerts for followed facilities (#299) need no endpoint: the app keeps the followed list and the changes in local storage, checks the facility lists of every 3D building when it opens and every minute while in view, and records one change for each new report it did not make.
+
 ### `PATCH /api/facilities/{id}?waits=true` — edit information
 
 Asks to correct the recorded `quantity` (integer 1–999), location (`floorId`, nullable `roomId`, and `point`), `name` and `details` together (#261). Uses the same `If-Match`, `Idempotency-Key`, shown-floor checks and rate limit as other writes. The correction waits for the team's check, and the answer is 202 with the facility as everyone still sees it, with one more in `waitingChanges`. A request that changes nothing answers 200 and sends nothing to the team.

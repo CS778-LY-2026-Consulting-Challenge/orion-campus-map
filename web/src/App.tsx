@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useFollowWatch } from './features/saved/useFollowWatch'
 import { AppShell } from './app/AppShell'
 import { BuildingTransition } from './app/BuildingTransition'
 import { rememberWelcomeClosed, welcomeClosed } from './app/welcome'
@@ -81,6 +82,8 @@ function App() {
   // refresh (#146, #147) shows while the card is open.
   const [place, setPlace] = useState<{ selection: NonNullable<MapSelection>; showDetails: boolean } | null>(null)
   const shared = useSharedFacilities(building?.building.id ?? null)
+  // Followed facilities are checked while the app is open, and on opening (#299).
+  useFollowWatch()
   // The saved facilities of the open building. Floor progress (#179) and the
   // filter read this list, so they follow each added facility and each state change.
   const facilities = shared.facilities

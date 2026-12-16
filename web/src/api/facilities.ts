@@ -149,6 +149,25 @@ export async function listFacilities(buildingId: string, signal?: AbortSignal): 
   return z.array(responseFacilitySchema).parse(z.array(z.unknown()).parse(body).filter((item) => knownTypeSchema.safeParse(item).success))
 }
 
+const reportCountSchema = z.object({
+  facilityId: z.string(),
+  reportVersion: z.number().int().min(1),
+  seen: z.number().int().min(0),
+  confirmations: z.number().int().min(0),
+  thanks: z.number().int().min(0),
+})
+
+export type ReportCount = z.infer<typeof reportCountSchema>
+
+/**
+ * "My updates" (#298): the totals of every counted report in a building,
+ * current or replaced. The app picks out its own reports, so the request
+ * never says which reports are whose. A report nobody counted is missing.
+ */
+export async function listReportCounts(buildingId: string, signal?: AbortSignal): Promise<ReportCount[]> {
+  return z.array(reportCountSchema).parse(await request(`/api/buildings/${encodeURIComponent(buildingId)}/report-counts`, { signal }))
+}
+
 /**
  * Saves a new facility or group for everyone (#150), with what was found, in
  * one request. With a checked state, the app chooses the facility's ID and

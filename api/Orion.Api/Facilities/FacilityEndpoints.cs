@@ -30,6 +30,8 @@ public record FacilityEditRequest(int? Quantity, string? FloorId, string? RoomId
 
 /// <summary>Asks to confirm the shown report (#296). The browser key is an HMAC of "{facility id}:{report version}".</summary>
 public record ConfirmRequest(int? ReportVersion, string? BrowserKey);
+/// <summary>How one report helped (#298): totals only, with no word of who made it or who counted it.</summary>
+public record ReportCountResponse(Guid FacilityId, int ReportVersion, int Seen, int Confirmations, int Thanks);
 
 /// <param name="ReportVersion">The version at which the shown report was made; a confirmation names it. Null until someone reports.</param>
 /// <param name="Confirmations">How many other phones confirmed the shown report.</param>
@@ -85,6 +87,7 @@ public static partial class FacilityEndpoints
     public static void MapFacilityEndpoints(this WebApplication app)
     {
         app.MapGet("/api/buildings/{buildingId}/facilities", ListFacilities);
+        app.MapGet("/api/buildings/{buildingId}/report-counts", ListReportCounts);
         app.MapPost("/api/facilities", AddFacility).RequireRateLimiting(WritePolicy);
         app.MapPatch("/api/facilities/{id:guid}/state", UpdateState).RequireRateLimiting(WritePolicy);
         app.MapPost("/api/facilities/{id:guid}/confirmations", Confirm).RequireRateLimiting(WritePolicy);
@@ -116,6 +119,23 @@ public static partial class FacilityEndpoints
             .OrderBy(f => f.FloorId).ThenBy(f => f.Name)
             .ToListAsync(cancel);
         return Results.Ok(facilities.Select(ToResponse));
+    }
+
+    /// <summary>
+    /// "My updates" (#298): the totals of every report in a building that was
+    /// seen, confirmed or thanked, current or replaced. The browser asks for a
+    /// whole building and picks out the reports it made, so the request never
+    /// says which reports are whose (ADR 0002). A report nobody counted has no
+    /// row, and reads as zero.
+    /// </summary>
+    static async Task<IResult> ListReportCounts(string buildingId, OrionDb db, CancellationToken cancel)
+    {
+        var counts = await db.ReportCounts
+            .Where(c => db.Facilities.Any(f => f.Id == c.FacilityId && f.BuildingId == buildingId && !f.Removed))
+            .OrderBy(c => c.FacilityId).ThenBy(c => c.ReportVersion)
+            .Select(c => new ReportCountResponse(c.FacilityId, c.ReportVersion, c.Seen, c.Confirmations, c.Thanks))
+            .ToListAsync(cancel);
+        return Results.Ok(counts);
     }
 
     /// <summary>
