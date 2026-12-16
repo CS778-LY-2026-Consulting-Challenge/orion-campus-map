@@ -1,10 +1,10 @@
-import { roomWayfinding } from '../../shared/roomPresentation'
+import { roomWayfinding, type RoomCategory } from '../../shared/roomPresentation'
 import type maplibregl from 'maplibre-gl'
-import { useEffect, useMemo, useRef, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import type { Facility, FacilityType, Floor, MapSelection } from '../../shared/types'
 import type { FloorEntrance } from '../adapter'
-import { Icon, type IconName } from '../../shared/brand'
+import { Icon } from '../../shared/brand'
 import { projector } from './camera'
 import { facilityTypeIcons, markerState, markerStateLabels, type MarkerState } from './facilityState'
 import { StateBadge } from './StateKey'
@@ -25,7 +25,7 @@ type Marker = {
   entrance?: boolean
   facility?: { id: string; type: FacilityType; state: MarkerState; unconfirmed: boolean }
   /** A room with an agreed category (#303): its icon, and its name when zoomed in. */
-  place?: { id: string; icon: IconName; label: string }
+  category?: RoomCategory & { id: string }
 }
 
 
@@ -70,7 +70,7 @@ export function BuildingMarkers({ map, frame, scene, floors, facilities, entranc
         matched: matchedRooms.has(r.id),
         room: roomWayfinding(r) ? { id: r.id, presentation: roomWayfinding(r)! } : undefined,
         wayfinding: r.kind === 'toilet' || r.kind === 'lift' || r.kind === 'stairs',
-        place: r.place ? { id: r.id, ...r.place } : undefined,
+        category: r.category ? { id: r.id, ...r.category } : undefined,
       }))
     const facs = facilities
       .filter((x) => floorIndex.has(x.floorId) && (inFloor ? floorIndex.get(x.floorId) === focus : highlighted.has(x.id)))
@@ -86,7 +86,7 @@ export function BuildingMarkers({ map, frame, scene, floors, facilities, entranc
     // Explicit intent takes priority; quiet wayfinding icons precede facilities, then room
     // categories, then background names.
     const rank = (marker: Marker) => marker.pick ? 6 : marker.pinned ? 5 : marker.matched || marker.highlighted ? 4
-      : marker.wayfinding || marker.entrance ? 3 : marker.facility ? 2 : marker.place ? 1 : 0
+      : marker.wayfinding || marker.entrance ? 3 : marker.facility ? 2 : marker.category ? 1 : 0
     // The pin stands on the floor, so its tip marks the picked spot.
     const pin: Marker[] = shownPick?.f === focus
       ? [{ key: 'pick', f: focus, xy: shownPick.xy, lift: TILE_TOP, text: pickLabel, area: Infinity, pinned: true, pick: true }]
@@ -102,19 +102,19 @@ export function BuildingMarkers({ map, frame, scene, floors, facilities, entranc
     // makes the browser lay the page out again, once per label per frame.
     const sizes = new Map<string, { w: number; h: number }>()
     let compact: boolean | null = null
-    let placeNames: boolean | null = null
+    let categoryNames: boolean | null = null
     const place = () => {
       // Zoomed out, facility markers shrink to state dots (#156).
       const nowCompact = compactMarkers(map.getZoom(), { flat, floorZoom: floorZoom.current, planZoom: planZoom.current })
       const relativeZoom = map.getZoom() - (flat ? planZoom.current : floorZoom.current)
       // Room categories show only their icon until the floor is zoomed in past its opening view (#303):
       // with names, they would crowd each other out on a phone.
-      const nowPlaceNames = markerDetail(relativeZoom) > 0
-      if (nowCompact !== compact || nowPlaceNames !== placeNames) {
+      const nowCategoryNames = markerDetail(relativeZoom) > 0
+      if (nowCompact !== compact || nowCategoryNames !== categoryNames) {
         compact = nowCompact
-        placeNames = nowPlaceNames
+        categoryNames = nowCategoryNames
         markerLayer.current?.classList.toggle('is-compact', compact)
-        markerLayer.current?.classList.toggle('shows-place-names', placeNames)
+        markerLayer.current?.classList.toggle('shows-category-names', categoryNames)
         sizes.clear()
       }
       // All reads first, then all writes.
@@ -131,8 +131,8 @@ export function BuildingMarkers({ map, frame, scene, floors, facilities, entranc
         const point = project(mk.xy, poses.current[mk.f].o + mk.lift)
         return { id: mk.key, x: point.x, y: point.y, halfWidth: size.w, halfHeight: size.h,
           group: mk.room ? (mk.room.presentation.tone === 'circulation' ? mk.room.presentation.icon : 'toilet')
-            : mk.facility ? 'facility' : mk.entrance ? 'entrance' : mk.place ? `place:${mk.place.icon}` : 'name',
-          nameOnly: !mk.room && !mk.facility && !mk.entrance && !mk.place && !mk.pick,
+            : mk.facility ? 'facility' : mk.entrance ? 'entrance' : mk.category ? `category:${mk.category.icon}` : 'name',
+          tier: mk.category ? 1 : mk.room || mk.facility || mk.entrance || mk.pick ? 0 : 2,
           matchesFilter: !!(mk.matched || mk.highlighted || mk.pick),
           required: !!(mk.pick || mk.pinned || mk.matched || mk.highlighted || mk.entrance || document.activeElement === el) }
       }), viewport.clientWidth, viewport.clientHeight, relativeZoom, filterActive || highlighted.size > 0 || matchedRooms.size > 0)
@@ -150,7 +150,16 @@ export function BuildingMarkers({ map, frame, scene, floors, facilities, entranc
     }
   }, [map, frame, markers, flat, poses, floorZoom, planZoom, highlighted, matchedRooms, filterActive])
 
-return createPortal(
+// Room markers select their room, by tap or keyboard. A tap that ended a drag does nothing.
+  const selectsRoom = (id: string) => ({
+    onKeyDown: (event: KeyboardEvent) => { if (event.key !== 'Escape') event.stopPropagation() },
+    onClick: (event: MouseEvent) => {
+      event.stopPropagation()
+      if (event.detail === 0 || !suppressPointerClick.current) select({ kind: 'room', id })
+    },
+  })
+
+  return createPortal(
         <div inert={interactionLocked} ref={markerLayer} className={`b3d-markers${selectedRoomId === null ? '' : ' has-selected-room'}${pickingLocation ? ' is-picking' : ''}`}>
           {markers.map((mk) => {
             const ref = (el: HTMLElement | null) => {
@@ -169,11 +178,7 @@ return createPortal(
               const label = `${presentation.label}${mk.sub ? ` · ${mk.sub}` : ''}`
               return <button key={mk.key} ref={ref} type="button" aria-label={label} aria-pressed={!!mk.pinned}
                 className={`b3d-room-icon is-${presentation.tone}${mk.pinned ? ' is-selected' : ''}${mk.matched ? ' is-match' : ''}`}
-                onKeyDown={(event) => { if (event.key !== 'Escape') event.stopPropagation() }}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  if (event.detail === 0 || !suppressPointerClick.current) select({ kind: 'room', id })
-                }}>
+                {...selectsRoom(id)}>
                 <Icon name={presentation.icon} size={16} />
                 <span className="b3d-room-tooltip" aria-hidden="true"><strong>{presentation.label}</strong>{mk.sub && <small>{mk.sub}</small>}</span>
               </button>
@@ -186,18 +191,15 @@ return createPortal(
                 </div>
               )
             }
-            if (mk.place) {
-              const { id, icon } = mk.place
-              const label = `${mk.text}, ${mk.place.label}`
+            if (mk.category) {
+              const { id, icon } = mk.category
+              // Name and code, as room labels have them (#212), so a code can be found on the floor.
+              const label = `${mk.text}${mk.sub ? ` · ${mk.sub}` : ''}, ${mk.category.label}`
               return <button key={mk.key} ref={ref} type="button" aria-label={label} aria-pressed={!!mk.pinned} title={label}
-                className={`b3d-place${mk.pinned ? ' is-selected' : ''}${mk.matched ? ' is-match' : ''}`}
-                onKeyDown={(event) => { if (event.key !== 'Escape') event.stopPropagation() }}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  if (event.detail === 0 || !suppressPointerClick.current) select({ kind: 'room', id })
-                }}>
+                className={`b3d-category${mk.pinned ? ' is-selected' : ''}${mk.matched ? ' is-match' : ''}`}
+                {...selectsRoom(id)}>
                 <Icon name={icon} size={16} />
-                <span className="b3d-place-name">{mk.text}</span>
+                <span className="b3d-category-name">{mk.text}{mk.sub && <small>{mk.sub}</small>}</span>
               </button>
             }
             if (!mk.facility) {

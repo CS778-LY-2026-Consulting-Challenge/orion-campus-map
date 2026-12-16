@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { PLACE_ICON_LEGEND, PLACE_ICONS, roomPlaceIcon, roomWayfinding, TOILET_PRESENTATION } from './roomPresentation'
+import { PLACE_ICON_LEGEND, PLACE_ICONS, roomCategory, roomWayfinding, TOILET_PRESENTATION } from './roomPresentation'
 import type { Room, ToiletType } from './types'
 import { placed } from '../test/placed'
 
@@ -20,15 +20,15 @@ it('provides a neutral toilet fallback and keeps circulation separate', () => {
 })
 
 it('shows a listed room with its category\'s icon and subtype', () => {
-  expect(roomPlaceIcon(room('study'))).toEqual({ icon: 'study', label: 'Study space' })
-  expect(roomPlaceIcon(room('service'))).toEqual({ icon: 'support', label: 'Student Hub' })
-  expect(roomPlaceIcon(room('lab', 'Music room', { subtype: 'music', groups: ['learning'] }))).toEqual({ icon: 'lab', label: 'Music space' })
+  expect(roomCategory(room('study'))).toEqual({ icon: 'study', label: 'Study space' })
+  expect(roomCategory(room('service'))).toEqual({ icon: 'support', label: 'Student Hub' })
+  expect(roomCategory(room('lab', 'Music room', { subtype: 'music', groups: ['learning'] }))).toEqual({ icon: 'lab', label: 'Music space' })
 })
 
 it('gives no category to rooms lists leave out, or to toilets, which keep their type icons', () => {
-  expect(roomPlaceIcon(room('study', 'Staff only study room'))).toBeNull()
-  expect(roomPlaceIcon(room('office'))).toBeNull()
-  expect(roomPlaceIcon(room('toilet'))).toBeNull()
+  expect(roomCategory(room('study', 'Staff only study room'))).toBeNull()
+  expect(roomCategory(room('office'))).toBeNull()
+  expect(roomCategory(room('toilet'))).toBeNull()
 })
 
 it('explains every category icon in the legend, toilets and showers with their types', () => {

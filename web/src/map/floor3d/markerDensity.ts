@@ -2,8 +2,12 @@ import { layoutMarkers, type MarkerBox } from './markerLayout'
 
 export type DensityMarker = MarkerBox & {
   required: boolean; matchesFilter: boolean; group: string
-  /** A room's name with no icon: it takes only the space the icons leave (#303). */
-  nameOnly: boolean
+  /**
+   * Which background markers fill the budget first (#303): 0 lifts, stairs, toilets and
+   * facilities, then 1 room categories, then 2 rooms known only by a name. Within a tier,
+   * groups share the space round-robin.
+   */
+  tier: 0 | 1 | 2
 }
 
 /** How much detail the floor shows, from 0 as it opens to 2 zoomed well in; zoom is relative to fitting the floor. */
@@ -25,20 +29,20 @@ export function visibleMarkers(markers: DensityMarker[], width: number, height: 
   const candidates = markers.filter(onscreen).filter((marker) => !filtering || marker.matchesFilter)
   const placed = layoutMarkers(candidates.filter((m) => m.required)).filter(onscreen)
   if (filtering) return placed
-  // Round-robin categories so a floor with many stairs cannot consume the budget.
-  const groups = new Map<string, DensityMarker[]>()
-  for (const marker of candidates.filter((m) => !m.required && !m.nameOnly)) {
-    const group = groups.get(marker.group) ?? []
-    group.push(marker)
-    groups.set(marker.group, group)
-  }
+  // Tier by tier; within one, round-robin groups so a floor with many stairs cannot consume the budget.
   const ordered: DensityMarker[] = []
-  const longest = Math.max(0, ...[...groups.values()].map((group) => group.length))
-  for (let i = 0; i < longest; i++) {
-    for (const group of groups.values()) if (group[i]) ordered.push(group[i])
+  for (const tier of [0, 1, 2]) {
+    const groups = new Map<string, DensityMarker[]>()
+    for (const marker of candidates.filter((m) => !m.required && m.tier === tier)) {
+      const group = groups.get(marker.group) ?? []
+      group.push(marker)
+      groups.set(marker.group, group)
+    }
+    const longest = Math.max(0, ...[...groups.values()].map((group) => group.length))
+    for (let i = 0; i < longest; i++) {
+      for (const group of groups.values()) if (group[i]) ordered.push(group[i])
+    }
   }
-  // Rooms known only by a name come after every icon.
-  ordered.push(...candidates.filter((m) => !m.required && m.nameOnly))
   let background = 0
   for (const marker of ordered) {
     if (marker.required || background >= budget) continue

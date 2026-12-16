@@ -100,7 +100,7 @@ it.each([
   }
 })
 
-it.each(['.b3d-facility', '.b3d-room-icon', '.b3d-place'])('leaves a click on a %s marker to the marker', (marker) => {
+it.each(['.b3d-facility', '.b3d-room-icon', '.b3d-category'])('leaves a click on a %s marker to the marker', (marker) => {
   vi.useFakeTimers()
   vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout }))
   vi.stubGlobal('Element', InView)

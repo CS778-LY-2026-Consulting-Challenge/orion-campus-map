@@ -13,7 +13,7 @@
 // when zooming and switching floors (#124).
 import type { Feature, FeatureCollection, Polygon } from 'geojson'
 import type { BuildingData, Room, RoomKind, Shape } from '../../shared/types'
-import { roomPlaceIcon } from '../../shared/roomPresentation'
+import { roomCategory, type RoomCategory } from '../../shared/roomPresentation'
 import type { Frame, XY } from './frame'
 import { PALETTE, ROOM_PALETTE } from './palette'
 
@@ -57,7 +57,7 @@ export type RoomPlan = {
   kind: RoomKind
   toiletType: Room['toiletType']
   /** The room's category on the floor, when lists offer it (#303). */
-  place: ReturnType<typeof roomPlaceIcon>
+  category: RoomCategory | null
 }
 
 /** The map layers each floor is drawn with: opaque parts, the outline band, and the glass skin. */
@@ -91,7 +91,7 @@ export function buildScene(data: BuildingData, frame: Frame): Scene {
     if (f === undefined) throw new Error(`Room ${room.id} is on floor ${room.floorId}, which is not in the building data`)
     const point = frame.toLocal(room.point)
     const polygons = room.shape ? toPlan(room.shape) : [[square(point, POINT_ROOM)]]
-    return { id: room.id, hasGeometry: room.shape !== null, f, polygons, point, area: polygonsArea(polygons), label: roomLabel(room), name: roomName(room), code: room.code, kind: room.kind, toiletType: room.toiletType, place: roomPlaceIcon(room) }
+    return { id: room.id, hasGeometry: room.shape !== null, f, polygons, point, area: polygonsArea(polygons), label: roomLabel(room), name: roomName(room), code: room.code, kind: room.kind, toiletType: room.toiletType, category: roomCategory(room) }
   })
 
   const feature = (rings: XY[][], props: Props): Feature<Polygon, Props> => ({

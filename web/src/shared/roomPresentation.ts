@@ -44,7 +44,7 @@ export const PLACE_ICONS: Record<PlaceSubtype, IconName> = {
 }
 
 /** The place icons once each, named as in the design (#302), for the legend. Toilets and showers are listed with their types. */
-export const PLACE_ICON_LEGEND: readonly { icon: IconName; label: string }[] = [
+export const PLACE_ICON_LEGEND: readonly RoomCategory[] = [
   { icon: 'study', label: 'Study space' }, { icon: 'library', label: 'Library' },
   { icon: 'teaching', label: 'Teaching' }, { icon: 'computer', label: 'Computer room' }, { icon: 'lab', label: 'Specialist lab' },
   { icon: 'food', label: 'Food venue' }, { icon: 'bar', label: 'Bar' },
@@ -53,12 +53,15 @@ export const PLACE_ICON_LEGEND: readonly { icon: IconName; label: string }[] = [
   { icon: 'shopping', label: 'Shopping' }, { icon: 'bike', label: 'Bike storage' }, { icon: 'parking', label: 'Vehicle parking' },
 ]
 
+/** How a room's category shows: its icon, and its subtype in words. */
+export type RoomCategory = { icon: IconName; label: string }
+
 /**
- * The category a room shows on the 3D floor: its icon, and its subtype in words. Only rooms
- * that lists offer have one, so a staff-only study room never looks open. Toilets, lifts and
- * stairs keep their own icons (`roomWayfinding`).
+ * The category a room shows on the 3D floor. Only rooms that lists offer have one, so a
+ * staff-only study room never looks open. Toilets, lifts and stairs keep their own icons
+ * (`roomWayfinding`).
  */
-export function roomPlaceIcon(room: Room): { icon: IconName; label: string } | null {
+export function roomCategory(room: Room): RoomCategory | null {
   if (!room.place || roomWayfinding(room) || !isListedMapRoom(room)) return null
   return { icon: PLACE_ICONS[room.place.subtype], label: placeSubtypeLabel(room.place.subtype) }
 }
