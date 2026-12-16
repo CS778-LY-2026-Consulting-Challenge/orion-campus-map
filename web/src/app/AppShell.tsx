@@ -10,6 +10,8 @@ import { TeamScreen } from '../features/team/TeamScreen'
 import { SavedPlacesList } from '../features/saved/SavedPlacesList'
 import type { SavedPlace } from '../features/saved/savedPlaces'
 import type { TeamCheck } from '../features/team/useTeamCheck'
+import { MeAccount } from '../features/account/AccountPanel'
+import type { SignInResult } from '../features/account/signInReturn'
 import { DesktopSidebar } from './DesktopSidebar'
 import { MobileNav } from './MobileNav'
 import type { AppSection, PlaceholderSection } from './navigation'
@@ -33,7 +35,6 @@ const previewItems: Partial<Record<PlaceholderSection, { label: string; icon: Ic
     { label: 'Uncertain state', icon: 'uncertain' },
   ],
   me: [
-    { label: 'Sign in', icon: 'me' },
     { label: 'Kiwi news', icon: 'star' },
   ],
 }
@@ -74,10 +75,17 @@ type Props = {
   campusBuildings: CampusBuilding[] | null
   /** Opens a saved place on the map (#341). */
   onOpenSaved: (place: SavedPlace) => void
+  /** Me opens at once: the person is back from signing in (#325). */
+  meOpen: boolean
+  /** Why a sign-in came back without signing in, shown once under Me. */
+  signInResult: SignInResult | null
+  onSignInResultShown: () => void
+  /** Keeps where the person is, just before the page leaves to sign in. */
+  onLeaveForSignIn: () => void
 }
 
-export function AppShell({ children, buildings, loading, filter, onChangeFilter, selectedBuilding, has3D, canAdd, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onDirections, routePanel, onAddFacility, pilot, pilotFailed, onOpenRoom, team, teamOpen, onTeamOpen, onSearchBuilding, onBrowseFacilities, onOpenBuildingPlace, campusBuildings, onOpenSaved, guardianHidden, onToggleGuardian }: Props) {
-  const [chosenSection, setSection] = useState<AppSection | 'ask' | 'help'>('explore')
+export function AppShell({ children, buildings, loading, filter, onChangeFilter, selectedBuilding, has3D, canAdd, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onDirections, routePanel, onAddFacility, pilot, pilotFailed, onOpenRoom, team, teamOpen, onTeamOpen, onSearchBuilding, onBrowseFacilities, onOpenBuildingPlace, campusBuildings, onOpenSaved, guardianHidden, onToggleGuardian, meOpen, signInResult, onSignInResultShown, onLeaveForSignIn }: Props) {
+  const [chosenSection, setSection] = useState<AppSection | 'ask' | 'help'>(meOpen ? 'me' : 'explore')
   const section = teamOpen ? 'team' : chosenSection
   const [choosingBuilding, setChoosingBuilding] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -172,6 +180,7 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
               <button type="button" autoFocus aria-label={`Close ${placeholder.title}`}
                 onClick={() => setSection('explore')}><Icon name="close" size={22} /></button>
             </div>
+            {section === 'me' && <MeAccount returned={signInResult} onReturnedShown={onSignInResultShown} onLeave={onLeaveForSignIn} />}
             {section === 'me' && <SavedPlacesList buildings={campusBuildings} onOpen={(place) => { setSection('explore'); onOpenSaved(place) }} />}
             <img src={kiwiMascot} alt="" />
             <strong>Coming soon</strong>

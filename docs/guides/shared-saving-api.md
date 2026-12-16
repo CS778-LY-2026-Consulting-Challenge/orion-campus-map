@@ -44,16 +44,16 @@ Moving to AWS later only means changing the connection string and the API addres
 
 ## Rules that hold for every request
 
-- **No sign-in** (see [Decisions](#decisions-for-sprint-1)). Only the team's actions need the team passphrase: the waiting changes, approving, rejecting, the recent updates and undo. Anyone can report, add, and ask for a correction or a removal.
+- **No account is needed** (see [Decisions](#decisions-for-sprint-1)). Only the team's actions need the team passphrase: the waiting changes, approving, rejecting, the recent updates and undo. Anyone can report, add, and ask for a correction or a removal. Signing in is optional (#325, see [Accounts](#accounts)).
 - **A report shows at once; a lasting change is checked.** An addition is listed at once with `unconfirmed: true`. A correction or a removal is kept as a waiting change, and the facility and its `version` stay as they are until the team approves it.
-- **Nothing about people is stored:** no names, accounts, IP addresses or devices. An update records only `student` or `team`.
+- **Updates store nothing about people:** no names, accounts, IP addresses or devices. An update records only `student` or `team`. Accounts are kept apart, and hold no name, email address or photo (ADR 0003).
 - **Input is checked twice,** with the same rules: by the browser (`web/src/shared/types.ts`) and by the API (`FacilityEndpoints.cs`). The API's check is the one that counts.
 - **Only the pilot building's shown floors are accepted:** `315-0` to `315-5`, from `ShownFloors` in `appsettings.json`. Hidden floors (#77) are refused.
 - **The server sets every time,** in UTC, written with `Z`, for example `2026-12-08T01:00:00.123456Z`.
 - **One record can be a group** of alike facilities in one place, such as eight microwaves in a kitchen: `quantity` says how many. A report on a group says what was found: all working, how many were not working, or none there. It is the latest observation, not a stock count: a later report replaces the one before, and counts are never added up.
 - **A change to a saved facility says which version it was made from.** Every facility has a `version`, which goes up with every change people see and every undo of one, and never goes down. Reports, corrections, removals and the team's decisions send it as `If-Match: "3"`. If someone else changed the facility since, the answer is 412 and nothing is saved: the app loads the list again, and the student checks what it shows and saves again. A change sent without `If-Match`, such as from a page opened before versions existed, gets 428, asking to reload the page.
 - **A retried save is saved once.** The app sends a random `Idempotency-Key` (a UUID) with each save, and the same key again on Retry. If the first try was saved but its answer was lost, the server answers as it answered the first try, rebuilt from that save's event, even if the facility has changed or been removed since. It does so only if the repeat asks for exactly the same thing: the same operation, target, values and `If-Match`. A key sent again with anything changed gets 409, so a changed choice is never reported as saved; a key that is not a UUID gets 400. The key says nothing about who sent it.
-- **Rate limits per IP address,** kept in memory: 60 writes a minute (adding, reporting, correcting, removing), and 20 team requests a minute, set in `RateLimits` in `appsettings.json`. Many students on campus Wi-Fi share one IP address, so the write limit is generous. Behind the Cloudflare Worker every request reaches Render from Cloudflare's servers, so the Worker sends the caller's own address (from `CF-Connecting-IP`) as `X-Orion-Caller-Address`, with the shared secret as `X-Orion-Proxy-Secret`. The API uses that address only when the secret matches, so nobody can choose their own (`Site.cs`). A request that reaches Render directly keeps the last `X-Forwarded-For` entry, which Render's proxy adds.
+- **Rate limits per IP address,** kept in memory: 60 writes a minute (adding, reporting, correcting, removing), 20 team requests a minute, and 10 sign-in starts and 10 sign-in replies a minute, set in `RateLimits` in `appsettings.json`. Many students on campus Wi-Fi share one IP address, so the write limit is generous. Behind the Cloudflare Worker every request reaches Render from Cloudflare's servers, so the Worker sends the caller's own address (from `CF-Connecting-IP`) as `X-Orion-Caller-Address`, with the shared secret as `X-Orion-Proxy-Secret`. The API uses that address only when the secret matches, so nobody can choose their own (`Site.cs`). A request that reaches Render directly keeps the last `X-Forwarded-For` entry, which Render's proxy adds.
 - **Changes come only from the site.** The browser sees one site, so the API needs no CORS. Any request other than `GET` or `HEAD` must carry the `Origin` of `Site:Address` (the live site, or `http://localhost:5173` in development); any other or a missing `Origin` gets 403 `forbidden`. This is why previews are read-only. Vite's dev server sends the development `Origin`, also for a phone on the laptop's address.
 
 ## Endpoints
@@ -68,6 +68,8 @@ Every refusal has the same JSON body, with a message the app can show as it is:
 |---|---|---|
 | 400 | `invalid` | A field, point, quantity, report or header is wrong, or the body is not readable JSON (such as a quantity of 2.5). Nothing was saved; the student corrects it. |
 | 401 | `unauthorized` | A team action without the right passphrase. |
+| 401 | `signed-out` | A request that needs an account, sent without a session. |
+| 401 | `session-ended` | The session cookie was sent, but its session ended or was signed out. The cookie is deleted; the app says the session ended. |
 | 404 | `not-found` | The facility does not exist or was removed. The app loads the list again, and its card closes. |
 | 409 | `conflict` | A request ID used for a different save, an undo blocked by a newer update, or a waiting change that someone already checked. |
 | 412 | `version-conflict` | Someone else changed the facility first. The app loads the list again; the student saves again. Never sent again unchanged. |
@@ -263,6 +265,20 @@ Undoes one update for everyone (#148, #151) and answers 204. Needs the passphras
 - Undo works backwards, one update at a time. A rejected correction or removal changed nothing people see, so it can be undone at any time and does not block other undos. Only the newest update still in effect can be undone; otherwise the answer is 409, "This facility has a newer update. Undo that one first." For example: added → reported Not working → undo the report → undo the addition, which removes the facility.
 - An undo cannot itself be undone, and an update cannot be undone twice. Both get 409.
 
+### Accounts
+
+Optional accounts (#325, design in `docs/design/2026-12-15-sign-in-and-roles.md`). Only Google is offered until Microsoft is registered (#323). The session is the cookie `__Host-orion-session`: `HttpOnly`, `Secure`, `SameSite=Lax`, path `/`, for 30 days from signing in. The database keeps only the SHA-256 hash of its token. No scheme is the default, so the requests below are the only ones that read a session: quick updates, confirmations, seen and thanks never do, and the app sends them with `credentials: 'omit'`.
+
+| Request | Answer |
+|---|---|
+| `GET /api/auth/google/start?returnTo=/…` | 302 to Google, asking for `openid` only. `returnTo` must be a path on the site; anything else gets 400. The return address is built from `Site:Address`, never from request headers. Rate-limited. |
+| `GET /signin-google` | Google's reply, forwarded by the Worker or Vite. Finds or makes the account (a Member) from Google's account number, starts a session, sets the cookie and redirects to `returnTo`. It writes no temporary sign-in cookie, only Google's short correlation check. Cancelled: redirects to `returnTo` with `signin=cancelled`; failed or rate-limited: `signin=failed`. Rate-limited. |
+| `GET /api/me` | `{ "role": "member" }`, or 401. |
+| `DELETE /api/auth/session` | 204. Ends the session on the server and deletes the cookie, also when the session had already ended. |
+| `DELETE /api/me` | 204. Deletes the account, its ways to sign in and its sessions. Its waiting changes stay, without an author. |
+
+The functions are in `web/src/api/account.ts`, and the panel under Me is `web/src/features/account/`. Before leaving for Google, the app waits for `/api/health` ("Getting ready…") and keeps the map's view and the selected building in this tab's session storage, so it opens there again.
+
 ### Health checks
 
 - `GET /api/health` answers 200 even when the database is down. Render uses it to decide whether a deploy worked. It also returns the deployed commit (`commit`), which is `null` when the API runs locally.
@@ -353,13 +369,14 @@ RequestId, RequestFingerprint      as on an event
 | Team passphrase | user secret `Team:Passphrase`, any value that is not blank | environment variable `Team__Passphrase` |
 | Test database | user secret `ConnectionStrings:OrionTest`, or `ORION_TEST_DATABASE` | CI starts its own PostgreSQL |
 | The site's address | `http://localhost:5173`, in `appsettings.Development.json` | `https://orion-campus-map.orion-campus.workers.dev`, in `appsettings.json` |
+| Google sign-in (#323) | user secrets `Authentication:Google:ClientId` and `Authentication:Google:ClientSecret`; ask Zachary-8023 | environment variables `Authentication__Google__ClientId` and `Authentication__Google__ClientSecret` |
 | Secret shared with the Worker | `development-only`, in `appsettings.Development.json` | environment variable `Site__ProxySecret`; the Worker secret `PROXY_SECRET` on Cloudflare |
 | The API's own address on Render | not needed: Vite forwards `/api` | repository variable `VITE_API_BASE_URL`, used by `cloudflare.yml` (the Worker's `API_ORIGIN`), `deploy-api.yml` and `keep-api-awake.yml`, which reach Render directly |
 | Cloudflare deploy | not needed | repository secret `CLOUDFLARE_API_TOKEN` and repository variable `CLOUDFLARE_ACCOUNT_ID`, used by `cloudflare.yml` |
 
-Never commit a connection string, the passphrase or the Worker's secret. `VITE_API_BASE_URL` keeps its name, but it is no longer built into the web app. Ask Zachary-8023 for the `dev` connection string; never use the production one locally.
+Never commit a connection string, the passphrase, the Google client secret or the Worker's secret. `VITE_API_BASE_URL` keeps its name, but it is no longer built into the web app. Ask Zachary-8023 for the `dev` connection string; never use the production one locally.
 
-Without a connection string, with a blank passphrase, without `Site:Address` or with a blank `Site:ProxySecret`, the API does not start.
+Without a connection string, with a blank passphrase, without `Site:Address`, with a blank `Site:ProxySecret` or without the Google client ID and secret, the API does not start.
 
 To run everything locally, see the README. The API tests create a database of their own for each run and drop it afterwards, so they never change a database anyone else uses; the connection they are given needs permission to create databases.
 

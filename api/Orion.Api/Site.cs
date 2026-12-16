@@ -35,6 +35,18 @@ public static class Site
     }
 
     /// <summary>
+    /// Answers as the site's address (Site:Address), whatever address the
+    /// request reached: Render's, or Vite's on a phone. Return addresses for
+    /// Google are built from it, never from headers a caller could choose.
+    /// </summary>
+    public static void AnswerAs(HttpContext http, Uri site)
+    {
+        http.Request.Scheme = site.Scheme;
+        // Authority leaves out a default port, as the registered return addresses do.
+        http.Request.Host = new HostString(site.Authority);
+    }
+
+    /// <summary>
     /// Whether a request may change something. Browsers send <c>Origin</c> with
     /// every change, so a change is accepted only from the site's own pages. A
     /// pull request's preview has its own address, so it can read but not save.

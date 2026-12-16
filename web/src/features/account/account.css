@@ -1,0 +1,20 @@
+/* The account under Me (#325). */
+.account-panel {
+  display: grid; gap: var(--space-2); margin: var(--space-4) 0 0; padding: var(--space-4);
+  border: 1px solid var(--divider); border-radius: 14px; background: var(--surface-raised);
+  text-align: left;
+}
+.account-panel h2 { margin: 0; color: var(--brand-plum); font: 600 21px var(--font-display); }
+.account-panel p { margin: 0; color: var(--ink); font-size: 14px; line-height: 1.4; }
+.account-panel .account-note:empty { display: none; }
+.account-panel .account-note { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface-kiwi); font-weight: 700; }
+.account-panel .account-keep { color: var(--ink-muted); font-size: 13px; }
+.account-panel a { color: var(--primary); font-weight: 700; }
+.account-panel button { min-height: var(--tap-min); padding: 10px 16px; border-radius: 12px; font: inherit; font-weight: 800; }
+.account-primary { border: 0; background: var(--primary); color: var(--on-primary); }
+.account-secondary { border: 1px solid var(--divider); background: var(--surface-sheet); color: var(--primary); }
+.account-danger { border: 0; background: var(--brand-plum); color: var(--on-primary); }
+.account-quiet { border: 0; background: transparent; color: var(--ink-muted); text-decoration: underline; }
+.account-panel button:disabled { opacity: 0.7; }
+.account-confirm, .account-in-app { display: grid; gap: var(--space-2); }
+.account-address { font-weight: 700; overflow-wrap: anywhere; }

@@ -288,3 +288,24 @@ it("keeps the server's error code, so a 409 for your own report can be told from
   stubFetch(Response.json({ error: 'conflict', message: 'Nobody has reported this facility yet.' }, { status: 409 }))
   await expect(confirmReport(facility.id, 3, 'c'.repeat(64))).rejects.toMatchObject({ status: 409, code: 'conflict' })
 })
+
+it('sends quick updates, confirmations and thanks without the session cookie, even when signed in (#325)', async () => {
+  const fetch = vi.fn().mockImplementation(async () => Response.json(facility))
+  vi.stubGlobal('fetch', fetch)
+  await updateFacilityState(facility.id, 3, { condition: 'working', presence: 'present', faultyCount: 0 }, REQUEST_ID)
+  await confirmReport(facility.id, 3, 'a'.repeat(64))
+  fetch.mockImplementation(async () => new Response(null, { status: 204 }))
+  await countReport(facility.id, 3, 'seen')
+  await countReport(facility.id, 3, 'thanks')
+
+  expect(fetch.mock.calls.map(([, init]) => init.credentials)).toEqual(['omit', 'omit', 'omit', 'omit'])
+})
+
+it('sends lasting changes as the page does, so a signed-in author can be recorded (#326)', async () => {
+  const fetch = vi.fn().mockImplementation(async () => Response.json(facility, { status: 202 }))
+  vi.stubGlobal('fetch', fetch)
+  await editFacility(facility.id, 3, { quantity: 8, floorId: 'T1-1', roomId: null, point: [174.77, -36.85], name: 'Drinking water', details: '' }, REQUEST_ID)
+  await removeFacility(facility.id, 3, REQUEST_ID)
+
+  expect(fetch.mock.calls.map(([, init]) => init.credentials)).toEqual([undefined, undefined])
+})
