@@ -16,17 +16,17 @@ it('says accounts are optional, and what we keep, before the person continues', 
   expect(html).toContain('href="/privacy.html"')
 })
 
-it('offers Google only, until Microsoft is registered', () => {
+it('offers Google only, with its logo on the button', () => {
   const html = panel({ phase: 'signed-out' })
 
-  expect(html).toContain('Continue with Google')
+  expect(html).toMatch(/<button[^>]*class="account-google"[^>]*><img class="account-google-logo" src="[^"]*google-g\.svg" alt=""[^>]*\/><span>Continue with Google<\/span><\/button>/)
   expect(html).not.toContain('Microsoft')
 })
 
 it('waits for a sleeping API instead of opening an empty page', () => {
   const html = panel({ phase: 'signed-out' }, { busy: 'waking' })
 
-  expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Getting ready…<\/button>/)
+  expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*<span>Getting ready…<\/span><\/button>/)
 })
 
 it('suggests Safari or Chrome inside another app, with a link to copy, instead of a sign-in Google would refuse', () => {
