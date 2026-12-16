@@ -70,6 +70,9 @@ const PATHS = {
   snow: <><path d="M7.5 13.5h9.5a4 4 0 0 0 .5-8A6 6 0 0 0 6.2 5.3a4.1 4.1 0 0 0 1.3 8.2z" /><path d="M8 17.2v.1M12 19.2v.1M16 17.2v.1M10 21.2v.1M14 21.2v.1" /></>,
   entrance: <><path d="M13 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5" /><path d="M3 12h11M10 8l4 4-4 4" /></>,
   route: <><circle cx="6" cy="18.5" r="2.5" /><circle cx="18" cy="5.5" r="2.5" /><path d="M8.5 18.5H16a3.25 3.25 0 0 0 0-6.5H8a3.25 3.25 0 0 1 0-6.5h7.5" /></>,
+  // Placeholders for the Shopping and Parking groups until #302's icons.
+  shopping: <><path d="M5 8h14l-1 12H6z" /><path d="M9 8V6.5a3 3 0 0 1 6 0V8" /></>,
+  parking: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M10 17V8h3a2.5 2.5 0 0 1 0 5h-3" /></>,
 } as const
 
 export type IconName = keyof typeof PATHS

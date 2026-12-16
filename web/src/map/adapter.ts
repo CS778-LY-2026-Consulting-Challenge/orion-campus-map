@@ -14,6 +14,8 @@ import { walkable, withStreets, type StreetLine } from './streets'
 import { VectorTile } from '@mapbox/vector-tile'
 import Pbf from 'pbf'
 import { indoorPaths, type IndoorPaths } from './indoorRoute'
+import { classifyRoom, isGenericName, placeSubtypeLabel } from '../shared/placeCategories'
+import { roomKindLabels } from '../shared/placeLabels'
 
 const SYNC_URL = 'https://api.mapsindoors.com/sync'
 /** The credit for that data, shown with the map credits on the campus map and in the 3D view (#290). */
@@ -66,6 +68,10 @@ const sourceLocation = z.object({
     externalId: z.string().nullable(),
     description: z.string().nullable(),
     anchor: point,
+    /** The source's browse categories, keyed by name; often empty, sometimes several (#300). */
+    categories: z.record(z.string(), z.string()),
+    /** Whether the source publishes the record on its own map: 3 yes, 1 no. */
+    status: z.number().int(),
   }),
 })
 
@@ -489,12 +495,19 @@ export function toBuildingData(building: z.infer<typeof sourceBuilding>, rawLoca
   }
   const rooms = [...parts].map(([id, [first, ...rest]]): Room => {
     const shapes = [first, ...rest].flatMap((p) => (p.geometry.type === 'Point' ? [] : toShape(p.geometry)))
+    const { name, type, categories, status } = first.properties
+    const source = { name, type, categories: Object.keys(categories) }
+    const kind = roomKind(type)
+    const place = classifyRoom(source, status)
     return {
       id,
       floorId: floorId(first.properties.floor),
       code: first.properties.externalId,
-      name: first.properties.name,
-      kind: roomKind(first.properties.type),
+      // A generic source name says nothing; the subtype or kind does (#300, rule 5).
+      name: isGenericName(name) ? (place ? placeSubtypeLabel(place.subtype) : roomKindLabels[kind]) : name,
+      kind,
+      place,
+      source,
       toiletType: TOILET_TYPES[first.properties.type] ?? null,
       // Rooms with only a point show as markers (S1-AC04).
       shape: shapes.length > 0 ? shapes : null,

@@ -6,6 +6,7 @@
 // validates it where it enters. Facilities and their states come from the app's
 // backend, which validates them with `facilitySchema` where they enter.
 import { z } from 'zod'
+import type { Place, RoomSource } from './placeCategories'
 
 /** [longitude, latitude] in WGS84, as in GeoJSON. */
 export type LngLat = [lng: number, lat: number]
@@ -60,8 +61,14 @@ export type Room = {
   floorId: string
   /** Room code such as '315-420'; null for spaces with no code, such as some stairs. */
   code: string | null
+  /** The name to show: the source's name, or the subtype or kind when the source has only a generic one. */
   name: string
+  /** How the room is drawn in 3D and named on routes. Lists, filters and cards use `place`. */
   kind: RoomKind
+  /** Its agreed subtype and browse groups (#300, #301); null when students do not look for it. */
+  place: Place | null
+  /** What the source says about it, kept unchanged. */
+  source: RoomSource
   /** Official map subtype; null when the source does not designate one. */
   toiletType: ToiletType | null
   /** Null when the source has only a point; the map then shows a marker (S1-AC04). */

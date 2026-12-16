@@ -9,7 +9,7 @@ export type ExploreCategory = SummaryCategory & { locations: ExploreLocation[] }
 /** Count destinations, not devices: eight microwaves in one room are one location. */
 export function exploreCategories(facilities: Facility[], rooms: Room[]): ExploreCategory[] {
   const categories = [...summarizeFacilities(facilities).categories, ...summarizeRooms(rooms)]
-  const priority = ['microwave', 'printer', 'water', 'toilet', 'study', 'vending', 'food', 'other']
+  const priority = ['microwave', 'printer', 'water', 'toilets', 'study', 'vending', 'food', 'other']
   return categories.map(category => {
     const locations = new Map<string, ExploreLocation>()
     if (category.group === 'facility') {
@@ -37,8 +37,7 @@ export function exploreCategories(facilities: Facility[], rooms: Room[]): Explor
 /** Recorded inventory is distinct from destinations and does not claim availability. */
 export function recordedCountLabel(category: ExploreCategory): string {
   const count = category.count
-  const unit = category.key === 'water' || (category.group === 'room' && ['lift', 'stairs'].includes(category.key))
-    ? 'point' : category.group === 'room' ? 'room' : 'device'
+  const unit = category.key === 'water' ? 'point' : category.group === 'room' ? 'room' : 'device'
   return `${count} ${unit}${count === 1 ? '' : 's'}`
 }
 

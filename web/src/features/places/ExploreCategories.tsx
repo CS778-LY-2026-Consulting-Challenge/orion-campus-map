@@ -144,7 +144,7 @@ export function ExploreCategories({ facilities, rooms, floors, scope, status, on
           </div>}
           <button type="button" className="explore-combine-entry" onClick={openCombination}><Icon name="filter" size={14} />{combined ? 'Edit search' : 'Combined search'}</button>
         </div>}
-        {combined && activeChoice.onlyWorking && activeChoice.roomKinds.length > 0 && <p className="explore-availability-note">Rooms stay visible; availability applies to devices.</p>}
+        {combined && activeChoice.onlyWorking && activeChoice.roomCategories.length > 0 && <p className="explore-availability-note">Rooms stay visible; availability applies to devices.</p>}
         <div className="explore-results" ref={element => { if (element && resultScrollRef) element.scrollTop = resultScrollRef.current }} onScroll={event => { if (resultScrollRef) resultScrollRef.current = event.currentTarget.scrollTop }} role="group" aria-label={`${selected.label} locations`}>
           {orderedLocations.length === 0 && <p role="status">{reviewing ? 'These records are up to date. Thanks for helping!' : activeChoice.onlyWorking ? 'No devices here have been confirmed working yet.' : 'No matching locations here.'}</p>}
           {orderedLocations.map(location => <button type="button" key={location.key} disabled={!onOpen} onClick={() => onOpen?.(location.selection, location.floorId, selectedKey!)}>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { roomWayfinding } from '../../shared/roomPresentation'
+import { roomTypeLabel } from '../../shared/roomPresentation'
 import { Icon } from '../../shared/brand'
-import { facilityTypeLabels, roomKindLabels } from '../../shared/placeLabels'
+import { facilityTypeLabels } from '../../shared/placeLabels'
 import type { Building } from '../../shared/types'
 import { PlaceCardContent } from './PlaceCardContent'
 import type { PlaceDetails } from './placeDetails'
@@ -54,7 +54,7 @@ export function PlaceDetailsSheet({ details, building, onClose, onUpdateState, r
 
   const { item } = details
   const feedback = useReportFeedback(details.kind === 'facility' ? details.item : null, reportFeedback)
-  const typeLabel = details.kind === 'facility' ? facilityTypeLabels[details.item.type] : (roomWayfinding(details.item)?.label ?? roomKindLabels[details.item.kind])
+  const typeLabel = details.kind === 'facility' ? facilityTypeLabels[details.item.type] : roomTypeLabel(details.item)
   const repeatsTitle = typeLabel.trim().toLowerCase() === item.name.trim().toLowerCase()
 
   const returnToDetails = () => {

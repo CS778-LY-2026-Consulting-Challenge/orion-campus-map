@@ -177,6 +177,7 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
                 ))}
               </ul>
             ) : null}
+            {section === 'me' && <p className="app-install-hint">Open Orion in one tap: on iPhone, tap Share then Add to Home Screen; on Android, tap ⋮ then Add to Home screen.</p>}
             {section === 'me' && <button type="button" className="app-team-entry" onClick={() => onTeamOpen(true)}>For the Orion team: {team.waiting.phase === 'ready' && team.waiting.changes.length > 0 ? `${team.waiting.changes.length} waiting for a check` : 'check changes and undo'}</button>}
           </section>
         </>
