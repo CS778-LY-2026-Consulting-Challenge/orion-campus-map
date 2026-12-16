@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { TOILET_PRESENTATION } from '../../shared/roomPresentation'
+import { PLACE_ICON_LEGEND, TOILET_PRESENTATION } from '../../shared/roomPresentation'
 import { Icon } from '../../shared/brand'
 import { UNIVERSITY_CREDIT } from '../adapter'
 import { StateBadge } from './StateKey'
@@ -110,6 +110,7 @@ export function MapLegend({ disabled = false }: { disabled?: boolean }) {
       </div>
       <div className="b3d-legend-body" id={`${id}-places`} role="tabpanel" aria-labelledby={`${id}-places-tab`} tabIndex={0} hidden={tab !== 'places'}>
         <ul className="b3d-room-legend">
+          {PLACE_ICON_LEGEND.map(({ icon, label }) => <li key={icon}><Icon name={icon} size={22} /><strong>{label}</strong></li>)}
           <li><Icon name="toilet" size={22} /><strong>Toilet</strong></li>
           {Object.entries(TOILET_PRESENTATION).map(([type, { label, icon }]) => <li key={type}><Icon name={icon} size={22} /><strong>{label}</strong></li>)}
           <li><Icon name="lift" size={22} /><strong>Lift</strong></li>
