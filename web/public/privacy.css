@@ -1,0 +1,35 @@
+/* The privacy page (#323) is plain HTML, so that it loads without the app. */
+body {
+  margin: 0;
+  background: #fefdf8;
+  color: #351942;
+  font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 3rem;
+}
+
+h1 {
+  margin-bottom: 0;
+}
+
+h2 {
+  margin-top: 2rem;
+  font-size: 1.2rem;
+}
+
+.updated {
+  margin-top: 0.25rem;
+  opacity: 0.75;
+}
+
+li + li {
+  margin-top: 0.5rem;
+}
+
+a {
+  color: inherit;
+}
