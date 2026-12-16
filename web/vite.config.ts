@@ -6,7 +6,10 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      '/api': 'http://localhost:5216',
+      // The API accepts changes only from its site's address (Site:Address,
+      // http://localhost:5173 in development), also when the page was opened
+      // on a phone at the laptop's address (npm run dev:phone).
+      '/api': { target: 'http://localhost:5216', headers: { Origin: 'http://localhost:5173' } },
     },
   },
 })

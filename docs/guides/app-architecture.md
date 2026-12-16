@@ -29,7 +29,7 @@ web/src/
 
 **Directions** (`map/walking.ts`, `map/indoorRoute.ts`, `map/paths.ts`) follow the paths in the University's routing graph: outside between any two places, with nearby OpenStreetMap streets joined in, and inside a building between floors, by lift or stairs. The locate button asks for the student's position only when tapped, and the position never leaves the browser.
 
-**Saving.** `api/facilities.ts` calls our API and checks each answer with Zod. In development Vite forwards `/api` to the API on the same laptop; the deployed web app calls the API at `VITE_API_BASE_URL`, which the API's CORS allows.
+**Saving.** `api/facilities.ts` calls our API and checks each answer with Zod. It calls `/api` on its own site: in development Vite forwards it to the API on the same laptop, and on the live site a Cloudflare Worker (`web/worker/index.ts`) forwards it to the API on Render.
 
 ## The API and the database
 
@@ -44,7 +44,8 @@ The endpoints, the rules every request follows, the tables and the settings are 
 
 | What | Workflow | When |
 |---|---|---|
-| Web app to GitHub Pages | `.github/workflows/pages.yml` | Every merge to `main` that changes `web/` |
+| Web app to Cloudflare | `.github/workflows/cloudflare.yml` | Every merge to `main` that changes `web/`; each pull request that changes `web/` gets a read-only preview |
+| Old GitHub Pages address | `.github/workflows/pages.yml` | Publishes a page that sends people to the new site, when the workflow changes |
 | API to Render | `.github/workflows/deploy-api.yml` | Every merge to `main` that changes `api/Orion.Api/`; it waits until `/api/health` reports the new commit |
 | Keep the API awake | `.github/workflows/keep-api-awake.yml` | Every 5 minutes from 6:45 am to 7 pm, New Zealand time, on weekdays (#335) |
 | Checks on pull requests | `.github/workflows/pr-checks.yml` | Every pull request: lint, web tests and build, API build and tests |

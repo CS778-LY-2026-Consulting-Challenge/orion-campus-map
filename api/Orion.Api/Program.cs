@@ -21,16 +21,22 @@ builder.Services.AddSingleton(builder.Configuration.GetSection("ShownFloors").Ge
     ?? throw new InvalidOperationException("Set ShownFloors in appsettings.json."));
 builder.Services.AddSingleton(TimeProvider.System);
 
-// In development Vite forwards /api, so the browser sees one origin. The
-// deployed web app on GitHub Pages calls the API from another origin.
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
-builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
-    .WithOrigins(allowedOrigins)
-    .WithMethods("GET", "POST", "PATCH", "DELETE")
-    .WithHeaders("Content-Type", FacilityEndpoints.PassphraseHeader, FacilityEndpoints.RequestIdHeader, FacilityEndpoints.VersionHeader, FacilityEndpoints.ReportKeyHeader)));
+// The web app's public address (#324). The browser sees one site: a Cloudflare
+// Worker serves the web app and forwards /api/… here, and in development Vite
+// does the same. Changes are accepted only from this site's pages.
+var siteAddress = builder.Configuration["Site:Address"];
+if (!Uri.TryCreate(siteAddress, UriKind.Absolute, out var siteUri))
+    throw new InvalidOperationException("Set Site:Address to the web app's address, such as https://example.org. See README.md.");
+var siteOrigin = siteUri.GetLeftPart(UriPartial.Authority);
+// Shared with the Worker, which sends it with each caller's address. Without
+// it every student would share one rate limit.
+var proxySecret = builder.Configuration["Site:ProxySecret"];
+if (string.IsNullOrWhiteSpace(proxySecret))
+    throw new InvalidOperationException("Set Site:ProxySecret to the secret the web app's Worker sends. See README.md.");
 
-// The host's proxy adds the caller's address as the last X-Forwarded-For
-// entry; only that entry is used, so callers cannot choose their own.
+// Render's proxy adds the address that reached it as the last X-Forwarded-For
+// entry; only that entry is used, so callers cannot choose their own. Behind
+// the Worker that is Cloudflare's address, so Site.UseCallerAddress replaces it.
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
@@ -65,7 +71,13 @@ builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadReq
 
 var app = builder.Build();
 app.UseForwardedHeaders();
-app.UseCors();
+app.Use((http, next) =>
+{
+    Site.UseCallerAddress(http, proxySecret);
+    return Site.MayChange(http.Request, siteOrigin)
+        ? next(http)
+        : FacilityEndpoints.Error(StatusCodes.Status403Forbidden, "forbidden", "Changes can only be made from the Orion site.").ExecuteAsync(http);
+});
 app.UseRateLimiter();
 app.Use(async (http, next) =>
 {

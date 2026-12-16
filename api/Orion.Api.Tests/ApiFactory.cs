@@ -21,6 +21,8 @@ namespace Orion.Api.Tests;
 public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string Passphrase = "test-passphrase";
+    public const string SiteAddress = "https://orion.test";
+    public const string ProxySecret = "test-proxy-secret";
 
     static readonly string CreatorConnection = FindCreatorConnection();
 
@@ -60,10 +62,19 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Orion", TestDatabase);
         builder.UseSetting("Team:Passphrase", Passphrase);
+        builder.UseSetting("Site:Address", SiteAddress);
+        builder.UseSetting("Site:ProxySecret", ProxySecret);
         // All the tests share one address, so the normal limits would refuse later tests.
         builder.UseSetting("RateLimits:WritesPerMinute", "10000");
         builder.UseSetting("RateLimits:TeamPerMinute", "10000");
         builder.UseSetting("RateLimits:CountsPerMinute", "10000");
+    }
+
+    /// <summary>Clients call the API as the site's own pages do.</summary>
+    protected override void ConfigureClient(HttpClient client)
+    {
+        base.ConfigureClient(client);
+        client.DefaultRequestHeaders.Add("Origin", SiteAddress);
     }
 
     /// <summary>Deletes every facility and event, after checking the API uses the database made for this run.</summary>

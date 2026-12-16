@@ -1,0 +1,17 @@
+// The Cloudflare Worker that hosts the web app (#324, chosen in #338).
+// Deployed by .github/workflows/cloudflare.yml: main to
+// https://orion-campus-map.orion-campus.workers.dev, and each pull request to a
+// preview. API_ORIGIN comes from the workflow; PROXY_SECRET is a Worker secret
+// set in Cloudflare's dashboard (docs/guides/shared-saving-api.md).
+{
+  "name": "orion-campus-map",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": true,
+  "assets": {
+    "directory": "./dist",
+    // Files are served without running the Worker; only these paths reach it.
+    "run_worker_first": ["/api/*", "/signin-*"]
+  }
+}

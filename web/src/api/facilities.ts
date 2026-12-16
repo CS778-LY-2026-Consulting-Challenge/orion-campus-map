@@ -16,9 +16,6 @@ import {
   type WaitingChange,
 } from '../shared/types'
 
-/** Empty in local development, where Vite forwards /api to the C# API. */
-const BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? ''
-
 /** A request that did not reach the server ('offline') or that the server refused ('rejected'). */
 export class ApiError extends Error {
   name = 'ApiError'
@@ -52,8 +49,12 @@ const errorBodySchema =z.object({ error: z.string(), message: z.string() })
  */
 export const SAVE_TIMEOUT_MS = 90_000
 
+/**
+ * Calls the API at /api on the web app's own site (#324): the Cloudflare Worker
+ * forwards it to the API on Render, and in development Vite forwards it.
+ */
 async function request(path: string, init: RequestInit = {}): Promise<unknown> {
-  const response = await reaching(init.signal, () => fetch(BASE_URL + path, init))
+  const response = await reaching(init.signal, () => fetch(path, init))
   if (!response.ok) {
     // A proxy or a sleeping host can answer with a page instead of our JSON.
     const body = errorBodySchema.safeParse(await response.json().catch(() => null))
