@@ -39,6 +39,7 @@ export function SavedPlacesList({ buildings, onOpen }: { buildings: CampusBuildi
     <section className="saved-places" aria-labelledby="saved-places-heading">
       <h2 id="saved-places-heading">Saved places</h2>
       <p className="saved-places-note">Kept on this browser only · no account needed</p>
+      {shown.some((place) => !place.checked) && <p className="saved-places-note" role="status">Some places couldn't be checked right now, so they show the name they were saved with.</p>}
       {shown.length === 0
         ? <p className="saved-places-empty">Nothing saved yet. Tap <strong>Save</strong> on a building, room or facility to keep it here.</p>
         : <ul>

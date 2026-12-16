@@ -27,8 +27,8 @@ const same = (place: Pick<SavedPlace, 'kind' | 'id'>) => (other: SavedPlace) => 
 
 /**
  * The saved list, newest first. Each change reads storage again first, so two
- * tabs add to one list. Where storage is blocked, or stops taking writes, the
- * list lasts until the page closes.
+ * tabs add to one list. Where storage is blocked, or stops answering reads or
+ * writes, the list carries on in this page's memory from what it last had.
  */
 export function createSavedPlaces(storage: Storage | null = safeStorage()) {
   let places: SavedPlace[] = []
@@ -37,8 +37,11 @@ export function createSavedPlaces(storage: Storage | null = safeStorage()) {
 
   const load = () => {
     if (!stored) return
+    let text: string | null
+    // Storage that stops answering keeps the list this page already has.
+    try { text = storage!.getItem(STORAGE_KEY) } catch { stored = false; return }
     try {
-      const parsed = z.array(savedPlaceSchema).safeParse(JSON.parse(storage!.getItem(STORAGE_KEY) ?? '[]'))
+      const parsed = z.array(savedPlaceSchema).safeParse(JSON.parse(text ?? '[]'))
       places = parsed.success ? parsed.data : []
     } catch { places = [] }
   }

@@ -21,3 +21,12 @@ it('lists nothing saved with a hint, and saved places with a way to open and uns
   expect(html).toContain('aria-pressed="true"')
   expect(empty === html).toBe(false)
 })
+
+it('keeps saved places, and says they were not checked, when the campus map failed to load', async () => {
+  const { SavedPlacesList } = await import('./SavedPlacesList')
+  savedPlaces().toggle({ kind: 'building', id: '902', buildingCode: '902', name: 'Kept Hall' })
+  const html = renderToStaticMarkup(<SavedPlacesList buildings={null} onOpen={() => {}} />)
+  expect(html).toContain('<strong>Kept Hall</strong>')
+  expect(html).not.toContain('Nothing saved yet')
+  expect(html).toContain("Some places couldn&#x27;t be checked right now")
+})

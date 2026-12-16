@@ -70,11 +70,13 @@ type Props = {
   onSearchBuilding: (code: string) => void
   onBrowseFacilities: () => void
   onOpenBuildingPlace: (code: string, selection: NonNullable<MapSelection>, floorId: string, categoryKey: string) => void
+  /** The campus buildings, or null while they load or after they failed to load: saved places are then not checked (#341). */
+  campusBuildings: CampusBuilding[] | null
   /** Opens a saved place on the map (#341). */
   onOpenSaved: (place: SavedPlace) => void
 }
 
-export function AppShell({ children, buildings, loading, filter, onChangeFilter, selectedBuilding, has3D, canAdd, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onDirections, routePanel, onAddFacility, pilot, pilotFailed, onOpenRoom, team, teamOpen, onTeamOpen, onSearchBuilding, onBrowseFacilities, onOpenBuildingPlace, onOpenSaved, guardianHidden, onToggleGuardian }: Props) {
+export function AppShell({ children, buildings, loading, filter, onChangeFilter, selectedBuilding, has3D, canAdd, showWelcome, onDismissWelcome, onCloseBuilding, onOpen3D, onDirections, routePanel, onAddFacility, pilot, pilotFailed, onOpenRoom, team, teamOpen, onTeamOpen, onSearchBuilding, onBrowseFacilities, onOpenBuildingPlace, campusBuildings, onOpenSaved, guardianHidden, onToggleGuardian }: Props) {
   const [chosenSection, setSection] = useState<AppSection | 'ask' | 'help'>('explore')
   const section = teamOpen ? 'team' : chosenSection
   const [choosingBuilding, setChoosingBuilding] = useState(false)
@@ -170,7 +172,7 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
               <button type="button" autoFocus aria-label={`Close ${placeholder.title}`}
                 onClick={() => setSection('explore')}><Icon name="close" size={22} /></button>
             </div>
-            {section === 'me' && <SavedPlacesList buildings={loading ? null : buildings} onOpen={(place) => { setSection('explore'); onOpenSaved(place) }} />}
+            {section === 'me' && <SavedPlacesList buildings={campusBuildings} onOpen={(place) => { setSection('explore'); onOpenSaved(place) }} />}
             <img src={kiwiMascot} alt="" />
             <strong>Coming soon</strong>
             <p>{placeholder.description}</p>

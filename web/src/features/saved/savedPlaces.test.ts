@@ -80,3 +80,19 @@ it('still works for the page when storage is blocked or full', () => {
   page.toggle(room)
   expect(page.list()).toHaveLength(2)
 })
+
+it('keeps the places it has when storage stops answering reads, and carries on in memory', () => {
+  const items = new Map<string, string>()
+  let reads = true
+  const flaky = {
+    getItem: (key: string) => { if (!reads) throw new DOMException('Denied', 'SecurityError'); return items.get(key) ?? null },
+    setItem: (key: string, value: string) => { items.set(key, value) },
+  } as Storage
+  const list = createSavedPlaces(flaky)
+  list.toggle(printer)
+  reads = false
+  list.toggle(room)
+  expect(list.list().map((place) => place.id)).toEqual([room.id, printer.id])
+  // The stored list is never overwritten with less than it had.
+  expect(JSON.parse(items.get('orion.savedPlaces')!)).toHaveLength(1)
+})
