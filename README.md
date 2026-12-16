@@ -17,7 +17,7 @@ dotnet user-secrets set 'Authentication:Google:ClientId' '<client ID>' --project
 dotnet user-secrets set 'Authentication:Google:ClientSecret' '<client secret>' --project api/Orion.Api
 ```
 
-Sign in at `http://localhost:5173`, the return address registered for development; Google refuses a laptop's network address, so sign-in cannot be tried on a phone through `npm run dev:phone`. While the registration is in Testing, only its test users can sign in.
+Sign in at `http://localhost:5173`, the return address registered for development; Google refuses a laptop's network address, so sign-in cannot be tried on a phone through `npm run dev:phone`. While the registration is in Testing, only its test users can sign in. Use Chrome or Firefox on the laptop: the session cookie is `Secure`, and Safari may not keep a `Secure` cookie from plain `http://localhost`.
 
 Then open two terminals from the repository root. The API reads user secrets only in the Development environment, and creates or updates its tables when it starts:
 

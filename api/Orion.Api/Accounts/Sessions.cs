@@ -76,7 +76,12 @@ public class SessionHandler(IOptionsMonitor<AuthenticationSchemeOptions> options
         var now = clock.GetUtcNow().UtcDateTime;
         // The role is read on every request, so a change to it applies at once.
         var account = await db.Sessions.Where(s => s.TokenHash == hash && s.ExpiresAt > now).Select(s => s.Account).SingleOrDefaultAsync(Context.RequestAborted);
-        if (account is null) return AuthenticateResult.Fail("The session ended.");
+        if (account is null)
+        {
+            // An ended session is deleted when it is next sent; #329 deletes the others.
+            await db.Sessions.Where(s => s.TokenHash == hash).ExecuteDeleteAsync(Context.RequestAborted);
+            return AuthenticateResult.Fail("The session ended.");
+        }
         var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, account.Id.ToString()), new Claim(ClaimTypes.Role, account.Role)], Scheme.Name);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));
     }

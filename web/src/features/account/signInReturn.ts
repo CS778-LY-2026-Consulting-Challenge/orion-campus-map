@@ -2,18 +2,21 @@
 // the app first keeps where the person was in this tab's session storage, and
 // opens there again when the API sends the browser back. Only Me opens a
 // sign-in, from the campus map: what is kept is the map's view, the selected
-// building and Me itself. It is read back once, and checked like any other
+// building, the filter and Me itself. An open walking route is not kept, as it
+// can hold the person's location. It is read back once, and checked like any other
 // stored data.
 import { z } from 'zod'
-import type { CampusView } from '../../map/campus/view'
+import { MAP_ROOM_CATEGORIES } from '../../shared/placeEligibility'
+import { facilityTypeSchema } from '../../shared/types'
 
 const PLACE_KEY = 'orion:sign-in-return'
 
 const placeSchema = z.object({
   view: z.object({ center: z.tuple([z.number(), z.number()]), zoom: z.number(), bearing: z.number(), pitch: z.number() }),
   selectedBuilding: z.string().nullable(),
+  filter: z.object({ roomCategories: z.array(z.enum(MAP_ROOM_CATEGORIES)), facilityTypes: z.array(facilityTypeSchema), onlyWorking: z.boolean() }),
 })
-export type ReturnPlace = { view: CampusView; selectedBuilding: string | null }
+export type ReturnPlace = z.infer<typeof placeSchema>
 
 /** Why the API sent the browser back without a session: the person cancelled, or sign-in failed. */
 export type SignInResult = 'cancelled' | 'failed'

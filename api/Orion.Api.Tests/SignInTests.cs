@@ -221,7 +221,7 @@ public partial class FacilityTests
     }
 
     [Fact]
-    public async Task An_expired_session_is_refused_and_the_app_is_told_it_ended()
+    public async Task An_expired_session_is_refused_deleted_and_the_app_is_told_it_ended()
     {
         var browser = await SignedIn();
         await Database(db => db.Sessions.ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, DateTime.UtcNow.AddSeconds(-1))));
@@ -230,6 +230,7 @@ public partial class FacilityTests
 
         Assert.Equal(HttpStatusCode.Unauthorized, me.StatusCode);
         Assert.Equal("session-ended", await ErrorOf(me));
+        Assert.Equal(0, await Database(db => db.Sessions.CountAsync()));
         Assert.Single(CookiesSet(me), c => c.Name == Sessions.CookieName && c.Expires < DateTimeOffset.UtcNow);
     }
 

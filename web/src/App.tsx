@@ -126,7 +126,7 @@ function App() {
   const editingFacility = editing && facilities.find((facility) => facility.id === editing.facilityId)
   const isEditing = Boolean(editingFacility)
   // The filter (#160): rooms and facility types, chosen on the campus map or in 3D.
-  const [filter, setFilter] = useState<FilterChoice>(NO_FILTER)
+  const [filter, setFilter] = useState<FilterChoice>(signInReturn.place?.filter ?? NO_FILTER)
   const [exploreResultsActive, setExploreResultsActive] = useState(false)
   const [hideGuardian, setHideGuardian] = useState(() => guardianHidden())
   const toggleGuardian = () => { rememberGuardianHidden(!hideGuardian); setHideGuardian(!hideGuardian) }
@@ -331,7 +331,7 @@ function App() {
             team={team} teamOpen={teamOpen} onTeamOpen={showTeam}
             meOpen={signInReturn.place !== null || signInReturn.result !== null}
             signInResult={signInResult} onSignInResultShown={forgetSignInResult}
-            onLeaveForSignIn={() => rememberPlace({ view: mapRef.current?.getView() ?? view, selectedBuilding: selectedBuildingCode })}
+            onLeaveForSignIn={() => rememberPlace({ view: mapRef.current?.getView() ?? view, selectedBuilding: selectedBuildingCode, filter })}
             onOpenRoom={(roomId) => {
               clearExploreContext()
               pendingRoom.current = roomId

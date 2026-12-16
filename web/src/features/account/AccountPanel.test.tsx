@@ -3,8 +3,8 @@ import { expect, it } from 'vitest'
 import { AccountPanel } from './AccountPanel'
 import type { AccountBusy, AccountNote, AccountStatus } from './useAccount'
 
-const panel = (status: AccountStatus, extra: { note?: AccountNote; busy?: AccountBusy; inAppBrowser?: boolean } = {}) => renderToStaticMarkup(
-  <AccountPanel status={status} note={extra.note ?? null} busy={extra.busy ?? null} inAppBrowser={extra.inAppBrowser ?? false}
+const panel = (status: AccountStatus, extra: { note?: AccountNote; busy?: AccountBusy; openElsewhere?: string } = {}) => renderToStaticMarkup(
+  <AccountPanel status={status} note={extra.note ?? null} busy={extra.busy ?? null} openElsewhere={extra.openElsewhere ?? null}
     onRetry={() => {}} onSignIn={() => {}} onSignOut={() => {}} onDelete={() => {}} />)
 
 it('says accounts are optional, and what we keep, before the person continues', () => {
@@ -30,9 +30,9 @@ it('waits for a sleeping API instead of opening an empty page', () => {
 })
 
 it('suggests Safari or Chrome inside another app, with a link to copy, instead of a sign-in Google would refuse', () => {
-  const html = panel({ phase: 'signed-out' }, { inAppBrowser: true })
+  const html = panel({ phase: 'signed-out' }, { openElsewhere: 'https://site.example/' })
 
-  expect(html).toContain('Open this page in Safari or Chrome to sign in')
+  expect(html).toContain('Open this page in Safari or Chrome to sign in: <span class="account-address">https://site.example/</span>')
   expect(html).toContain('Copy link')
   expect(html).not.toContain('Continue with Google')
 })

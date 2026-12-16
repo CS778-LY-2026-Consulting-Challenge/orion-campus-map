@@ -20,8 +20,12 @@ type Props = {
   status: AccountStatus
   note: AccountNote | null
   busy: AccountBusy | null
-  /** Opened inside another app, such as a chat app, where Google does not allow signing in. */
-  inAppBrowser: boolean
+  /**
+   * This page's address, when it is open inside another app, such as a chat
+   * app, where Google does not allow signing in. Null in Safari, Chrome and
+   * other browsers.
+   */
+  openElsewhere: string | null
   onRetry: () => void
   onSignIn: () => void
   onSignOut: () => void
@@ -29,10 +33,9 @@ type Props = {
 }
 
 /** Signing in, signing out and deleting the account, under Me (#325). */
-export function AccountPanel({ status, note, busy, inAppBrowser, onRetry, onSignIn, onSignOut, onDelete }: Props) {
+export function AccountPanel({ status, note, busy, openElsewhere, onRetry, onSignIn, onSignOut, onDelete }: Props) {
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [copied, setCopied] = useState<boolean | null>(null)
-  const address = typeof window === 'undefined' ? '' : `${window.location.origin}/`
 
   return (
     <section className="account-panel" aria-labelledby="account-heading">
@@ -63,11 +66,11 @@ export function AccountPanel({ status, note, busy, inAppBrowser, onRetry, onSign
         <>
           <p>You can use the map without an account. Signing in is optional. It will let you keep your saved places on all your phones, see what happened to your changes, and look after the map as a Volunteer.</p>
           <p className="account-keep">We keep an account number from Google. We do not keep your name, email or photo. <a href="/privacy.html">Privacy</a></p>
-          {inAppBrowser ? (
+          {openElsewhere !== null ? (
             <div className="account-in-app">
-              <p>Google does not allow signing in inside this app. Open this page in Safari or Chrome to sign in: <span className="account-address">{address}</span></p>
+              <p>Google does not allow signing in inside this app. Open this page in Safari or Chrome to sign in: <span className="account-address">{openElsewhere}</span></p>
               <button type="button" className="account-secondary" onClick={() => {
-                navigator.clipboard.writeText(address).then(() => setCopied(true), () => setCopied(false))
+                navigator.clipboard.writeText(openElsewhere).then(() => setCopied(true), () => setCopied(false))
               }}>Copy link</button>
               <span role="status">{copied === true ? 'Link copied.' : copied === false ? 'Copy the address above by hand.' : ''}</span>
             </div>
@@ -90,6 +93,6 @@ export function MeAccount({ returned, onReturnedShown, onLeave }: { returned: Si
   const account = useAccount(returned, onLeave)
   useEffect(onReturnedShown, [onReturnedShown])
   return <AccountPanel status={account.status} note={account.note} busy={account.busy}
-    inAppBrowser={isInAppBrowser(navigator.userAgent)}
+    openElsewhere={isInAppBrowser(navigator.userAgent) ? `${window.location.origin}/` : null}
     onRetry={account.retry} onSignIn={account.signIn} onSignOut={account.signOut} onDelete={account.deleteAccount} />
 }

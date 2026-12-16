@@ -60,7 +60,8 @@ export function useAccount(returned: SignInResult | null, onLeave: () => void) {
     window.location.assign(signInAddress(returnPath()))
   }
 
-  const finish = (busyWith: AccountBusy, action: () => Promise<void>, done: AccountNote) => async () => {
+  /** Signs out or deletes the account; either way, this browser is signed out after. */
+  const endSession = (busyWith: AccountBusy, action: () => Promise<void>, done: AccountNote) => async () => {
     setNote(null)
     setBusy(busyWith)
     try {
@@ -86,7 +87,7 @@ export function useAccount(returned: SignInResult | null, onLeave: () => void) {
       read()
     },
     signIn,
-    signOut: finish('signing-out', signOut, 'signed-out'),
-    deleteAccount: finish('deleting', deleteAccount, 'deleted'),
+    signOut: endSession('signing-out', signOut, 'signed-out'),
+    deleteAccount: endSession('deleting', deleteAccount, 'deleted'),
   }
 }

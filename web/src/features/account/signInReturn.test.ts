@@ -10,7 +10,11 @@ function memoryStorage() {
   }
 }
 
-const place: ReturnPlace = { view: { center: [174.77, -36.85], zoom: 17, bearing: 20, pitch: 40 }, selectedBuilding: 'T1' }
+const place: ReturnPlace = {
+  view: { center: [174.77, -36.85], zoom: 17, bearing: 20, pitch: 40 },
+  selectedBuilding: 'T1',
+  filter: { roomCategories: ['study'], facilityTypes: ['water'], onlyWorking: true },
+}
 
 it('opens once at the place the person left to sign in', () => {
   const storage = memoryStorage()
