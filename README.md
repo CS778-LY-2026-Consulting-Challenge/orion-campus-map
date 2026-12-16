@@ -2,7 +2,7 @@
 
 React frontend and C# ASP.NET Core API starter. The app reads University map data from the MapsIndoors source while it runs (#80 records the permission); no University map data or database is stored in the repository.
 
-**Live app:** https://cs778-ly-2026-consulting-challenge.github.io/orion-campus-map/ , deployed from `main` on every merge by `.github/workflows/pages.yml`.
+**Live app:** https://orion-campus-map.orion-campus.workers.dev , deployed from `main` on every merge by `.github/workflows/cloudflare.yml`. Each pull request gets a preview at `https://pr-<number>-orion-campus-map.orion-campus.workers.dev`, which shows the map but cannot save. The old GitHub Pages address sends people to the new one.
 
 ## Run locally
 

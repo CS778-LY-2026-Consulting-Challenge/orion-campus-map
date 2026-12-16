@@ -1,0 +1,84 @@
+# Publishes the web app on Cloudflare (#324): main to the live site, and each
+# pull request to a preview at its own address. A Cloudflare Worker serves the
+# built files and forwards /api/… and /signin-… to the API on Render
+# (web/wrangler.jsonc, web/worker/index.ts).
+#
+# Setup, once: the repository secret CLOUDFLARE_API_TOKEN, the repository
+# variable CLOUDFLARE_ACCOUNT_ID, and the Worker secret PROXY_SECRET. See
+# docs/guides/shared-saving-api.md, under "Hosting on Cloudflare".
+name: Deploy to Cloudflare
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - '.github/workflows/cloudflare.yml'
+  pull_request:
+    paths:
+      - 'web/**'
+      - '.github/workflows/cloudflare.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time for main and for each pull request; a newer push
+# replaces a waiting one.
+concurrency:
+  group: cloudflare-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: true
+
+env:
+  SITE: orion-campus-map.orion-campus.workers.dev
+
+jobs:
+  deploy:
+    # Pull requests from forks get no secrets, so they get no preview.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: ${{ github.event_name == 'pull_request' && 'preview' || 'cloudflare' }}
+      url: ${{ steps.address.outputs.url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+      # The web app calls /api on its own site, so it needs no API address.
+      - name: Build web app
+        working-directory: web
+        run: npm run build
+      - name: Publish main
+        if: github.event_name != 'pull_request'
+        working-directory: web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          API_ORIGIN: ${{ vars.VITE_API_BASE_URL }}
+        run: npx --yes wrangler@4 deploy --var "API_ORIGIN:$API_ORIGIN"
+      # A preview forwards to the live API, which refuses changes from any
+      # address but the live site's, so a preview can show the map but not save.
+      - name: Publish a preview
+        if: github.event_name == 'pull_request'
+        working-directory: web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          API_ORIGIN: ${{ vars.VITE_API_BASE_URL }}
+          PR: ${{ github.event.pull_request.number }}
+        run: npx --yes wrangler@4 versions upload --preview-alias "pr-$PR" --var "API_ORIGIN:$API_ORIGIN"
+      - name: Show the address
+        id: address
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -n "$PR" ]; then url="https://pr-$PR-$SITE"; else url="https://$SITE"; fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Published at $url" >> "$GITHUB_STEP_SUMMARY"
