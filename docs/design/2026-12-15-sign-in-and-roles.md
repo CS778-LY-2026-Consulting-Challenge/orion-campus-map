@@ -159,8 +159,8 @@ Members can report something that is wrong or unkind, such as a lost & found pos
 | Situation | What the app does |
 |---|---|
 | The person cancels | Returns to the map: "You are not signed in." |
-| The sign-in company or our API fails | "Sign-in did not work. Try again, or use the other button." The map still works |
-| Their organisation blocks our app | Explains it, and suggests a personal account or the other button |
+| Google or our API fails | "Sign-in did not work. Try again." The map still works |
+| Their organisation blocks our app | Explains it, and suggests a personal Google account |
 | The API was asleep (it can need about a minute) | The buttons show "Getting ready…" and wait, instead of opening an empty page |
 | The app was opened inside another app, such as a chat app | Google does not allow sign-in there. "Open this page in Safari or Chrome to sign in", with a button to copy the link |
 | The session ended | Ask again only when the next action needs it, and keep what was typed |

@@ -281,23 +281,41 @@ The functions are in `web/src/api/account.ts`, and the panel under Me is `web/sr
 
 #### Setting a role in the database
 
-There is no screen for roles yet (#326). The first Admin is set directly in the database, and so is any role if every Admin loses access. Only a Team member with access to the Neon project does this.
+There is no screen for roles yet (#326), so a Team member with access to the Neon project sets a role directly in the database:
 
-1. The person signs in on the live site, so their account exists.
-2. In the Neon console, open the project, choose the `production` branch and open the **SQL Editor**. Use `dev` to try it on your local data first.
-3. Find the account. We keep no name or email, so tell it by when it last signed in:
+- **The first Admin**, now. Until #326, every session lasts 30 days and a role gives no extra power, so the guide below is all that is needed.
+- **Recovery**, once #326 is live, when every Admin has lost access. Ending the account's sessions in step 5 matters more then: a Volunteer or Admin session lasts 12 hours, and a role change must end the person's other sessions, as the design says.
 
-   ```sql
-   SELECT "Id", "Role", "CreatedAt", "LastSignInAt" FROM "Accounts" ORDER BY "LastSignInAt" DESC LIMIT 5;
+Never pick the account by when it signed in: two people signing in at about the same time look alike. Find it from the person's own session instead. The database keeps only the SHA-256 hash of each session's token, and the hash cannot be used to sign in, so the person sends only the hash.
+
+1. **The person signs in** on the live site, on a laptop.
+2. **The person finds their session's hash.** In the browser's developer tools, open **Application → Cookies**, choose the site and copy the value of `__Host-orion-session`. In the **Console** of the same tab, paste this, with the value between the quotes (the browser may first ask you to type "allow pasting"):
+
+   ```js
+   [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('<cookie value>')))].map((b) => b.toString(16).padStart(2, '0')).join('')
    ```
 
-4. Set the role, in lower case (`member`, `volunteer` or `admin`). Neon should answer `UPDATE 1`:
+   It prints 64 letters and digits. Send only those to the Team member who sets the role, never the cookie itself.
+3. **The Team member finds the account.** In the Neon console, open the project, choose the `production` branch and open the **SQL Editor**. Use `dev` to try it on local data first.
 
    ```sql
-   UPDATE "Accounts" SET "Role" = 'admin' WHERE "Id" = '<the account Id>';
+   SELECT "AccountId", "ExpiresAt" FROM "Sessions" WHERE "TokenHash" = decode('<the 64 characters>', 'hex') AND "ExpiresAt" > now();
    ```
 
-5. The role is read on every request, so it applies at once: **Me** shows the new role after a reload.
+   It must answer exactly one row. If it answers none, stop and change nothing: the hash was copied wrongly or the session has ended, so the person signs in and sends a new one.
+4. **Set the role**, in lower case (`member`, `volunteer` or `admin`), on that `AccountId`. Neon should answer `UPDATE 1`:
+
+   ```sql
+   UPDATE "Accounts" SET "Role" = 'admin' WHERE "Id" = '<AccountId from step 3>';
+   ```
+
+5. **End the account's sessions**, so no session from before the change stays open. Neon answers `DELETE` with at least 1:
+
+   ```sql
+   DELETE FROM "Sessions" WHERE "AccountId" = '<AccountId from step 3>';
+   ```
+
+6. **The person signs in again.** **Me** shows the new role. That shows the right account was changed, because `/api/me` reads the person's own session. Until #326, the new session still lasts 30 days.
 
 ### Health checks
 
