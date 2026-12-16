@@ -88,6 +88,24 @@ public partial class FacilityTests
     }
 
     [Fact]
+    public async Task Two_first_sign_ins_at_once_with_one_Google_account_both_sign_in_to_one_account()
+    {
+        for (var round = 0; round < 10; round++)
+        {
+            var account = $"google-account-at-once-{round}";
+            HttpClient[] browsers = [Browser(), Browser()];
+            var started = await Task.WhenAll(browsers.Select(b => StartSignIn(b)));
+
+            var replies = await Task.WhenAll(browsers.Select((b, i) => Reply(b, started[i], $"code={account}")));
+
+            Assert.All(replies, reply => Assert.Equal("/", reply.Headers.Location!.OriginalString));
+            Assert.Equal(1, await Database(db => db.SignInMethods.CountAsync(m => m.Subject == account)));
+        }
+        Assert.Equal(10, await Database(db => db.Accounts.CountAsync()));
+        Assert.Equal(20, await Database(db => db.Sessions.CountAsync()));
+    }
+
+    [Fact]
     public async Task The_session_is_an_HttpOnly_Secure_Lax_Host_cookie_that_lasts_30_days_from_signing_in()
     {
         var reply = await SignIn(Browser());

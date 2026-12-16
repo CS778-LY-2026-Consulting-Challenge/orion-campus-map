@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { deleteAccount, readSignIn, signInAddress, signOut, wakeApi, type Me } from '../../api/account'
 import { ApiError } from '../../api/facilities'
 import { returnPath, type SignInResult } from './signInReturn'
@@ -13,6 +13,28 @@ export type AccountNote = SignInResult | 'ended' | 'signed-out' | 'deleted' | 'n
 export type AccountBusy = 'waking' | 'signing-out' | 'deleting'
 
 /**
+ * Waits for the API to wake, then leaves for Google, keeping where the
+ * person is first. If Me was closed meanwhile, the person went back to the
+ * map: nothing leaves the page.
+ */
+export async function startSignIn(steps: {
+  wake: () => Promise<void>
+  stillOpen: () => boolean
+  leave: () => void
+  go: (address: string) => void
+}, returnTo: string): Promise<'left' | 'closed' | 'failed'> {
+  try {
+    await steps.wake()
+  } catch {
+    return 'failed'
+  }
+  if (!steps.stillOpen()) return 'closed'
+  steps.leave()
+  steps.go(signInAddress(returnTo))
+  return 'left'
+}
+
+/**
  * The account under Me (#325). It reads the account when Me opens and never
  * asks anyone to sign in by itself.
  * @param returned Why the API sent the browser back, if a sign-in was cancelled or failed.
@@ -22,6 +44,12 @@ export function useAccount(returned: SignInResult | null, onLeave: () => void) {
   const [status, setStatus] = useState<AccountStatus>({ phase: 'checking' })
   const [note, setNote] = useState<AccountNote | null>(returned)
   const [busy, setBusy] = useState<AccountBusy | null>(null)
+  // Whether Me is still open: closing it cancels a sign-in that is waiting for the API.
+  const open = useRef(true)
+  useEffect(() => {
+    open.current = true
+    return () => { open.current = false }
+  }, [])
 
   const read = useCallback(() => {
     let current = true
@@ -49,15 +77,11 @@ export function useAccount(returned: SignInResult | null, onLeave: () => void) {
   const signIn = async () => {
     setNote(null)
     setBusy('waking')
-    try {
-      await wakeApi()
-    } catch {
+    const result = await startSignIn({ wake: wakeApi, stillOpen: () => open.current, leave: onLeave, go: (address) => window.location.assign(address) }, returnPath())
+    if (result === 'failed') {
       setBusy(null)
       setNote('failed')
-      return
     }
-    onLeave()
-    window.location.assign(signInAddress(returnPath()))
   }
 
   /** Signs out or deletes the account; either way, this browser is signed out after. */

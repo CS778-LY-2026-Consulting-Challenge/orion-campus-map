@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Google;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Orion.Api.Facilities;
 
 namespace Orion.Api.Accounts;
@@ -89,11 +90,22 @@ public static class AccountEndpoints
         var subject = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier)
             ?? throw new InvalidOperationException("The sign-in reply had no account number.");
 
-        var account = await db.SignInMethods.Where(m => m.Provider == provider && m.Subject == subject).Select(m => m.Account).SingleOrDefaultAsync(http.RequestAborted);
+        Task<Account?> Find() => db.SignInMethods.Where(m => m.Provider == provider && m.Subject == subject).Select(m => m.Account).SingleOrDefaultAsync(http.RequestAborted);
+        var account = await Find();
         if (account is null)
         {
-            account = new Account { Id = Guid.NewGuid(), CreatedAt = now };
+            account = new Account { Id = Guid.NewGuid(), CreatedAt = now, LastSignInAt = now };
             db.SignInMethods.Add(new SignInMethod { Provider = provider, Subject = subject, Account = account, AddedAt = now });
+            try
+            {
+                await db.SaveChangesAsync(http.RequestAborted);
+            }
+            catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "PK_SignInMethods" })
+            {
+                // A first sign-in with the same account, such as on another phone, made the account just now: use it.
+                db.ChangeTracker.Clear();
+                account = (await Find())!;
+            }
         }
         account.LastSignInAt = now;
         Sessions.Start(http, db, account, now);
