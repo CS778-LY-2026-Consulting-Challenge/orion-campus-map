@@ -514,6 +514,11 @@ function App() {
                   const room = details.item
                   startAdding({ floorId: room.floorId, roomId: room.id, point: room.point }, 'form')
                 } : undefined}
+                reportFeedback={details.kind === 'facility' ? {
+                  confirm: (reportVersion) => shared.confirm(details.item.id, reportVersion),
+                  count: (reportVersion, kind) => shared.count(details.item.id, reportVersion, kind),
+                  reload: shared.retry,
+                } : undefined}
                 onUpdateState={details.kind === 'facility'
                   ? async (change, version, requestId) => {
                     await shared.updateState(details.item.id, version, change, requestId)

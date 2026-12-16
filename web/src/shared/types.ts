@@ -105,6 +105,15 @@ export const facilityStateSchema = z.object({
   /** Reserved for Sprint 2; nothing shows these in Sprint 1. */
   confidence: z.enum(['single-report', 'confirmed', 'many', 'verified']).optional(),
   freshness: z.enum(['recent', 'needs-recheck']).optional(),
+  /** The facility version at which the shown report was made; null until someone reports (#296). Missing on older APIs. */
+  reportVersion: z.number().int().min(1).nullable().optional(),
+  /** How many other phones confirmed the shown report; the reporter is never counted (#296). */
+  confirmations: z.number().int().min(0).optional(),
+  /** Not working until 2 other phones confirm it, and not there until 3 do (#296). */
+  uncertain: z.boolean().optional(),
+  /** How often the shown report was seen and thanked (#297). */
+  seen: z.number().int().min(0).optional(),
+  thanks: z.number().int().min(0).optional(),
 })
 export type FacilityState = z.infer<typeof facilityStateSchema>
 

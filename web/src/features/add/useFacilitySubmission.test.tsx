@@ -50,3 +50,24 @@ it('unlocks a rejected submission that the student can correct', async () => {
   await submit(input)
   expect(onLockChange.mock.calls).toEqual([[true], [false]])
 })
+
+it("sends a chosen ID and this phone's key with a checked addition, and marks the report as its own (#296)", async () => {
+  const { feedbackLog } = await import('../places/feedbackLog')
+  vi.mocked(addFacility).mockImplementationOnce(async (facility, _requestId, own) => ({
+    ...facility, id: own!.id, version: 1, quantity: 1,
+    state: { condition: 'working', presence: 'present', faultyCount: 0, updatedAt: '2026-12-15T01:00:00Z', reportVersion: 1 },
+  }))
+  const { submit, onSaved } = submission()
+  await submit({ ...input, initialState: { condition: 'working', faultyCount: 0 } })
+  const own = vi.mocked(addFacility).mock.lastCall![2]!
+  expect(own.reportKey).toMatch(/^[0-9a-f]{64}$/)
+  expect(feedbackLog().get(own.id, 1)).toEqual({ own: true })
+  expect(onSaved).toHaveBeenCalled()
+})
+
+it('sends no key with an addition nobody checked, since there is no report to confirm', async () => {
+  vi.mocked(addFacility).mockResolvedValueOnce({ ...input, id: 'x', version: 1, state: { condition: 'unknown', presence: 'present', faultyCount: null, updatedAt: null } })
+  const { submit } = submission()
+  await submit(input)
+  expect(vi.mocked(addFacility).mock.lastCall![2]).toBeUndefined()
+})

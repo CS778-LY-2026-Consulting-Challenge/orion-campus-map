@@ -25,11 +25,14 @@ export class ApiError extends Error {
   readonly kind: 'offline' | 'rejected'
   /** The HTTP status when the server refused, such as 400 or 409. */
   readonly status: number | null
+  /** The server's error code, such as 'own-report' or 'conflict'; null when its answer had none. */
+  readonly code: string | null
 
-  constructor(kind: 'offline' | 'rejected', message: string, status: number | null = null) {
+  constructor(kind: 'offline' | 'rejected', message: string, status: number | null = null, code: string | null = null) {
     super(message)
     this.kind = kind
     this.status = status
+    this.code = code
   }
 }
 
@@ -57,7 +60,7 @@ async function request(path: string, init: RequestInit = {}): Promise<unknown> {
   if (!response.ok) {
     // A proxy or a sleeping host can answer with a page instead of our JSON.
     const body = errorBodySchema.safeParse(await response.json().catch(() => null))
-    throw new ApiError('rejected', body.success ? body.data.message : `Request failed: ${response.status}`, response.status)
+    throw new ApiError('rejected', body.success ? body.data.message : `Request failed: ${response.status}`, response.status, body.success ? body.data.error : null)
   }
   // The answer can still time out or break off after its headers arrive.
   return response.status === 204 ? null : reaching(init.signal, () => response.json())
@@ -99,10 +102,10 @@ export function newRequestId(): string {
  * version it was made from (If-Match); the server refuses it with status 412
  * if someone else changed the facility since.
  */
-function sendJson(method: string, body: unknown, requestId: string, version?: number): RequestInit {
+function sendJson(method: string, body: unknown, requestId: string, version?: number, reportKey?: string): RequestInit {
   return {
     method,
-    headers: { 'Content-Type': 'application/json', ...saveHeaders(requestId, version) },
+    headers: { 'Content-Type': 'application/json', ...saveHeaders(requestId, version), ...(reportKey ? { 'X-Report-Key': reportKey } : {}) },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
   }
@@ -138,15 +141,49 @@ export async function listFacilities(buildingId: string, signal?: AbortSignal): 
   return z.array(responseFacilitySchema).parse(z.array(z.unknown()).parse(body).filter((item) => knownTypeSchema.safeParse(item).success))
 }
 
-/** Saves a new facility or group for everyone (#150), with what was found, in one request. */
-export async function addFacility(facility: NewFacility, requestId: string): Promise<Facility> {
-  return responseFacilitySchema.parse(await request('/api/facilities', sendJson('POST', facility, requestId)))
+/**
+ * Saves a new facility or group for everyone (#150), with what was found, in
+ * one request. With a checked state, the app chooses the facility's ID and
+ * sends this phone's key for its first report, so the phone cannot confirm
+ * it (#296).
+ */
+export async function addFacility(facility: NewFacility, requestId: string, own?: { id: string; reportKey: string }): Promise<Facility> {
+  const body = own ? { ...facility, id: own.id } : facility
+  return responseFacilitySchema.parse(await request('/api/facilities', sendJson('POST', body, requestId, undefined, own?.reportKey)))
 }
 
-/** Saves a student's report (#146), made from the given version of the facility. */
-export async function updateFacilityState(facilityId: string, version: number, change: StateChange, requestId: string): Promise<Facility> {
-  const body = await request(`${facilityPath(facilityId)}/state`, sendJson('PATCH', change, requestId, version))
+/**
+ * Saves a student's report (#146), made from the given version of the
+ * facility. The report key is this phone's key for the new report, so the
+ * phone cannot confirm its own report (#296).
+ */
+export async function updateFacilityState(facilityId: string, version: number, change: StateChange, requestId: string, reportKey?: string): Promise<Facility> {
+  const body = await request(`${facilityPath(facilityId)}/state`, sendJson('PATCH', change, requestId, version, reportKey))
   return responseFacilitySchema.parse(body)
+}
+
+/**
+ * "Still right?" (#296): confirms the shown report with this phone's key for
+ * it. Confirming twice counts once. Refused with 412 when a newer report
+ * replaced it, and with 409 (`own-report`) for the phone that made it.
+ */
+export async function confirmReport(facilityId: string, reportVersion: number, browserKey: string): Promise<Facility> {
+  const body = await request(`${facilityPath(facilityId)}/confirmations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reportVersion, browserKey }),
+    signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
+  })
+  return responseFacilitySchema.parse(body)
+}
+
+/**
+ * Counts that the shown report was seen, or thanked (#297). The app sends each
+ * at most once per phone for a report. Refused with 412 when a newer report
+ * replaced it.
+ */
+export async function countReport(facilityId: string, reportVersion: number, count: 'seen' | 'thanks'): Promise<void> {
+  await request(`${facilityPath(facilityId)}/reports/${reportVersion}/${count}`, { method: 'POST', signal: AbortSignal.timeout(SAVE_TIMEOUT_MS) })
 }
 
 /**
