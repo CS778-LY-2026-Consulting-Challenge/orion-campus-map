@@ -124,3 +124,22 @@ it('never sends the followed list to the server', () => {
   expect(fetch).not.toHaveBeenCalled()
   vi.unstubAllGlobals()
 })
+
+it('treats a newer report, then an older answer, as one change, and keeps the follow on the newer report', () => {
+  const older = printer()
+  toggleFollow(older, '315')
+  noticeChanges([printer({ condition: 'not-working', faultyCount: 1, reportVersion: 6 })], '315')
+  // A check within a minute reuses the shared answer from before the new report.
+  noticeChanges([older], '315')
+  expect(changes().list()).toHaveLength(1)
+  expect(follows().list()[0]).toMatchObject({ knownReport: 6, knownHeadline: 'Not working' })
+})
+
+it("never alerts an older answer after this browser's own report", () => {
+  const older = printer()
+  toggleFollow(older, '315')
+  knowOwnReport(printer({ condition: 'not-working', faultyCount: 1, reportVersion: 6 }))
+  noticeChanges([older], '315')
+  expect(changes().list()).toEqual([])
+  expect(follows().list()[0].knownReport).toBe(6)
+})

@@ -96,7 +96,8 @@ export function knowOwnReport(saved: Facility) {
  * that says something different (Working to Not working, or fixed) becomes a
  * change: once per report, never for this browser's own report, and also for
  * reports made while the app was closed. A report that says the same moves
- * the follow on quietly. Returns the changes found.
+ * the follow on quietly; one no newer than the known report, from an older
+ * list, is ignored. Returns the changes found.
  */
 export function noticeChanges(facilities: readonly Facility[], buildingCode: string): FacilityChange[] {
   const found: FacilityChange[] = []
@@ -106,7 +107,8 @@ export function noticeChanges(facilities: readonly Facility[], buildingCode: str
     const facility = facilities.find((item) => item.id === follow.facilityId)
     const report = facility ? shownReport(facility) : null
     const updatedAt = facility?.state.updatedAt ?? null
-    if (!facility || report === null || updatedAt === null || report === follow.knownReport) return follow
+    // Report versions only grow: a report no newer than the known one comes from an older answer, and is skipped.
+    if (!facility || report === null || updatedAt === null || (follow.knownReport !== null && report <= follow.knownReport)) return follow
     const headline = reportSummary(facility).headline
     if (!log.get(facility.id, report).own && headline !== follow.knownHeadline) {
       found.push({

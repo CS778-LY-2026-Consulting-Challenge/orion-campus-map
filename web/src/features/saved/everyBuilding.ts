@@ -28,5 +28,5 @@ export function loadEveryBuilding<T>(kind: string, load: (code: string) => Promi
   return answer
 }
 
-/** Forgets shared answers; for tests. */
-export const forgetEveryBuilding = () => recent.clear()
+/** Forgets shared answers, one kind or all: after this browser's own report, so lists show it straight away. */
+export const forgetEveryBuilding = (kind?: string) => { if (kind) recent.delete(kind); else recent.clear() }

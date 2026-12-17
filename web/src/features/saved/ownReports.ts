@@ -2,6 +2,7 @@
 // place, so no way of saving a report can forget part of it.
 import type { Facility } from '../../shared/types'
 import { feedbackLog } from '../places/feedbackLog'
+import { forgetEveryBuilding } from './everyBuilding'
 import { knowOwnReport } from './follows'
 import { rememberUpdate } from './yourUpdates'
 
@@ -16,4 +17,6 @@ export async function recordOwnReport(saved: Facility, buildingCode: string) {
   knowOwnReport(saved)
   await feedbackLog().mark(saved.id, reportVersion, 'own')
   rememberUpdate(saved, buildingCode)
+  // Following and the checks ask again instead of showing the list from before this report.
+  forgetEveryBuilding('facilities')
 }
