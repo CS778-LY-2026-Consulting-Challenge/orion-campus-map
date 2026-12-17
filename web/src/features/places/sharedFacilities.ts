@@ -3,7 +3,8 @@
 // page is in view, and shows a student's own save at once.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, confirmReport, countReport, editFacility, listFacilities, removeFacility, updateFacilityState } from '../../api/facilities'
-import { feedbackLog } from './feedbackLog'
+import { noticeChanges, whileSaving } from '../saved/follows'
+import { recordOwnReport } from '../saved/ownReports'
 import { reportKey } from './reportKey'
 import type { Facility, FacilityEdit, StateChange } from '../../shared/types'
 
@@ -90,7 +91,11 @@ export function useSharedFacilities(buildingId: string | null) {
     if (buildingId === null) return
     const current = createFacilityFeed(
       (signal) => listFacilities(buildingId, signal),
-      (facilities) => setSnapshot({ buildingId, facilities, status: 'ready' }),
+      (facilities) => {
+        setSnapshot({ buildingId, facilities, status: 'ready' })
+        // Followed facilities changed by someone else become alerts (#299).
+        noticeChanges(facilities, buildingId)
+      },
       (status) => setSnapshot((previous) => ({ buildingId, facilities: previous.buildingId === buildingId ? previous.facilities : [], status })),
     )
     feed.current = current
@@ -131,12 +136,13 @@ export function useSharedFacilities(buildingId: string | null) {
 
   /** A report starts a new report at the next version; this phone's key for it means the phone cannot confirm it (#296). */
   const updateState = useCallback((facilityId: string, version: number, change: StateChange, requestId: string) =>
-    send(async () => {
+    send(() => whileSaving(facilityId, async () => {
       const saved = await updateFacilityState(facilityId, version, change, requestId, reportKey(facilityId, version + 1))
-      // Marked before the card shows it, so this phone never sees Confirm on its own report.
-      if (saved.state.reportVersion != null) await feedbackLog().mark(saved.id, saved.state.reportVersion, 'own')
+      // Recorded before the card shows it: no Confirm on its own report, no alert, listed under My updates.
+      // `send` refuses when no building is open, so `buildingId` is set here.
+      await recordOwnReport(saved, buildingId!)
       return saved
-    }, (list, saved) => list.acceptChange(saved)), [send])
+    }), (list, saved) => list.acceptChange(saved)), [send, buildingId])
 
   /** "Still right?" for the shown report (#296). A newer report (412) loads the list again. */
   const confirm = useCallback((facilityId: string, reportVersion: number) =>

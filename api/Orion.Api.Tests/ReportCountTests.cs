@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Orion.Api.Facilities;
@@ -111,5 +112,60 @@ public partial class FacilityTests
         var db = scope.ServiceProvider.GetRequiredService<OrionDb>();
         var columns = db.Model.FindEntityType(typeof(ReportCount))!.GetProperties().Select(p => p.Name).Order();
         Assert.Equal(["Confirmations", "FacilityId", "ReportVersion", "Seen", "Thanks"], columns);
+    }
+}
+
+// My updates (#298): a building's report totals, current and replaced, with
+// nothing that says whose reports they are.
+public partial class FacilityTests
+{
+    async Task<JsonElement[]> ReportCounts(string building = "315") =>
+        (await client.GetFromJsonAsync<JsonElement[]>($"/api/buildings/{building}/report-counts"))!;
+
+    static JsonElement CountsOf(JsonElement[] counts, string id, int reportVersion) =>
+        counts.Single(c => Text(c, "facilityId") == id && Number(c, "reportVersion") == reportVersion);
+
+    [Fact]
+    public async Task A_building_lists_the_totals_of_current_and_replaced_reports()
+    {
+        var (id, first) = await Reported(Working);
+        await MarkSeen(id, first);
+        await Thank(id, first);
+        await Confirm(id, first, NewKey());
+        var second = ReportVersion(await Body(await ReportAs(id, NotWorking(1), NewKey())))!.Value;
+        await MarkSeen(id, second);
+
+        var counts = await ReportCounts();
+
+        var old = CountsOf(counts, id, first);
+        Assert.Equal((1, 1, 1), (Number(old, "seen"), Number(old, "confirmations"), Number(old, "thanks")));
+        var current = CountsOf(counts, id, second);
+        Assert.Equal((1, 0, 0), (Number(current, "seen"), Number(current, "confirmations"), Number(current, "thanks")));
+    }
+
+    [Fact]
+    public async Task Report_totals_say_nothing_about_who_made_or_counted_a_report()
+    {
+        var (id, report) = await Reported(Working);
+        await Thank(id, report);
+
+        var row = CountsOf(await ReportCounts(), id, report);
+
+        Assert.Equal(new[] { "facilityId", "reportVersion", "seen", "confirmations", "thanks" }, row.EnumerateObject().Select(p => p.Name));
+    }
+
+    [Fact]
+    public async Task Report_totals_leave_out_other_buildings_and_removed_facilities()
+    {
+        var (id, report) = await Reported(Working);
+        await Thank(id, report);
+
+        Assert.Empty(await ReportCounts("not-a-building"));
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OrionDb>();
+            await db.Facilities.Where(f => f.Id == Guid.Parse(id)).ExecuteUpdateAsync(f => f.SetProperty(x => x.Removed, true));
+        }
+        Assert.DoesNotContain(await ReportCounts(), c => Text(c, "facilityId") == id);
     }
 }

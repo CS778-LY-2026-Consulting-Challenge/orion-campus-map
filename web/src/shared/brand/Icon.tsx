@@ -60,6 +60,7 @@ const PATHS = {
   tiltDown: <><path d="M3 19h18l-4-5H7z" /><path d="M12 3v6M9.5 6.5 12 9l2.5-2.5" /></>,
   compass: <><path d="M12 3l4 9-4 9-4-9z" /><path d="M12 3l4 9H8z" fill="currentColor" /></>,
   filter: <path d="M4 6h16M7 12h10M10 18h4" />,
+  bell: <><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></>,
   bookmark: <path d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-4-6 4V4.5a1 1 0 0 1 1-1z" />,
   star: <path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z" />,
   // Time of day and weather in the 3D view

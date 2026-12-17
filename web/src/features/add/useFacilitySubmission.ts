@@ -3,8 +3,8 @@ import { ZodError } from 'zod'
 import { addFacility, ApiError, canRetry, newRequestId } from '../../api/facilities'
 import type { BuildingData, Facility, NewFacility } from '../../shared/types'
 import { facilityProblem, FacilityLocationError, validateFacility } from './form'
-import { feedbackLog } from '../places/feedbackLog'
 import { reportKey } from '../places/reportKey'
+import { recordOwnReport } from '../saved/ownReports'
 
 type Options = {
   building: BuildingData
@@ -40,7 +40,7 @@ export function useFacilitySubmission({ building, onSaved, onLockChange }: Optio
     try {
       const checked = submission.input.initialState.condition !== 'unknown'
       const saved = await addFacility(submission.input, submission.requestId, checked ? { id: submission.id, reportKey: reportKey(submission.id, 1) } : undefined)
-      if (saved.state.reportVersion != null) await feedbackLog().mark(saved.id, saved.state.reportVersion, 'own')
+      await recordOwnReport(saved, building.building.code)
       onSaved(saved)
     } catch (cause) {
       if (!(cause instanceof ApiError)) {

@@ -7,7 +7,8 @@ import { FacilityTypeChips } from '../features/explore/FacilityTypeChips'
 import { BuildingPanel } from '../features/explore/BuildingPanel'
 import { SearchBar } from '../features/explore/SearchBar'
 import { TeamScreen } from '../features/team/TeamScreen'
-import { SavedPlacesList } from '../features/saved/SavedPlacesList'
+import { YourPlaces } from '../features/saved/YourPlaces'
+import { ChangeAlert } from '../features/saved/ChangeAlert'
 import type { SavedPlace } from '../features/saved/savedPlaces'
 import type { TeamCheck } from '../features/team/useTeamCheck'
 import { MeAccount } from '../features/account/AccountPanel'
@@ -137,6 +138,8 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
         </div>
       </header>
       <div className="app-map-layer" inert={overlay}>{children}</div>
+      <ChangeAlert onOpen={(place) => { onTeamOpen(false); setSection('explore'); onOpenSaved(place) }}
+        onOpenChanges={() => { onTeamOpen(false); setSection('me') }} />
       <div className="app-selection-status" role="status" aria-atomic="true">
         {selectedBuilding ? `Selected ${selectedBuilding.name}, building ${selectedBuilding.code}` : ''}
       </div>
@@ -181,7 +184,7 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
                 onClick={() => setSection('explore')}><Icon name="close" size={22} /></button>
             </div>
             {section === 'me' && <MeAccount returned={signInResult} onReturnedShown={onSignInResultShown} onLeave={onLeaveForSignIn} />}
-            {section === 'me' && <SavedPlacesList buildings={campusBuildings} onOpen={(place) => { setSection('explore'); onOpenSaved(place) }} />}
+            {section === 'me' && <YourPlaces buildings={campusBuildings} onOpen={(place) => { setSection('explore'); onOpenSaved(place) }} />}
             <img src={kiwiMascot} alt="" />
             <strong>Coming soon</strong>
             <p>{placeholder.description}</p>
