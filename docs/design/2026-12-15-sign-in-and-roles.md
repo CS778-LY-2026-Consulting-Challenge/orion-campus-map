@@ -1,12 +1,12 @@
 # Design: sign-in and roles
 
-Date: 15 December 2026, updated the same day after the review on #316. Terms are defined in the [glossary](../../GLOSSARY.md). The reasons for the sign-in methods are in the [research note](../research/2026-12-15-sign-in.md), and the decision is recorded in [ADR 0003](../adr/0003-optional-accounts-for-roles-and-saved-places.md).
+Date: 15 December 2026, updated the same day after the review on #316, and on 17 December 2026 when Google became the only way to sign in (#322) and the first Admin became an invitation (#358). Terms are defined in the [glossary](../../GLOSSARY.md). The reasons for the sign-in methods are in the [research note](../research/2026-12-15-sign-in.md), and the decision is recorded in [ADR 0003](../adr/0003-optional-accounts-for-roles-and-saved-places.md).
 
 **Status: agreed.** The team agreed this design on #316 on 15 December 2026. This document describes the final version; the priorities of its issues decide what is built first. What is still open is listed under [Open questions](#open-questions).
 
 ## Goals
 
-- Signing in takes one or two taps and no new password, and nobody depends on one company's account.
+- Signing in takes one or two taps and no new password.
 - Everything that works without an account today keeps working without one.
 - Each person can do only what their role allows, and the server checks it every time.
 - We store as little about people as possible.
@@ -14,16 +14,19 @@ Date: 15 December 2026, updated the same day after the review on #316. Terms are
 
 ## Ways to sign in
 
-Two buttons, one account system. Both lead to the same session and roles.
+One button: **Continue with Google**. It is for University students, whose email is hosted on Gmail, and anyone with a Google account. It needs only a free registration with Google (#323).
 
-| Method | For whom | What it needs |
-|---|---|---|
-| **Continue with Google** | University students, whose email is hosted on Gmail; anyone with a Google account | Free registration with Google |
-| **Continue with Microsoft** | Staff and anyone with a Microsoft account | Free registration with Microsoft |
+Nothing else is planned (decision on #322, 17 December 2026). Each other way either costs money or is not reliable enough for us:
 
-Nothing else is built now. A code by email, GitHub or passkeys could be added later without a database change; the [research note](../research/2026-12-15-sign-in.md) compares them.
+| Way | Why not |
+|---|---|
+| Microsoft | A University account can't create a Microsoft Entra tenant to register the app. The personal routes need a credit card or a teammate's one-time student offer (#323) |
+| GitHub | Free, but many students outside computing have no account |
+| Email and password | We would keep email addresses, and resetting a password needs an email service and our own domain, which cost money |
+| Code by email | Needs the same email service and domain |
+| Passkeys | Tied to our address, so moving off `workers.dev` later would break every passkey. We would build them ourselves, and chat apps' browsers often don't support them |
 
-A person can connect both companies to one account: **Me → Ways to sign in → Add**. They must be signed in to do it. We never join two accounts because their email addresses look the same, because [attackers use that to take over accounts](https://www.microsoft.com/en-us/msrc/blog/2022/05/pre-hijacking-attacks).
+Another way could be added later without a database change, because `SignInMethods` already keeps the company's name; the [research note](../research/2026-12-15-sign-in.md) compares them. With one way to sign in, an account has one Google account, and joining two ways (#333) is not planned.
 
 ## Roles
 
@@ -32,7 +35,7 @@ A person can connect both companies to one account: **Me → Ways to sign in →
 | **Visitor** | Anyone who is not signed in. Most students | Nothing to do | Everything that works today: the map, quick updates, lasting changes that wait for a check, following. How many thanks their updates received and how many people they helped, kept only in this browser |
 | **Member** | Anyone who signed in | Choose a way to sign in | Saved places and follows on the account, if they choose. **My changes.** Reporting, once #312 decides what can be reported |
 | **Volunteer** | Someone the team trusts to look after the map. A student or a staff member | Invitation link from an Admin | **Verify** a state. Approve or reject waiting changes. Their own changes go live at once. Later: choose which buildings, facility types and kinds of alert they receive |
-| **Admin** | A signed-in Team member | The first one is set in the database; then an invitation link from an Admin | Invite people, remove a role, suspend and lift a suspension. Undo. Handle reports |
+| **Admin** | A signed-in Team member | An invitation link: the first one made with the passphrase, then from an Admin | Invite people, remove a role, suspend and lift a suspension. Undo. Handle reports |
 
 In one line each:
 
@@ -149,15 +152,15 @@ Members can report something that is wrong or unkind, such as a lost & found pos
 ### Signing in
 
 1. Open **Me** and tap **Sign in**. The sheet says: "You can use the map without an account. Sign in to keep your saved places on all your phones, to see what happened to your changes, or to look after the map as a Volunteer."
-2. It also says what we keep: "We keep an account number from Google or Microsoft. We do not keep your name, email or photo."
-3. Choose a method, then an account.
+2. It also says what we keep: "We keep an account number from Google. We do not keep your name, email or photo."
+3. Choose a Google account.
 4. The app opens again at the same building, floor and card, with any unfinished form still filled in.
 
 | Situation | What the app does |
 |---|---|
 | The person cancels | Returns to the map: "You are not signed in." |
-| The sign-in company or our API fails | "Sign-in did not work. Try again, or use the other button." The map still works |
-| Their organisation blocks our app | Explains it, and suggests a personal account or the other button |
+| Google or our API fails | "Sign-in did not work. Try again." The map still works |
+| Their organisation blocks our app | Explains it, and suggests a personal Google account |
 | The API was asleep (it can need about a minute) | The buttons show "Getting ready…" and wait, instead of opening an empty page |
 | The app was opened inside another app, such as a chat app | Google does not allow sign-in there. "Open this page in Safari or Chrome to sign in", with a button to copy the link |
 | The session ended | Ask again only when the next action needs it, and keep what was typed |
@@ -172,7 +175,7 @@ The app never opens a sign-in prompt by itself. The kiwi's single invitation aft
 - **Saved places** and **Following**, with the choice **Use on all my phones**
 - **Look after the map**, for Volunteers and Admins: waiting changes, and the repair list if it is built
 - **Recent updates** and **People**, for Admins
-- **Ways to sign in**, **Sign out** and **Delete my account**
+- **Sign out** and **Delete my account**
 
 ### Inviting people and removing a role
 
@@ -194,7 +197,7 @@ Members have no name or email, so an Admin usually starts from what the person d
 
 A suspended account's sessions end. The person can still sign in, but only to sign out or delete the account; every other signed-in request is refused. Anything that works without an account still works, because we cannot tell who a Visitor is. Their waiting changes stay in the queue for a Volunteer to decide. An Admin can lift the suspension in **People**, which lists suspended accounts as "Member, suspended" with the date.
 
-Suspending is not a ban: anyone can make another Google or Microsoft account. It stops one account from doing harm now.
+Suspending is not a ban: anyone can make another Google account. It stops one account from doing harm now.
 
 ### Admins and other Admins
 
@@ -205,7 +208,7 @@ An Admin can remove another Admin's role, or suspend them. The API refuses any c
 The web app and the API look like one site to the browser. The web app moves from GitHub Pages to Cloudflare (#338): a Worker serves the web app and forwards `/api/…` and `/signin-…` to the API on Render.
 
 ```text
-Browser                       Host (web app)             API (Render)              Google or Microsoft
+Browser                       Host (web app)             API (Render)              Google
 1. Sign in  ----------------> /api/auth/google/start
                               ?returnTo=/building/…  --> start                ---> choose account
 2.                            /signin-google  <------------------------------------ signed reply
@@ -223,8 +226,8 @@ Why it is built this way:
 
 - **One site, so the session is a cookie that scripts cannot read.** Every repository in our GitHub organisation can publish a Pages site at the same address, and those sites share our local storage. A token in local storage could be read by any of them, and by any script on our page. The cookie is `HttpOnly`, `Secure`, `SameSite=Lax`, and named with the `__Host-` prefix so that it belongs to our site only.
 - **The API does not serve the web app.** Render's free service sleeps; if the API served the web app, the whole map would take about a minute to open after a quiet spell.
-- **The API talks to the sign-in company**, using the Google and Microsoft handlers supplied for ASP.NET Core. No company's script runs on our page, and another method needs only another handler and button.
-- **No temporary sign-in cookie.** By default, the handlers keep the sign-in result, including Microsoft's name and email, in a temporary cookie. Instead, the API makes the account and the session in `OnTicketReceived`, sets the session cookie, redirects, and ends the handling there, so that cookie is never written. The handlers' short correlation cookie, which holds no personal data, still checks that the reply belongs to the browser that started.
+- **The API talks to Google itself**, using the Google handler supplied for ASP.NET Core. No company's script runs on our page, and another method would need only another handler and button.
+- **No temporary sign-in cookie.** By default, the handler keeps the sign-in result in a temporary cookie. Instead, the API makes the account and the session in `OnTicketReceived`, sets the session cookie, redirects, and ends the handling there, so that cookie is never written. The handler's short correlation cookie, which holds no personal data, still checks that the reply belongs to the browser that started.
 - **Changes are protected against forged requests.** `SameSite=Lax` stops other sites sending the cookie with a form, and the API also refuses any request that changes something unless its `Origin` header is our site.
 - **The API returns only to paths on our own site,** never to a full web address given in `returnTo`.
 - **The session token is never in a web address**, so it does not end up in logs or browser history.
@@ -239,7 +242,7 @@ Why it is built this way:
 - Using the app does not make a session longer. A stolen session works for a fixed time at most, and the rule is simple to test.
 - The token is 32 random bytes. The database keeps only its SHA-256 hash.
 - The API reads the role and any suspension from the database on every request, so a removed role or a suspension stops at once.
-- Getting or losing a role, and being suspended, end the person's other sessions.
+- Getting or losing a role, and being suspended, end the person's other sessions, in the same transaction as the change. An old session never holds the new role, even for a moment.
 - Starting a sign-in, the sign-in reply, and accepting an invitation are rate-limited per IP address, in memory like the existing limits.
 - A content security policy, set by the host, limits which scripts can run.
 
@@ -276,7 +279,7 @@ Accounts        Id uuid PK
                 CreatedAt, LastSignInAt
 
 SignInMethods   (Provider, Subject) PK
-                                    Provider: google | microsoft
+                                    Provider: google
                                     Subject: the company's account number
                 AccountId           FK -> Accounts, ON DELETE CASCADE
                 AddedAt
@@ -351,11 +354,10 @@ Errors keep the existing `{error, message}` form. **401** means "sign in", **403
 
 | Request | Who | Purpose |
 |---|---|---|
-| `GET /api/auth/{provider}/start?returnTo=` | Anyone; rate-limited | Go to Google or Microsoft |
-| `GET /signin-google`, `/signin-microsoft` | The company, through the host; rate-limited | Its reply. Makes the session and sets the cookie |
+| `GET /api/auth/{provider}/start?returnTo=` | Anyone; rate-limited | Go to Google |
+| `GET /signin-google` | Google, through the host; rate-limited | Its reply. Makes the session and sets the cookie |
 | `DELETE /api/auth/session` | Signed in | Sign out |
 | `GET /api/me`, `DELETE /api/me` | Signed in, also when suspended | Role, name and suspension; delete the account. Refused if it would leave no Admin |
-| `DELETE /api/me/sign-in-methods/{provider}` | Signed in | Remove a method, but not the only one |
 | `GET /api/me/changes` | Signed in | My changes |
 | `GET`, `PUT`, `DELETE /api/me/saved` | Signed in | Saved places and follows on all my phones |
 | `POST /api/invitations` | Admin, or the passphrase | Make a link |
@@ -374,9 +376,9 @@ The existing requests that need no account do not change. `POST /api/facilities`
 
 - `IsTeam` in `FacilityEndpoints.cs` becomes two ASP.NET Core policies, `CanCheck` and `IsAdmin`. A request with the passphrase counts as Admin until the passphrase is retired.
 - The web app calls the API at `/api` on its own site, as the Vite dev server already does with its proxy. Cross-site requests are no longer needed, so CORS can be removed once the move is done.
-- The return address given to Google and Microsoft must be on our site, such as `https://<site>/signin-google`. Set the public address in the API's settings and build return addresses from it, rather than trusting forwarded host headers.
-- New settings: a client ID and secret for each company. Keep them in user secrets and in Render's environment, never in the repository or a `VITE_` variable.
-- Ask Google for the `openid` scope only. Its handler asks for name and email by default, so this must be set; confirm early that it works alone. Microsoft's handler reads a basic profile, so our API receives a name and email for a moment. It must not save or log them.
+- The return address given to Google must be on our site, such as `https://<site>/signin-google`. Set the public address in the API's settings and build return addresses from it, rather than trusting forwarded host headers.
+- New settings: Google's client ID and secret. Keep them in user secrets and in Render's environment, never in the repository or a `VITE_` variable.
+- Ask Google for the `openid` scope only. Its handler asks for name and email by default, so this must be set; confirm early that it works alone.
 - The Pages workflow is replaced by the new host's deploy. The site moves from `/orion-campus-map/` to the root of its address.
 
 ## The passphrase
@@ -387,13 +389,13 @@ The existing requests that need no account do not change. `POST /api/facilities`
 | Sign-in is live | The same, so nobody is locked out |
 | Every Team member has signed in as Admin | Nothing: it is removed from the server |
 
-The first Admin is set directly in the database by a Team member, following a short guide. If every Admin loses access, a Team member sets a role in the database the same way.
+The first Admin comes from an Admin invitation made with the passphrase, following [Making the first Admin](../guides/shared-saving-api.md#making-the-first-admin). Nobody changes a role in the database by hand. If every Admin loses access after the passphrase is retired, a Team member adds an Admin invitation to the database and sends its link in the same way.
 
 ## Testing
 
 - **API:** every row of the role tables that a request controls, for each role, including the refusals. Expired and reused invitations and sessions. A removed role and a suspension are refused on the next request.
 - **Cookie and forged requests:** the cookie is `HttpOnly`, `Secure`, `SameSite=Lax` and `__Host-`. A request that changes something without our `Origin` is refused. `returnTo` with a full web address is refused.
-- **Methods:** the same checks for each way to sign in. A Google and a Microsoft sign-in stay two accounts unless the person joins them. No temporary sign-in cookie is set.
+- **Method:** Google only. No temporary sign-in cookie is set.
 - **Volunteers:** Verify settles an Uncertain state and stores no account. A Volunteer's own change goes live, shows in Recent updates and can be undone.
 - **Admins:** suspending from a change, from a report and from People. No change leaves the app without an Admin who is not suspended.
 - **Privacy:** a quick update, a confirmation and a thanks sent by a signed-in person carry no cookie, and store no account. Deleting an account leaves the map unchanged and no link behind, and its waiting changes stay without an author. Saved places and follows never reach the server unless the person turned that on.
@@ -437,7 +439,7 @@ This is the only list of the decisions. Agreed on #316 on 15 December 2026.
 | # | Question | Decision |
 |---|---|---|
 | 1 | Build sign-in as described here? | Yes |
-| 2 | Only Google and Microsoft for now? | Yes |
+| 2 | Only Google and Microsoft for now? | Yes. Changed on 17 December 2026: Google only, and no other way is planned (#322) |
 | 3 | One Volunteer role, with no separate Maintainer? | Yes. If #312 finds that repair staff should not check changes, look at this again |
 | 4 | May any student have an optional account? | Yes. Update #292 before building |
 | 5 | May a signed-in person keep saved places and follows on the server, if they choose to? | Yes. Routines never |
@@ -445,7 +447,7 @@ This is the only list of the decisions. Agreed on #316 on 15 December 2026.
 | 7 | Are 90 days for unused accounts and 30 days after the decision for authors right? | Yes |
 | 8 | Where is the session kept? | In a cookie that scripts cannot read, with the web app moved to a host that forwards `/api` |
 | 9 | Do Volunteers get a separate Verify action? | Yes, and it settles an Uncertain state at once |
-| 10 | How is the first Admin made? | Set directly in the database |
+| 10 | How is the first Admin made? | Set directly in the database. Changed on 17 December 2026: with an invitation link made with the passphrase, so nobody copies a session or changes a role by hand (#358) |
 | 11 | Can Admins delete accounts? | No. They suspend; only the owner deletes |
 | 12 | Coins and a shop? | Not now. See [Left out](#left-out) |
 | 13 | Does the check queue favour signed-in people? | No. One queue, in the order changes arrive |
@@ -454,7 +456,10 @@ This is the only list of the decisions. Agreed on #316 on 15 December 2026.
 
 | Question | Who answers | By |
 |---|---|---|
-| Which two Team members own the Google and Microsoft registrations, and the shared contact address? | The team, on #323 | Before #323 starts |
-| May University accounts sign in to our app, and does storing accounts need a privacy check? | #339 asks the teaching team | Before real students sign in (#340) |
 | What can be reported, and who receives it? | #312 | With #312's decision |
 | Does the repair list get built, and would building staff use it? | #312 | With #312's decision |
+
+Answered:
+
+- **Owners of the Google registration:** Zachary-8023, wanyan2333 and the team's shared account. The public contact address is the team's shared one (#323).
+- **University accounts:** a University Google account and a personal one both signed in on the live site on 17 December 2026 (#339). The team decided not to ask the teaching team.

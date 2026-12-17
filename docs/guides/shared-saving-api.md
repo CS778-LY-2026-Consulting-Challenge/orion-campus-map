@@ -267,7 +267,7 @@ Undoes one update for everyone (#148, #151) and answers 204. Needs the passphras
 
 ### Accounts
 
-Optional accounts (#325, design in `docs/design/2026-12-15-sign-in-and-roles.md`). Only Google is offered until Microsoft is registered (#323). The session is the cookie `__Host-orion-session`: `HttpOnly`, `Secure`, `SameSite=Lax`, path `/`, for 30 days from signing in. The database keeps only the SHA-256 hash of its token. No scheme is the default, so the requests below are the only ones that read a session: quick updates, confirmations, seen and thanks never do, and the app sends them with `credentials: 'omit'`.
+Optional accounts (#325, design in `docs/design/2026-12-15-sign-in-and-roles.md`). Google is the only way to sign in (#322). The session is the cookie `__Host-orion-session`: `HttpOnly`, `Secure`, `SameSite=Lax`, path `/`, for 30 days from signing in. The database keeps only the SHA-256 hash of its token. No scheme is the default, so the requests below are the only ones that read a session: quick updates, confirmations, seen and thanks never do, and the app sends them with `credentials: 'omit'`.
 
 | Request | Answer |
 |---|---|
@@ -278,6 +278,25 @@ Optional accounts (#325, design in `docs/design/2026-12-15-sign-in-and-roles.md`
 | `DELETE /api/me` | 204. Deletes the account, its ways to sign in and its sessions. Its waiting changes stay, without an author. |
 
 The functions are in `web/src/api/account.ts`, and the panel under Me is `web/src/features/account/`. Before leaving for Google, the app waits for `/api/health` ("Getting ready…") and keeps the map's view and the selected building in this tab's session storage, so it opens there again.
+
+#### Making the first Admin
+
+Nothing needs to be set yet. Until #326, every session lasts 30 days and a role gives no extra power.
+
+Once #326 is live, the first Admin comes from an invitation link, like every other Volunteer and Admin. Nobody copies a session cookie, and nobody changes a role in the database by hand: having the link is what shows that the right person accepted it.
+
+1. **A Team member makes an Admin invitation with the team passphrase.** `POST /api/invitations` accepts the passphrase as well as an Admin, until the passphrase is retired. #326 adds the exact steps here.
+2. **The Team member sends the link privately** to the person who will be Admin. It works once and for 7 days, and the database keeps only its hash.
+3. **The person opens it, signs in with Google and types the name the team will see.** The API gives the role and ends the person's other sessions in one transaction, and the new session lasts 12 hours.
+4. **Me** shows Admin.
+
+If the wrong person accepts it, an Admin removes that role in **People**.
+
+#### If every Admin loses access
+
+While the passphrase still works, make a new Admin invitation with it, as above.
+
+Once the passphrase is retired, a Team member with access to the Neon project adds an Admin invitation to the `production` database directly, then sends its link privately in the same way. The Team member makes the link's token on their own machine and stores only its hash, so the database never holds the token. Accepting it gives the role and ends other sessions as above, so a role is still never changed in `Accounts` by hand. #326 adds the SQL here, once the `Invitations` table exists.
 
 ### Health checks
 

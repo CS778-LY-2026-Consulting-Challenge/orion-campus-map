@@ -8,7 +8,9 @@ Agreed by the team on #316, 15 December 2026, for #313. The full design is in [S
 
 ADR 0002 says the database keeps nothing about people. That made the shared team passphrase the only way to check changes: we could not give a Volunteer access without giving them everything, tell who made a decision, or take access away from one person.
 
-We now let anyone sign in with Google or Microsoft, and nobody has to. An account holds an account number from the company, a role, dates, and, for Volunteers and Admins, a name the person types. If the person chooses, it also holds their saved places and followed facilities. It never holds an email address, full name or photo from the company.
+We now let anyone sign in with Google, and nobody has to. An account holds an account number from the company, a role, dates, and, for Volunteers and Admins, a name the person types. If the person chooses, it also holds their saved places and followed facilities. It never holds an email address, full name or photo from the company.
+
+Updated 17 December 2026: Google is the only way to sign in. The team first chose Google and Microsoft; Microsoft was dropped on #323, and no other way is planned (#322). The first Admin now comes from an invitation made with the passphrase, not from a role set in the database (#358).
 
 ## What changes in ADR 0002
 
@@ -17,7 +19,7 @@ We now let anyone sign in with Google or Microsoft, and nobody has to. An accoun
 - **Who sent and who decided a lasting change** is kept on `lasting_changes`, and deleted 30 days after the decision.
 - **Quick updates, confirmations and thanks are never linked to an account,** even when the person is signed in: the web app sends them without the session cookie, and the API does not read one on them.
 - **A Volunteer's or an Admin's own lasting change goes live at once,** and an Admin can undo it. Everyone else's waits for a check, in one queue in the order changes arrive.
-- **The team passphrase is retired** once every Team member has signed in as Admin. The first Admin is set directly in the database.
+- **The team passphrase is retired** once every Team member has signed in as Admin. The first Admin comes from an invitation link made with the passphrase.
 
 ## Rules
 
@@ -39,5 +41,5 @@ We now let anyone sign in with Google or Microsoft, and nobody has to. An accoun
 
 - #292, #299 and the glossary change, as the [issue plan](../design/2026-12-15-sign-in-issue-plan.md#text-changed-on-existing-issues) lists.
 - The web app gets a new address. Links to the old GitHub Pages address need a notice or a redirect.
-- Google and Microsoft registrations need owners and a shared contact address, not a personal one.
-- Whether University accounts may sign in is not confirmed. A personal account is the fallback.
+- The Google registration needs owners and a shared contact address, not a personal one.
+- A University Google account and a personal one both sign in (#339).
