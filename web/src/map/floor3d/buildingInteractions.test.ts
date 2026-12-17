@@ -61,7 +61,7 @@ it.each([
 class InView {
   private readonly within: string[]
   constructor(within: string[]) { this.within = within }
-  closest(selector: string) { return this.within.includes(selector) ? this : null }
+  closest(selector: string) { return selector.split(', ').some((one) => this.within.includes(one)) ? this : null }
 }
 
 it.each([
@@ -94,6 +94,37 @@ it.each([
     vi.advanceTimersByTime(1000)
     if (closes) expect(actions.current.preview).toHaveBeenCalledWith(null)
     else expect(actions.current.preview).not.toHaveBeenCalled()
+  } finally {
+    dispose()
+    vi.useRealTimers()
+  }
+})
+
+it.each(['.b3d-facility', '.b3d-room-icon', '.b3d-category'])('leaves a click on a %s marker to the marker', (marker) => {
+  vi.useFakeTimers()
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout }))
+  vi.stubGlobal('Element', InView)
+  vi.stubGlobal('cancelAnimationFrame', vi.fn())
+  const listeners = new Map<string, (event: unknown) => void>()
+  const map = {
+    getCanvasContainer: () => new EventTarget(),
+    on: (name: string, handler: (event: unknown) => void) => listeners.set(name, handler),
+    off: vi.fn(),
+  } as unknown as maplibregl.Map
+  const actions = { current: {
+    enter: vi.fn(), back: vi.fn(), preview: vi.fn(), select: vi.fn(), selectRoom: vi.fn(), pick: vi.fn(), onClose: vi.fn(), onCameraGesture: vi.fn(),
+  } }
+  const dispose = bindBuildingInteractions({
+    map, diorama: null, frame: {} as Frame, scene: { rooms: [], outlines: [] } as unknown as Scene, count: 1,
+    poses: { current: [{ o: 0, a: 1 }] },
+    live: { current: { focus: 0, inside: true, flat: false, picking: false, locked: false, selected: null } },
+    actions, cameraRaf: { current: 0 }, wheelRaf: { current: 0 }, suppressPointerClick: { current: false }, reduced: false,
+  })
+  try {
+    listeners.get('click')!({ point: { x: 10, y: 10 }, originalEvent: { target: new InView(['.b3d', marker]) } })
+    // A tap on the floor waits for a possible second tap before it acts.
+    vi.advanceTimersByTime(1000)
+    for (const action of Object.values(actions.current)) expect(action).not.toHaveBeenCalled()
   } finally {
     dispose()
     vi.useRealTimers()

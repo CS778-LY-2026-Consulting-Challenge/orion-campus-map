@@ -802,3 +802,28 @@
     max-height: calc(100% - max(68px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
   }
 }
+
+/* Room categories on the floor (#303, design in #302): a neutral round badge with the
+   category's icon and, zoomed in, the room's name. Round, so it never reads as a facility's
+   square marker, and never a colour of its own, which belongs to facility states. */
+.b3d-category {
+  position: absolute; left: 0; top: 0; will-change: transform;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  width: 26px; height: 26px; padding: 0; border: 1px solid #d4d4d8; border-radius: var(--radius-pill);
+  background: #fffffff0; color: #686471; box-shadow: 0 1px 3px #30264012;
+  font: 600 11px var(--font-body); white-space: nowrap; pointer-events: auto; cursor: pointer;
+}
+.b3d-category svg { flex: none; }
+.b3d-category::after { content: ''; position: absolute; inset: -6px; }
+.b3d-category-name { display: none; }
+/* Zoomed in, and for the selected or matching room, the badge grows to hold the name. */
+.b3d-markers.shows-category-names .b3d-category, .b3d-category.is-selected, .b3d-category.is-match { width: auto; padding: 0 10px 0 5px; }
+.b3d-markers.shows-category-names .b3d-category-name, .b3d-category.is-selected .b3d-category-name, .b3d-category.is-match .b3d-category-name { display: inline; }
+/* The room code shows with the name only for the selected or matching room, as on room labels. */
+.b3d-category-name small { display: none; margin-left: 5px; font-weight: 500; opacity: 0.8; }
+.b3d-category.is-selected .b3d-category-name small, .b3d-category.is-match .b3d-category-name small { display: inline; }
+.b3d-category.is-match:not(.is-selected) { border: 2px solid var(--brand-plum); background: var(--accent-star); color: var(--brand-plum); }
+.b3d-category.is-selected { z-index: 1; border-color: var(--label-selected-bg); background: var(--label-selected-bg); color: var(--on-primary); }
+.b3d-category:hover:not(.is-selected) { color: var(--primary); }
+.b3d-category:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; z-index: 5; }
+.b3d-markers.is-picking .b3d-category { pointer-events: none; }

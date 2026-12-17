@@ -318,7 +318,7 @@ export function bindBuildingInteractions({ map, diorama, frame, scene, count, po
     const onClick = (e: maplibregl.MapMouseEvent) => {
       if (suppressPointerClick.current || live.current.locked) return
       const target = e.originalEvent.target
-      if (target instanceof Element && target.closest('.b3d-facility, .b3d-room-icon')) return
+      if (target instanceof Element && target.closest('.b3d-facility, .b3d-room-icon, .b3d-category')) return
       const { inside: isInside, focus: f } = live.current
       if (!isInside || f === null) {
         cancelCollapse()
