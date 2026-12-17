@@ -138,7 +138,8 @@ export function AppShell({ children, buildings, loading, filter, onChangeFilter,
         </div>
       </header>
       <div className="app-map-layer" inert={overlay}>{children}</div>
-      <ChangeAlert onOpen={(place) => { onTeamOpen(false); setSection('explore'); onOpenSaved(place) }} />
+      <ChangeAlert onOpen={(place) => { onTeamOpen(false); setSection('explore'); onOpenSaved(place) }}
+        onOpenChanges={() => { onTeamOpen(false); setSection('me') }} />
       <div className="app-selection-status" role="status" aria-atomic="true">
         {selectedBuilding ? `Selected ${selectedBuilding.name}, building ${selectedBuilding.code}` : ''}
       </div>

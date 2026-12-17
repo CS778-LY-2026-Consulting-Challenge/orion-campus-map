@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it } from 'vitest'
 import type { Facility } from '../../shared/types'
 import { ChangeAlert } from './ChangeAlert'
-import { changes } from './follows'
+import { changes, THIS_PAGE } from './follows'
 import { YourPlaces } from './YourPlaces'
 import { rememberUpdate, yourUpdates } from './yourUpdates'
 
@@ -39,16 +39,22 @@ it('opens Me on saved places, with tabs for following, changes and my updates', 
 })
 
 it('opens on Changes when a followed facility changed, and says how many are new', () => {
-  changes().update(() => [{ facilityId: 'p', buildingCode: '315', reportVersion: 7, name: 'Printer', headline: 'Not working', uncertain: true, students: 1, at: '2026-12-17T01:00:00Z', announced: true, read: false }])
+  changes().update(() => [{ facilityId: 'p', buildingCode: '315', reportVersion: 7, name: 'Printer', headline: 'Not working', uncertain: true, students: 1, at: '2026-12-17T01:00:00Z', announced: true, announcedIn: null, read: false }])
   const html = me()
   expect(html).toMatch(/aria-selected="true"[^>]*>Changes \(1 new\)</)
   expect(html).toContain('Printer reported not working')
   expect(html).toContain('View latest report')
 })
 
+const change = (reportVersion: number, name: string, announcedIn: string | null = THIS_PAGE) => ({
+  facilityId: name, buildingCode: '315', reportVersion, name, headline: 'Working', uncertain: false, students: 1,
+  at: '2026-12-17T01:00:00Z', announced: announcedIn !== null, announcedIn, read: false,
+})
+const alert = () => renderToStaticMarkup(<ChangeAlert onOpen={() => {}} onOpenChanges={() => {}} />)
+
 it('reads a new change out to a screen reader as an alert', () => {
-  changes().update(() => [{ facilityId: 'p', buildingCode: '315', reportVersion: 8, name: 'Printer', headline: 'Working', uncertain: false, students: 1, at: '2026-12-17T01:00:00Z', announced: false, read: false }])
-  const html = renderToStaticMarkup(<ChangeAlert onOpen={() => {}} />)
+  changes().update(() => [change(8, 'Printer')])
+  const html = alert()
   expect(html).toMatch(/role="status" aria-live="polite"/)
   expect(html).toContain('Printer reported working')
   expect(html).toContain('1 student reported this')
@@ -79,4 +85,26 @@ it('shows Follow on a facility card, pressed once followed', async () => {
   toggleFollow(water, '315')
   expect(renderToStaticMarkup(<FollowToggle facility={water} buildingCode="315" />)).toMatch(/aria-pressed="true".*Following<\/span>/)
   toggleFollow(water, '315')
+})
+
+it('sums up several changes found at once, with View opening Changes, so none is passed over', () => {
+  changes().update(() => [change(3, 'Printer'), change(4, 'Water fountain'), change(5, 'Microwave')])
+  const html = alert()
+  expect(html).toContain('3 followed facilities changed')
+  expect(html).toContain('Printer, Water fountain, Microwave')
+  expect(html).toContain('View changes')
+})
+
+it("shows nothing for a change another tab already alerted", () => {
+  changes().update(() => [change(3, 'Printer', 'another-tab')])
+  expect(alert()).not.toContain('Printer')
+})
+
+it('shows the counts the server gave for an update, and zeros when nobody counted it', async () => {
+  const { UpdateCard } = await import('./YourPlaces')
+  const update = { facilityId: 'water-1', reportVersion: 3, buildingCode: '315', name: 'Water fountain', headline: 'Working', at: '2026-12-16T21:10:00Z' }
+  const counted = renderToStaticMarkup(<UpdateCard update={update} counts={{ facilityId: 'water-1', reportVersion: 3, seen: 18, confirmations: 1, thanks: 4 }} buildingName="Demo Hall" now={Date.parse('2026-12-17T00:00:00Z')} />)
+  expect(counted).toMatch(/Times seen<\/dt><dd>18<.*Confirmation<\/dt><dd>1<.*Thanks<\/dt><dd>4</)
+  const none = renderToStaticMarkup(<UpdateCard update={update} counts={undefined} buildingName="Demo Hall" now={Date.parse('2026-12-17T00:00:00Z')} />)
+  expect(none).toMatch(/Times seen<\/dt><dd>0<.*Confirmations<\/dt><dd>0<.*Thanks<\/dt><dd>0</)
 })

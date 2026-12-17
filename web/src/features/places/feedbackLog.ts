@@ -5,7 +5,7 @@
 // one browser from thanking or counting a report twice, in every tab.
 import { useSyncExternalStore } from 'react'
 import { z } from 'zod'
-import { safeStorage } from './reportKey'
+import { safeStorage } from '../../shared/storage'
 
 export type FeedbackDone = { own?: true; confirmed?: true; thanked?: true; seen?: true }
 export type FeedbackAction = keyof FeedbackDone

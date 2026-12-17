@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { Icon } from '../../shared/brand'
 import type { Facility } from '../../shared/types'
-import { toggleFollow, useFollows } from './follows'
+import { MAX_FOLLOWS, toggleFollow, useFollows } from './follows'
 import './saved.css'
 
 /**
@@ -9,11 +10,13 @@ import './saved.css'
  */
 export function FollowToggle({ facility, buildingCode }: { facility: Facility; buildingCode: string }) {
   const followed = useFollows().some((follow) => follow.facilityId === facility.id)
-  return (
+  const [full, setFull] = useState(false)
+  return (<>
     <button type="button" className={`follow-toggle${followed ? ' is-following' : ''}`} aria-pressed={followed}
       title={followed ? `Following ${facility.name}. Tap to stop` : `Follow ${facility.name} to hear when it changes`}
-      onClick={() => toggleFollow(facility, buildingCode)}>
+      onClick={() => setFull(toggleFollow(facility, buildingCode) === 'full')}>
       <Icon name="bell" size={18} /><span>{followed ? 'Following' : 'Follow'}</span>
     </button>
-  )
+    {full && !followed && <span className="follow-full" role="status">You can follow up to {MAX_FOLLOWS} facilities. Stop following one under Me first.</span>}
+  </>)
 }

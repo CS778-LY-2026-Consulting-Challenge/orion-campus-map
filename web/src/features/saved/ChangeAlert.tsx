@@ -1,34 +1,48 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../../shared/brand'
-import { changeDetail, changeTitle, markChanges, useChanges, type FacilityChange } from './follows'
+import { changeDetail, changeKey, changeTitle, claimAlerts, markRead, THIS_PAGE, useChanges } from './follows'
 import type { SavedPlace } from './savedPlaces'
+import { sameReport } from './reports'
 import './saved.css'
 
 /**
- * The in-app alert for a change to a followed facility (#299). Each change
- * alerts once: it is marked as alerted as soon as it shows, in every tab. The
- * words sit in a live region, so a screen reader reads them out.
+ * The in-app alert for changes to followed facilities (#299). Each change
+ * alerts once, in one tab: this page claims new changes through storage
+ * before showing them. One change shows with View; several at once show as
+ * one summary that opens Changes, so none is passed over. The words sit in a
+ * live region, so a screen reader reads them out.
  */
-export function ChangeAlert({ onOpen }: { onOpen: (place: SavedPlace) => void }) {
-  const waiting = useChanges().find((change) => !change.announced)
-  const [shown, setShown] = useState<FacilityChange | null>(null)
-  // A new change takes the alert's place as soon as it arrives (React's "adjust state while rendering").
-  if (waiting && (shown?.facilityId !== waiting.facilityId || shown.reportVersion !== waiting.reportVersion)) setShown(waiting)
-  useEffect(() => {
-    if (waiting) markChanges('announced', (change) => change.facilityId === waiting.facilityId && change.reportVersion === waiting.reportVersion)
-  }, [waiting])
+export function ChangeAlert({ onOpen, onOpenChanges }: { onOpen: (place: SavedPlace) => void; onOpenChanges: () => void }) {
+  const list = useChanges()
+  const waiting = list.some((change) => !change.announced)
+  useEffect(() => { if (waiting) claimAlerts() }, [waiting])
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set())
+  const mine = list.filter((change) => change.announcedIn === THIS_PAGE && !change.read && !dismissed.has(changeKey(change)))
+  const dismiss = () => setDismissed(new Set([...dismissed, ...mine.map(changeKey)]))
+
+  let alert = null
+  if (mine.length === 1) {
+    const [change] = mine
+    alert = <>
+      <p><strong>{changeTitle(change)}</strong><span>{changeDetail(change)}</span></p>
+      <button type="button" className="change-alert-view" onClick={() => {
+        markRead(sameReport(change))
+        onOpen({ kind: 'facility', id: change.facilityId, buildingCode: change.buildingCode, name: change.name })
+      }}>View</button>
+    </>
+  } else if (mine.length > 1) {
+    alert = <>
+      <p><strong>{mine.length} followed facilities changed</strong><span>{mine.map((change) => change.name).join(', ')}</span></p>
+      <button type="button" className="change-alert-view" onClick={() => { dismiss(); onOpenChanges() }}>View changes</button>
+    </>
+  }
 
   return (
     <div className="change-alert-region" role="status" aria-live="polite" aria-atomic="true">
-      {shown && <div className="change-alert">
+      {alert && <div className="change-alert">
         <Icon name="bell" size={22} />
-        <p><strong>{changeTitle(shown)}</strong><span>{changeDetail(shown)}</span></p>
-        <button type="button" className="change-alert-view" onClick={() => {
-          markChanges('read', (change) => change.facilityId === shown.facilityId && change.reportVersion === shown.reportVersion)
-          setShown(null)
-          onOpen({ kind: 'facility', id: shown.facilityId, buildingCode: shown.buildingCode, name: shown.name })
-        }}>View</button>
-        <button type="button" className="change-alert-close" aria-label="Dismiss alert" onClick={() => setShown(null)}><Icon name="close" size={18} /></button>
+        {alert}
+        <button type="button" className="change-alert-close" aria-label="Dismiss alert" onClick={dismiss}><Icon name="close" size={18} /></button>
       </div>}
     </div>
   )

@@ -8,13 +8,17 @@ import { feedbackLog } from '../places/feedbackLog'
 import { shownReport } from '../places/reportStanding'
 import { reportSummary } from '../places/updateChoices'
 import { sharedLocalList, useLocalList } from './localList'
+import { sameReport, type ReportRef } from './reports'
+import type { PerBuilding } from './everyBuilding'
 
 const followSchema = z.object({
   facilityId: z.string().min(1),
   buildingCode: z.string().min(1),
   name: z.string(),
-  /** The report this browser last knew of; a different one is a change. Null before anyone reported. */
+  /** The report this browser last knew of. Null before anyone reported. */
   knownReport: z.number().int().nullable(),
+  /** What that report said, such as "Working"; a report that says something else is a change. */
+  knownHeadline: z.string().nullable().default(null),
 })
 
 const changeSchema = z.object({
@@ -28,8 +32,10 @@ const changeSchema = z.object({
   /** Students who reported or confirmed it when the change was found (#296). */
   students: z.number().int().min(1),
   at: z.string(),
-  /** Shown as an alert already, so it never alerts twice. */
+  /** Shown as an alert already, in some tab, so it never alerts twice. */
   announced: z.boolean(),
+  /** The page that showed the alert: only that page shows it. */
+  announcedIn: z.string().nullable().default(null),
   /** Seen in Changes. */
   read: z.boolean(),
 })
@@ -37,58 +43,95 @@ const changeSchema = z.object({
 export type Follow = z.infer<typeof followSchema>
 export type FacilityChange = z.infer<typeof changeSchema>
 
-export const follows = sharedLocalList('orion.follows', followSchema, 100)
+/** Facilities followed at most. Following one more is refused, never dropping an old one. */
+export const MAX_FOLLOWS = 100
+
+export const follows = sharedLocalList('orion.follows', followSchema, MAX_FOLLOWS)
 export const changes = sharedLocalList('orion.changes', changeSchema, 50)
 
 export const useFollows = () => useLocalList(follows())
 export const useChanges = () => useLocalList(changes())
 
-export function isFollowed(facilityId: string) {
-  return follows().list().some((follow) => follow.facilityId === facilityId)
+/** This page, so an alert claimed here is shown here and nowhere else. */
+export const THIS_PAGE = Math.random().toString(36).slice(2)
+
+/** Follows a facility from its current report, so only a later, different report is a change; or stops following it. */
+export function toggleFollow(facility: Facility, buildingCode: string): 'followed' | 'unfollowed' | 'full' {
+  const list = follows().list()
+  if (list.some((follow) => follow.facilityId === facility.id)) { unfollow(facility.id); return 'unfollowed' }
+  if (list.length >= MAX_FOLLOWS) return 'full'
+  const report = shownReport(facility)
+  follows().update((items) => [{
+    facilityId: facility.id, buildingCode, name: facility.name,
+    knownReport: report, knownHeadline: report === null ? null : reportSummary(facility).headline,
+  }, ...items])
+  return 'followed'
 }
 
-/** Follows a facility from its current report, so only later reports are changes; or stops following it. */
-export function toggleFollow(facility: Facility, buildingCode: string) {
-  follows().update((list) => list.some((follow) => follow.facilityId === facility.id)
-    ? list.filter((follow) => follow.facilityId !== facility.id)
-    : [{ facilityId: facility.id, buildingCode, name: facility.name, knownReport: shownReport(facility) }, ...list])
+/** Stops following, from the stored follow alone: it works for a facility that is gone too. */
+export function unfollow(facilityId: string) {
+  follows().update((list) => list.filter((follow) => follow.facilityId !== facilityId))
+}
+
+// Facilities this page is saving a report for: a check meanwhile could see the
+// new report before it is marked as this browser's own.
+const saving = new Set<string>()
+
+/** Runs a save of a report, with follow checks skipping that facility until it is recorded. */
+export async function whileSaving<T>(facilityId: string, save: () => Promise<T>): Promise<T> {
+  saving.add(facilityId)
+  try { return await save() } finally { saving.delete(facilityId) }
+}
+
+/** After this browser's own report: the follow moves to it, so it never becomes a change. */
+export function knowOwnReport(saved: Facility) {
+  const report = shownReport(saved)
+  follows().update((list) => list.map((follow) => follow.facilityId === saved.id
+    ? { ...follow, knownReport: report, knownHeadline: report === null ? null : reportSummary(saved).headline }
+    : follow))
 }
 
 /**
- * Compares followed facilities with what the server lists now, and records a
- * change for each new report: once per report, never for a report this
- * browser made, and also for reports made while the app was closed. Returns
- * the changes found.
+ * Compares followed facilities with what the server lists now. A new report
+ * that says something different (Working to Not working, or fixed) becomes a
+ * change: once per report, never for this browser's own report, and also for
+ * reports made while the app was closed. A report that says the same moves
+ * the follow on quietly. Returns the changes found.
  */
 export function noticeChanges(facilities: readonly Facility[], buildingCode: string): FacilityChange[] {
   const found: FacilityChange[] = []
   const log = feedbackLog()
   follows().update((list) => list.map((follow) => {
-    if (follow.buildingCode !== buildingCode) return follow
+    if (follow.buildingCode !== buildingCode || saving.has(follow.facilityId)) return follow
     const facility = facilities.find((item) => item.id === follow.facilityId)
     const report = facility ? shownReport(facility) : null
-    if (!facility || report === null || report === follow.knownReport) return follow
-    if (!log.get(facility.id, report).own) {
+    const updatedAt = facility?.state.updatedAt ?? null
+    if (!facility || report === null || updatedAt === null || report === follow.knownReport) return follow
+    const headline = reportSummary(facility).headline
+    if (!log.get(facility.id, report).own && headline !== follow.knownHeadline) {
       found.push({
-        facilityId: facility.id, buildingCode, reportVersion: report, name: facility.name,
-        headline: reportSummary(facility).headline, uncertain: facility.state.uncertain === true,
-        students: 1 + (facility.state.confirmations ?? 0), at: facility.state.updatedAt!, announced: false, read: false,
+        facilityId: facility.id, buildingCode, reportVersion: report, name: facility.name, headline,
+        uncertain: facility.state.uncertain === true, students: 1 + (facility.state.confirmations ?? 0),
+        at: updatedAt, announced: false, announcedIn: null, read: false,
       })
     }
-    return { ...follow, name: facility.name, knownReport: report }
+    return { ...follow, name: facility.name, knownReport: report, knownHeadline: headline }
   }))
-  if (found.length) {
-    changes().update((list) => [
-      ...found.filter((change) => !list.some((other) => other.facilityId === change.facilityId && other.reportVersion === change.reportVersion)),
-      ...list,
-    ])
-  }
+  if (found.length) changes().update((list) => [...found.filter((change) => !list.some(sameReport(change))), ...list])
   return found
 }
 
-/** Marks changes as alerted, or as read in Changes. */
-export function markChanges(field: 'announced' | 'read', which: (change: FacilityChange) => boolean = () => true) {
-  changes().update((list) => list.map((change) => which(change) && !change[field] ? { ...change, [field]: true } : change))
+/**
+ * Claims the changes no page has alerted yet for this page. Storage is read
+ * again first, so a change another tab already claimed is not shown twice.
+ */
+export function claimAlerts() {
+  changes().update((list) => list.map((change) => change.announced ? change : { ...change, announced: true, announcedIn: THIS_PAGE }))
+}
+
+/** Marks changes as read in Changes. */
+export function markRead(which: (change: FacilityChange) => boolean = () => true) {
+  changes().update((list) => list.map((change) => which(change) && !change.read ? { ...change, read: true } : change))
 }
 
 /** "Printer reported not working". */
@@ -97,3 +140,16 @@ export const changeTitle = (change: FacilityChange) => `${change.name} reported 
 /** "Uncertain · 1 student reported this". */
 export const changeDetail = (change: FacilityChange) =>
   `${change.uncertain ? 'Uncertain · ' : ''}${change.students === 1 ? '1 student reported this' : `${change.students} students reported or confirmed this`}`
+
+export const changeKey = (change: ReportRef) => `${change.facilityId}:${change.reportVersion}`
+
+export type FollowStatus = { kind: 'loading' } | { kind: 'unknown' } | { kind: 'gone' } | { kind: 'listed'; facility: Facility }
+
+/** What is known of a followed facility: listed, gone from a building that loaded, or not known yet. */
+export function followStatus(follow: Follow, loaded: PerBuilding<Facility> | null): FollowStatus {
+  if (!loaded) return { kind: 'loading' }
+  const building = loaded.find((entry) => entry.code === follow.buildingCode)
+  if (!building?.items) return { kind: 'unknown' }
+  const facility = building.items.find((item) => item.id === follow.facilityId)
+  return facility ? { kind: 'listed', facility } : { kind: 'gone' }
+}

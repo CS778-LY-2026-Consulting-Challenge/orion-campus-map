@@ -5,7 +5,7 @@
 // page's memory from what it last had.
 import { useSyncExternalStore } from 'react'
 import { z } from 'zod'
-import { safeStorage } from '../places/reportKey'
+import { safeStorage } from '../../shared/storage'
 
 export function createLocalList<T>(key: string, schema: z.ZodType<T>, max: number, storage: Storage | null = safeStorage()) {
   let items: T[] = []

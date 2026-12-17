@@ -2,9 +2,9 @@
 // quick return. Kept only in this browser's local storage and never sent to
 // the server; no account is needed. Keeping the list on an account (#332)
 // builds on this.
-import { useSyncExternalStore } from 'react'
 import { z } from 'zod'
-import { safeStorage } from '../places/reportKey'
+import { safeStorage } from '../../shared/storage'
+import { createLocalList, useLocalList } from './localList'
 
 const savedPlaceSchema = z.object({
   kind: z.enum(['building', 'room', 'facility']),
@@ -26,49 +26,17 @@ export const MAX_SAVED = 200
 const same = (place: Pick<SavedPlace, 'kind' | 'id'>) => (other: SavedPlace) => other.kind === place.kind && other.id === place.id
 
 /**
- * The saved list, newest first. Each change reads storage again first, so two
- * tabs add to one list. Where storage is blocked, or stops answering reads or
- * writes, the list carries on in this page's memory from what it last had.
+ * The saved list, newest first, on the shared local list: tabs add to one
+ * list, and it carries on in memory when storage is blocked or stops answering.
  */
 export function createSavedPlaces(storage: Storage | null = safeStorage()) {
-  let places: SavedPlace[] = []
-  let stored = storage !== null
-  const listeners = new Set<() => void>()
-
-  const load = () => {
-    if (!stored) return
-    let text: string | null
-    // Storage that stops answering keeps the list this page already has.
-    try { text = storage!.getItem(STORAGE_KEY) } catch { stored = false; return }
-    try {
-      const parsed = z.array(savedPlaceSchema).safeParse(JSON.parse(text ?? '[]'))
-      places = parsed.success ? parsed.data : []
-    } catch { places = [] }
-  }
-  const save = (next: SavedPlace[]) => {
-    places = next.slice(0, MAX_SAVED)
-    if (stored) {
-      try { storage!.setItem(STORAGE_KEY, JSON.stringify(places)) } catch { stored = false }
-    }
-    listeners.forEach((listener) => listener())
-  }
-  load()
-
+  const list = createLocalList(STORAGE_KEY, savedPlaceSchema, MAX_SAVED, storage)
   return {
-    /** The saved places, newest first. The same array until the list changes. */
-    list: () => places,
-    isSaved: (kind: SavedKind, id: string) => places.some(same({ kind, id })),
+    ...list,
+    isSaved: (kind: SavedKind, id: string) => list.list().some(same({ kind, id })),
     /** Saves the place, or takes it off the list when it is already saved. */
-    toggle(place: SavedPlace) {
-      load()
-      save(places.some(same(place)) ? places.filter((other) => !same(place)(other)) : [place, ...places])
-    },
-    /** Reads storage again, after another tab changed it. */
-    sync() { load(); listeners.forEach((listener) => listener()) },
-    subscribe(listener: () => void) {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
+    toggle: (place: SavedPlace) => list.update((places) =>
+      places.some(same(place)) ? places.filter((other) => !same(place)(other)) : [place, ...places]),
   }
 }
 
@@ -87,7 +55,4 @@ export function savedPlaces(): SavedPlaces {
 }
 
 /** The saved places, newest first, updated when any tab changes them. */
-export function useSavedPlaces(): SavedPlace[] {
-  const list = savedPlaces()
-  return useSyncExternalStore(list.subscribe, list.list, list.list)
-}
+export const useSavedPlaces = (): SavedPlace[] => useLocalList(savedPlaces())

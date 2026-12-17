@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { Facility } from '../../shared/types'
 import { reportSummary } from '../places/updateChoices'
 import { sharedLocalList, useLocalList } from './localList'
+import { sameReport } from './reports'
 
 const yourUpdateSchema = z.object({
   facilityId: z.string().min(1),
@@ -32,7 +33,7 @@ export function rememberUpdate(saved: Facility, buildingCode: string) {
     facilityId: saved.id, reportVersion, buildingCode, name: saved.name,
     headline: reportSummary(saved).headline, at: saved.state.updatedAt,
   }
-  yourUpdates().update((list) => [update, ...list.filter((other) => !(other.facilityId === saved.id && other.reportVersion === reportVersion))])
+  yourUpdates().update((list) => [update, ...list.filter((other) => !sameReport(update)(other))])
 }
 
 export const useYourUpdates = () => useLocalList(yourUpdates())

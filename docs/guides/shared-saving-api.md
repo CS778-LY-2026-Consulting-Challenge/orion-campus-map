@@ -197,7 +197,8 @@ Seen and thanks for the shown report (#297). `reportVersion` is `state.reportVer
 
 - A report nobody saw, confirmed or thanked has no row and reads as 0. Removed facilities are left out.
 - The answer says nothing about who made or counted a report. The web app keeps the list of reports it sent in local storage and picks those out, and it asks for every building that opens in 3D, so no request says which reports are whose (ADR 0002).
-- In-app alerts for followed facilities (#299) need no endpoint: the app keeps the followed list and the changes in local storage, checks the facility lists of every 3D building when it opens and every minute while in view, and records one change for each new report it did not make.
+- In-app alerts for followed facilities (#299) need no endpoint: the app keeps the followed list and the changes in local storage, checks the facility lists of every 3D building, and records one change for each new report that says something different and that it did not make.
+- **Request cost.** One check, or opening Following or My updates, sends one `GET` per building that opens in 3D. Checks run only while something is followed: when the app opens, when it comes back into view, and every 5 minutes while in view. Answers are shared for a minute, so the tabs and the checks reuse one round. These `GET`s have no rate limit, so 50 open pages that follow something send about 10 rounds a minute between them. A server-side endpoint that answers for many buildings at once would cut this if the pilot grows.
 
 ### `PATCH /api/facilities/{id}?waits=true` — edit information
 
