@@ -30,9 +30,9 @@ Period 时间段: 23 November – 18 December 2026 · Date 日期: 18 December 2
 
   **员工也是用户。** 他们会收到重复和模糊的报告，并要到现场核实 [I]。Orion 的一个重要目标，是为员工提供方便查看、核实和导出报告的工具，学校可以随时选择采用。
 
-- **A map can run on user reports, but Orion isn't the only one trying it here.** Amap says 85% of its traffic event data came from users [33]. Unimate, an independent map of this campus, already shows 3D floors and takes user reports about doors and rooms [C3]. In the forms we opened, it had no option for broken equipment. That is the gap Orion can fill most clearly.
+- **A map can run on user reports, but Orion isn't the only one trying it here.** Amap says 85% of its traffic event data came from users [33]. Unimate, an independent map of this campus, already shows 3D floors and takes user reports about doors and rooms [C3]. It also lists broken lifts and tools for staff [34]. It doesn't mention whether microwaves or printers work. That is the gap Orion fills most clearly.
 
-  **地图可以依靠用户报告运行，但在本校 Orion 并不是唯一的尝试者。** 高德表示其交通事件数据有 85% 来自用户上报 [33]。独立的本校地图 Unimate 已经提供 3D 楼层，并接受用户关于门和房间的报告 [C3]。在我们打开的表单中，它没有"设备损坏"选项。这是 Orion 最明确能填补的空白。
+  **地图可以依靠用户报告运行，但在本校 Orion 并不是唯一的尝试者。** 高德表示其交通事件数据有 85% 来自用户上报 [33]。独立的本校地图 Unimate 已经提供 3D 楼层，并接受用户关于门和房间的报告 [C3]。它还列出了电梯故障报告和员工工具 [34]，但没有提到微波炉或打印机能不能用。这是 Orion 最明确填补的空白。
 
 ## 2. What is well supported, and what is in doubt 哪些有据可依，哪些存疑
 
@@ -48,12 +48,12 @@ Period 时间段: 23 November – 18 December 2026 · Date 日期: 18 December 2
 | Faults often go unreported, and students don't know where to report them<br>故障常常无人报告，学生不知道去哪里报告 | Strong<br>强 | [S], [I], [C1], [14], [15] |
 | The official map shows no working status and no fault reporting on the card we opened<br>我们打开的官方地图卡片没有可用状态，也没有故障报告 | Moderate: one card checked<br>中：只检查了一张卡片 | [C2] |
 | Phone positioning is weak indoors<br>手机定位在室内很弱 | Strong<br>强 | [S], [27], [28] |
-| Crowdsourced reports contain duplicates<br>众包报告会出现重复 | Strong<br>强 | [I], [24], [34] |
+| Crowdsourced reports contain duplicates<br>众包报告会出现重复 | Strong<br>强 | [I], [24], [35] |
 | People will help if it is quick and needs no account or app<br>只要够快、无需账号或 App，人们愿意帮忙 | Moderate: stated, not observed<br>中：只是表态，并非实际行为 | [S] |
 | People trust a status more when they see when it was last confirmed<br>看到最近确认时间，人们更信任状态 | Moderate<br>中 | [S] |
 | Students struggle to find a free study space, and want these on the map<br>学生难以找到空的学习空间，也希望在地图上看到 | Strong<br>强 | [S], [16], [17] |
 | Facilities are often found broken on arrival<br>到了才发现设施坏了的情况常见 | Strong<br>强 | [S], [2], [18], [19], [20] |
-| User reports can keep a map current, if reports are checked and there are enough users<br>只要报告经过核实且用户足够多，用户报告可以让地图保持更新 | Strong for road maps; untested on our campus<br>道路地图上强；在本校未测试 | [29], [30], [33], [35] |
+| User reports can keep a map current, if reports are checked and there are enough users<br>只要报告经过核实且用户足够多，用户报告可以让地图保持更新 | Strong for road maps; untested on our campus<br>道路地图上强；在本校未测试 | [29], [30], [33], [36] |
 
 ### In doubt 存疑
 
@@ -61,11 +61,11 @@ Period 时间段: 23 November – 18 December 2026 · Date 日期: 18 December 2
 |---|---|---|
 | "Study space is students' top need"<br>"学习空间是学生的首要需求" | It leads what to map (18 of 35), but navigation leads the single improvement (9 against 7) [S]<br>在"地图先显示什么"上排第一（35 人中 18 人），但在"唯一改进"上导航更高（9 比 7）[S] | A larger survey<br>更大规模的问卷 |
 | "Map information is often out of date"<br>"地图信息经常过时" | The evidence conflicts. Students on Reddit said some layouts, such as building 201, were out of date [21]. No survey respondent chose "wrong or out of date" [S]<br>证据相互矛盾。Reddit 上有学生说部分布局（如 201 号楼）已过时 [21]；但问卷中没有人选"信息错误或过时" [S] | Compare the map with real rooms, starting with building 201<br>把地图与实际房间对照，先从 201 号楼开始 |
-| "No campus map lets students confirm whether something works"<br>"没有校园地图能让学生确认设施是否可用" | Wrong as a general claim: CAMPUS, a research prototype in Taiwan, did this [24]. At this University, Unimate takes reports about doors and rooms, though we saw none for broken equipment [C3]<br>作为普遍说法是错的：台湾的研究原型 CAMPUS 就做到了 [24]。在本校，Unimate 接受关于门和房间的报告，但我们没有看到针对设备损坏的选项 [C3] | Already corrected here<br>本文已更正 |
+| "No campus map lets students confirm whether something works"<br>"没有校园地图能让学生确认设施是否可用" | Wrong as a general claim: CAMPUS, a research prototype in Taiwan, did this [24]. At this University, Unimate takes reports about doors, rooms and broken lifts, but doesn't mention microwaves or printers that don't work [C3], [34]<br>作为普遍说法是错的：台湾的研究原型 CAMPUS 就做到了 [24]。在本校，Unimate 接受关于门、房间和电梯故障的报告，但没有提到微波炉或打印机故障 [C3]、[34] | Already corrected here<br>本文已更正 |
 | "You can't find microwaves on UoA Maps"<br>"UoA Maps 上找不到微波炉" | Partly wrong: there is no microwave category, but searching "microwave" finds the student kitchen. Searching "printer" found no printers [C2]<br>部分错误：没有微波炉分类，但搜索 "microwave" 能找到学生厨房；搜索 "printer" 没有找到打印机 [C2] | Already corrected here<br>本文已更正 |
 | "Most people only look and never contribute"<br>"大多数人只看不贡献" | Views were 84.6% of actions in CAMPUS, but from 10 students who were told to complete at least 50 activities [24]<br>CAMPUS 中 84.6% 的操作是浏览，但只有 10 名学生，且被要求完成至少 50 次活动 [24] | Orion's own usage counts<br>Orion 自己的使用数据 |
 | "Thanks will bring contributors back"<br>"感谢会让贡献者回来" | Shown for Wikipedia editors, and the effect was small: 2 percentage points [31]<br>只在维基百科编辑者中得到证实，且效果很小：2 个百分点 [31] | Test it in Orion<br>在 Orion 中测试 |
-| "What works for Amap will work on campus"<br>"高德的做法在校园里也行得通" | Amap has about 850 million monthly users [36]. The University has over 43,000 students [1], and few may pass any one microwave. Amap also learns from phones' movement, which can't show a broken microwave<br>高德约有 8.5 亿月活用户 [36]，而学校有 43,000 多名学生 [1]，经过某一台微波炉的人可能很少。高德还能从手机移动轨迹获取信息，但这无法显示微波炉坏了 | Count reports and checks per facility in the pilot<br>统计试点中每个设施的报告和确认次数 |
+| "What works for Amap will work on campus"<br>"高德的做法在校园里也行得通" | Amap has about 850 million monthly users [37]. The University has over 43,000 students [1], and few may pass any one microwave. Amap also learns from phones' movement, which can't show a broken microwave<br>高德约有 8.5 亿月活用户 [37]，而学校有 43,000 多名学生 [1]，经过某一台微波炉的人可能很少。高德还能从手机移动轨迹获取信息，但这无法显示微波炉坏了 | Count reports and checks per facility in the pilot<br>统计试点中每个设施的报告和确认次数 |
 | "The export fits every building's system"<br>"导出格式适用于每栋楼的系统" | Buildings have their own systems [I], and we don't know which fields or file formats they accept<br>各楼有自己的系统 [I]，我们还不知道它们接受哪些字段或文件格式 | Ask staff, and offer common formats: text, spreadsheet and JSON<br>询问员工，并提供通用格式：文本、表格和 JSON |
 | "Orion makes repairs faster"<br>"Orion 让维修更快" | We have no evidence. Repairs depend on the University's own process [3]<br>没有证据。维修取决于学校自己的流程 [3] | Not something Orion can show alone<br>单靠 Orion 无法证明 |
 
@@ -236,8 +236,8 @@ Influence is our own judgement.
 |---|---|---|---|
 | Students<br>学生 | Fewer wasted trips<br>少白跑 | 19 of 28 lost extra time and 15 went elsewhere after a difficulty [S]<br>遇到困难后，28 人中 19 人多花了时间，15 人换了地方 [S] | That Orion saves time<br>Orion 确实能省时间 |
 | Contributors<br>贡献者 | Help in one tap and see that it mattered<br>一键帮忙，并看到它有用 | 19 of 35 would tap to confirm [S]. Thanks raised two-week retention on Wikipedia by 2 percentage points [31], and informal awards raised the output of top editors [32]<br>35 人中 19 人愿意一键确认 [S]。在维基百科，感谢使两周留存率提高 2 个百分点 [31]，非正式奖励提高了顶尖编辑者的产出 [32] | That thanks works in Orion<br>感谢在 Orion 中同样有效 |
-| Building staff<br>大楼员工 | One place to view, check and export reports, already grouped and with an exact location<br>在一处查看、核实和导出报告，报告已归并且位置准确 | Staff compare duplicates themselves and get vague locations [I]. Snap Send Solve shows up to three possible matches before a new report, if the receiver turns this on [34]<br>员工自行比对重复报告，且收到的位置模糊 [I]。若接收方开启，Snap Send Solve 会在提交新报告前显示最多三个可能重复的报告 [34] | Which fields and formats each building needs<br>各楼需要哪些字段和格式 |
-| The University<br>学校 | Hears about more faults<br>了解到更多故障 | 21 of 34 people who met a fault told no one responsible [S]. Melbourne logged 676 reports in three months with an app linked to its service system [37]<br>34 位遇到过故障的人中，21 人没有告诉任何负责人 [S]。墨尔本大学使用与其服务系统相连的 App，三个月记录了 676 份报告 [37] | Orion has no link to the repair system<br>Orion 与维修系统没有连接 |
+| Building staff<br>大楼员工 | One place to view, check and export reports, already grouped and with an exact location<br>在一处查看、核实和导出报告，报告已归并且位置准确 | Staff compare duplicates themselves and get vague locations [I]. Snap Send Solve shows up to three possible matches before a new report, if the receiver turns this on [35]<br>员工自行比对重复报告，且收到的位置模糊 [I]。若接收方开启，Snap Send Solve 会在提交新报告前显示最多三个可能重复的报告 [35] | Which fields and formats each building needs<br>各楼需要哪些字段和格式 |
+| The University<br>学校 | Hears about more faults<br>了解到更多故障 | 21 of 34 people who met a fault told no one responsible [S]. Melbourne logged 676 reports in three months with an app linked to its service system [38]<br>34 位遇到过故障的人中，21 人没有告诉任何负责人 [S]。墨尔本大学使用与其服务系统相连的 App，三个月记录了 676 份报告 [38] | Orion has no link to the repair system<br>Orion 与维修系统没有连接 |
 
 ### Can a map run on user reports? 地图能依靠用户报告运行吗？
 
@@ -248,15 +248,15 @@ Road maps show that it can, and what it takes. Amap (高德地图) in China and 
 | What they do 做法 | Evidence 证据 | What Orion can take from it 对 Orion 的启示 |
 |---|---|---|
 | Most events come from users<br>大多数事件来自用户 | Amap said in 2016 that 85% of its traffic event data was reported by users, and the rest by police and government [33]<br>高德 2016 年表示，其交通事件数据 85% 来自用户上报，其余来自交管和政府 [33] | Users can be the main source<br>用户可以成为主要来源 |
-| Reports are quick, and users gain from them<br>上报快捷，用户自己也受益 | Amap has a report button on its main screen, and says it confirms a report before showing it to others [35]<br>高德在主界面设有上报按钮，并表示确认后才向他人显示 [35] | One tap, where the user already is<br>在用户所在之处一键完成 |
-| Others keep reports true<br>由其他用户保持报告真实 | Waze changes how long a report stays by how many people react, and "Not there" removes it sooner [38]<br>Waze 根据有多少人回应来决定报告显示多久，点 "Not there" 会让它更快消失 [38] | Confirm, reopen and expire<br>确认、重新打开和过期 |
+| Reports are quick, and users gain from them<br>上报快捷，用户自己也受益 | Amap has a report button on its main screen, and says it confirms a report before showing it to others [36]<br>高德在主界面设有上报按钮，并表示确认后才向他人显示 [36] | One tap, where the user already is<br>在用户所在之处一键完成 |
+| Others keep reports true<br>由其他用户保持报告真实 | Waze changes how long a report stays by how many people react, and "Not there" removes it sooner [39]<br>Waze 根据有多少人回应来决定报告显示多久，点 "Not there" 会让它更快消失 [39] | Confirm, reopen and expire<br>确认、重新打开和过期 |
 | Company staff check too<br>公司人员也会核实 | Amap's own surveyors check changes found from user data [33]<br>高德用自己的采集人员核实从用户数据中发现的变化 [33] | Volunteers or building staff check<br>由 Volunteer 或大楼员工核实 |
 | Reports can be fast and useful<br>报告可以又快又有用 | In California, Waze crash reports came 2 minutes 41 seconds before the highway patrol's on average, though their accuracy couldn't be checked [29]. In Iowa, Waze covered 43.2% of the official crash and congestion records [30]<br>在加州，Waze 的事故报告平均比公路巡警早 2 分 41 秒，但无法核实其准确性 [29]。在艾奥瓦州，Waze 覆盖了 43.2% 的官方事故和拥堵记录 [30] | User reports add to official ones; they don't replace them<br>用户报告是官方信息的补充，而不是替代 |
-| Open reporting gets abused<br>开放上报会被滥用 | In October 2026 Amap removed fake reviews of a restaurant that had not opened. It says it gives more weight to people who really navigated there [39]<br>2026 年 10 月，高德删除了一家尚未开业餐馆的虚假评论，并表示会提高真实导航到店者的权重 [39] | Show one report as unconfirmed<br>单份报告显示为"未确认" |
+| Open reporting gets abused<br>开放上报会被滥用 | In October 2026 Amap removed fake reviews of a restaurant that had not opened. It says it gives more weight to people who really navigated there [40]<br>2026 年 10 月，高德删除了一家尚未开业餐馆的虚假评论，并表示会提高真实导航到店者的权重 [40] | Show one report as unconfirmed<br>单份报告显示为"未确认" |
 
-**The limit of the comparison.** Amap has about 850 million monthly users [36], and it also learns from moving phones and cars: it said 78% of its live traffic data was crowdsourced [33]. A campus has neither advantage. We infer that Orion should start with a few busy buildings, where enough people pass each facility.
+**The limit of the comparison.** Amap has about 850 million monthly users [37], and it also learns from moving phones and cars: it said 78% of its live traffic data was crowdsourced [33]. A campus has neither advantage. We infer that Orion should start with a few busy buildings, where enough people pass each facility.
 
-**这一对比的局限。** 高德约有 8.5 亿月活用户 [36]，还能从移动中的手机和车辆获取信息：它表示其实时交通数据有 78% 来自众包 [33]。校园没有这两项优势。我们推断，Orion 应先从几栋繁忙的楼开始，那里经过每个设施的人足够多。
+**这一对比的局限。** 高德约有 8.5 亿月活用户 [37]，还能从移动中的手机和车辆获取信息：它表示其实时交通数据有 78% 来自众包 [33]。校园没有这两项优势。我们推断，Orion 应先从几栋繁忙的楼开始，那里经过每个设施的人足够多。
 
 ### What makes Orion different at this University 在本校的独特之处
 
@@ -264,17 +264,29 @@ We found four other maps that show the University's buildings inside. Orion is l
 
 我们找到了另外四个能显示本校建筑内部的地图。Orion 列在首行以便比较。它的 2D 和 3D 视图显示同一楼层，按一个按钮即可切换。
 
-| Map 地图 | Floor views<br>楼层视图 | User reports<br>用户报告 | Says whether a facility works<br>说明设施能否使用 | Evidence 证据 |
-|---|---|---|---|---|
-| **Orion** (Kate Edger pilot)<br>**Orion**（Kate Edger 试点） | 3D and 2D, with a switch<br>3D 和 2D，可切换 | Yes: facility status and missing facilities<br>有：设施状态和缺失的设施 | Yes: how many work and when last checked<br>有：有几台能用、上次何时确认 | Our product<br>我们的产品 |
-| Official UoA Maps<br>官方 UoA Maps | 2D only<br>仅 2D | None on the card we opened<br>打开的卡片上没有 | Not on the card we opened<br>打开的卡片上没有 | [C2] |
-| Unimate | 3D, Top and 2D, with a switch<br>3D、俯视和 2D，可切换 | Yes: doors locked, rooms closed, no seats, wet floor. Unsigned reports go within a day unless someone confirms them<br>有：门锁、房间关闭、没有座位、地面湿滑。未登录的报告若无人确认，一天内消失 | Not in what we opened<br>在我们打开的内容中没有 | [C3], [40] |
-| UoA World Model | 3D; 2D not checked<br>3D；2D 未检查 | None mentioned<br>未提及 | None mentioned<br>未提及 | [41] |
-| UoACityMap | 3D; 2D not checked<br>3D；2D 未检查 | None mentioned<br>未提及 | None mentioned<br>未提及 | [42] |
+| Map 地图 | Floor views<br>楼层视图 | User reports<br>用户报告 | Says what works<br>说明什么能用 | Staff tools<br>员工工具 | Evidence 证据 |
+|---|---|---|---|---|---|
+| **Orion** (Kate Edger pilot)<br>**Orion**（Kate Edger 试点） | 3D and 2D, with a switch<br>3D 和 2D，可切换 | Yes: facility status and missing facilities<br>有：设施状态和缺失的设施 | Yes: how many units work, and when last checked<br>有：有几台能用、上次何时确认 | Planned: view, check and export fault reports<br>计划中：查看、核实和导出故障报告 | Our product<br>我们的产品 |
+| Official UoA Maps<br>官方 UoA Maps | 2D only<br>仅 2D | None on the card we opened<br>打开的卡片上没有 | Not on the card we opened<br>打开的卡片上没有 | Not checked<br>未检查 | [C2] |
+| Unimate | 3D, Top and 2D, with a switch<br>3D、俯视和 2D，可切换 | Yes: closed doors, broken lifts, hazards, no seats. Others confirm a report or vote it gone<br>有：门关闭、电梯故障、安全隐患、没有座位。其他人可确认或投票取消 | Lifts and doors. Microwaves and printers that don't work aren't mentioned<br>电梯和门。未提到微波炉或打印机故障 | Yes, it says: a map editor, and one inbox for reported map problems. Grouping or exporting fault reports isn't mentioned<br>据其介绍有：地图编辑器，以及集中接收地图问题报告的收件箱。未提到归并或导出故障报告 | [C3], [34], [41] |
+| UoA World Model | 3D; 2D not checked<br>3D；2D 未检查 | None mentioned<br>未提及 | None mentioned<br>未提及 | None mentioned<br>未提及 | [42] |
+| UoACityMap | 3D; 2D not checked<br>3D；2D 未检查 | None mentioned<br>未提及 | None mentioned<br>未提及 | None mentioned<br>未提及 | [43] |
 
-So neither the 3D view, the 2D switch nor user reports alone makes Orion different here. What we didn't find in the other maps is **whether a microwave, printer or other facility works, how many work, and when someone last checked**, or **tools for staff to view, check and export fault reports**. These should lead Orion's value. Unimate could add them, so we should look at it again before the next presentation.
+So 3D, a 2D switch, user reports and staff tools each exist in Unimate already. None of them alone makes Orion different here. Two narrower differences remain, because we didn't find them in the other maps:
 
-所以在本校，仅凭 3D 视图、2D 切换或用户报告都不足以让 Orion 与众不同。我们在其他地图上没有找到的是：**微波炉、打印机等设施能不能用、有几台能用、上次是什么时候确认的**，以及**供员工查看、核实和导出故障报告的工具**。这些应成为 Orion 价值的核心。Unimate 也可能加入这些功能，所以下次汇报前应再看一次。
+所以 3D、2D 切换、用户报告和员工工具，Unimate 都已经有了。其中任何一项单独来看，都不足以让 Orion 在本校与众不同。仍有两点范围更窄的差异，是我们在其他地图上没有找到的：
+
+1. **Whether everyday facilities work.** Orion shows how many microwaves or printers work and when someone last checked. This is in the pilot now.
+
+   **日常设施能不能用。** Orion 显示有几台微波炉或打印机能用，以及上次是什么时候确认的。试点中已经实现。
+
+2. **Help with fault reports, not just map changes.** Orion plans to group duplicate fault reports and export them, with a map link, to whatever system a building uses. Unimate's staff tools, as it describes them, keep the map up to date. Orion's are planned, not built.
+
+   **处理故障报告，而不只是修改地图。** Orion 计划归并重复的故障报告，并附上地图链接，导出到各楼使用的系统。按 Unimate 自己的介绍，它的员工工具用于保持地图更新。Orion 的这部分仍是计划，尚未实现。
+
+Unimate offers universities a free one-semester pilot [34], so the University may be comparing it with other choices. We should check it again before each presentation, because it could add both.
+
+Unimate 向大学提供一学期的免费试用 [34]，所以学校可能会把它与其他方案比较。它也可能加入这两项功能，因此每次汇报前都应再看一次。
 
 ### Tools for staff 面向员工的工具
 
@@ -317,14 +329,14 @@ Staff tools are an important goal of Orion. They are planned, and not in the pil
 |---|---|---|---|---|
 | H1 | As a contributor, I want to confirm a facility in one tap with no account, so that helping doesn't slow me down.<br>作为贡献者，我希望无需账号、一键确认设施，这样帮忙不会耽误我。 | PP2 | Yes; wording to improve<br>是；措辞待改进 | [S], [T] |
 | H2 | As a contributor, I want to know that my update helped someone, so that I want to help again.<br>作为贡献者，我希望知道自己的更新帮到了别人，这样愿意再次帮忙。 | PP2 | Partly<br>部分 | [24], [31], [32] |
-| H3 | As a trusted helper, I want to check uncertain reports, so that the map stays accurate.<br>作为可信的帮助者，我希望核实不确定的报告，这样地图保持准确。 | PP2 | No; idea<br>否；想法 | [S], [33], [39] |
+| H3 | As a trusted helper, I want to check uncertain reports, so that the map stays accurate.<br>作为可信的帮助者，我希望核实不确定的报告，这样地图保持准确。 | PP2 | No; idea<br>否；想法 | [S], [33], [40] |
 
 ### Staff 员工
 
 | ID | Story 故事 | Pain 痛点 | Pilot 试点 | Evidence of need 需求依据 |
 |---|---|---|---|---|
 | F1 | As front desk staff, I want reports on the same facility grouped, so that I don't compare duplicates by hand.<br>作为前台员工，我希望同一设施的报告自动归并，这样不用人工比对重复。 | PP9 | No<br>否 | [I], [24] |
-| F2 | As staff checking a report, I want the exact place on a map, so that I can go straight there.<br>作为核实报告的员工，我希望在地图上看到准确位置，这样能直接过去。 | PP9 | No<br>否 | [I], [43] |
+| F2 | As staff checking a report, I want the exact place on a map, so that I can go straight there.<br>作为核实报告的员工，我希望在地图上看到准确位置，这样能直接过去。 | PP9 | No<br>否 | [I], [44] |
 | F3 | As front desk staff, I want to copy one report or export several, each with its map link, so that I can use them in our own system.<br>作为前台员工，我希望复制单份报告或批量导出，且每份都带地图链接，这样能用到我们自己的系统里。 | PP9 | No; planned<br>否；计划中 | [I] |
 | F4 | As staff checking an area problem such as weak Wi-Fi, I want to see all reports in that area, so that I can judge its extent.<br>作为核实区域性问题（如 Wi-Fi 弱）的员工，我希望看到该区域的所有报告，这样能判断范围。 | PP9 | No; idea<br>否；想法 | [I] |
 | F5 | As building staff, I want to see today's reports and which are still open, so that I can plan my checks.<br>作为大楼员工，我希望看到当天的报告以及哪些尚未处理，这样能安排核实工作。 | PP9 | No; planned<br>否；计划中 | [I] |
@@ -334,7 +346,7 @@ Staff tools are an important goal of Orion. They are planned, and not in the pil
 | ID | Story 故事 | Pain 痛点 | Pilot 试点 | Evidence of need 需求依据 |
 |---|---|---|---|---|
 | A1 | As the University, I want hazards sent to Security or the safety QR codes, so that urgent problems don't wait on a map.<br>作为学校，我希望安全隐患被引导到 Security 或安全二维码，这样紧急问题不会在地图上耽搁。 | PP9 | No<br>否 | [6] |
-| A2 | As the University, I want staff tools that work beside our current systems, so that we can adopt them when we are ready.<br>作为学校，我希望员工工具能与现有系统并行，这样我们准备好时就可以采用。 | PP9 | No; planned<br>否；计划中 | [37] |
+| A2 | As the University, I want staff tools that work beside our current systems, so that we can adopt them when we are ready.<br>作为学校，我希望员工工具能与现有系统并行，这样我们准备好时就可以采用。 | PP9 | No; planned<br>否；计划中 | [38] |
 
 ## 11. Reflection 反思
 
@@ -342,9 +354,9 @@ Staff tools are an important goal of Orion. They are planned, and not in the pil
 
   **直接询问用户改变了我们的想法。** 问卷让找房间更受重视，测试改变了我们的用词，访谈让员工成为用户 [S]、[T]、[I]。
 
-- **Checking our own claims mattered.** When we reopened the sources, several early claims turned out to be too strong or wrong. Section 2 lists them. The biggest surprise was Unimate, which already does part of what we thought only Orion did.
+- **Checking our own claims mattered.** When we reopened the sources, several early claims turned out to be too strong or wrong. Section 2 lists them. The biggest surprise was Unimate, which already does much of what we thought only Orion did, including tools for staff. We first missed those tools, because we tried its map but hadn't read its features page.
 
-  **核对自己的说法很重要。** 重新打开资料后，我们发现几条早期说法过强或有误，已列在第 2 节。最意外的是 Unimate，它已经实现了一部分我们以为只有 Orion 才有的功能。
+  **核对自己的说法很重要。** 重新打开资料后，我们发现几条早期说法过强或有误，已列在第 2 节。最意外的是 Unimate，它已经实现了很多我们以为只有 Orion 才有的功能，包括员工工具。我们起初漏掉了这些工具，因为只试用了地图，没有读它的功能页面。
 
 - **What we still need:** first-year students, disabled users and facilities staff; a timed comparison with the official map; and the fields and formats staff need in an export.
 
@@ -412,13 +424,14 @@ Studies 研究
 Products, standards and other universities 产品、标准与其他大学
 
 33. 36Kr, [高德地图技术副总裁于志杰：真正的未来地图是"活地图"](https://36kr.com/p/1721310953473), 28 December 2016. Figures come from Amap itself (read)
-34. Snap Send Solve, [How are duplicate reports handled?](https://help.snapsendsolve.com/en/articles/11560117-how-are-duplicate-reports-handled), 2025 (read)
-35. Amap on Sina, [学会高德地图"上报"功能](https://k.sina.cn/article_5728560566_15572e5b6001002z6y.html), 31 October 2017. Written by Amap (read)
-36. Sina Finance, [拥有月活用户8.5亿，高德地图困在商业化变现难题中](https://finance.sina.com.cn/chanjing/gsnews/2024-12-23/doc-ineaqanu9655115.shtml), 23 December 2024 (read)
-37. iTWire, [Snap Send Solve mobile app adopted by University of Melbourne](https://itwire.com/your-it-news/mobility/snap-send-solve-mobile-app-adopted-by-university-of-melbourne), 5 July 2018 (read)
-38. Waze, [Report road hazards](https://support.google.com/waze/answer/13739290) (read)
-39. ITHome, [高德回应"店铺未开业先收差评"](https://www.ithome.com/1/009/474.htm), 3 October 2026 (read)
-40. UNIMATE, [UoA campus map](https://uoa.unimate.co.nz/) and [about the map](https://www.unimate.co.nz/maps). Made independently of the University (read and tried)
-41. [campus-world-model](https://github.com/pengqianhan/campus-world-model), the code behind the unofficial student project [UoA World Model](https://campusworldmodel.com/uoa/) (README read)
-42. [UoACityMap](https://github.com/heyijinyi/UoACityMap), an unofficial student-made 3D indoor map (README read)
-43. University of Edinburgh, [Maintenance Service Guide](https://edwebcontent.ed.ac.uk/sites/default/files/atoms/files/maintenance_service_guide_march_2020.pdf), March 2020 (read)
+34. UNIMATE, [Features](https://www.unimate.co.nz/features) and [Free pilot](https://www.unimate.co.nz/pilot), read 18 December 2026. Unimate's own description (read)
+35. Snap Send Solve, [How are duplicate reports handled?](https://help.snapsendsolve.com/en/articles/11560117-how-are-duplicate-reports-handled), 2025 (read)
+36. Amap on Sina, [学会高德地图"上报"功能](https://k.sina.cn/article_5728560566_15572e5b6001002z6y.html), 31 October 2017. Written by Amap (read)
+37. Sina Finance, [拥有月活用户8.5亿，高德地图困在商业化变现难题中](https://finance.sina.com.cn/chanjing/gsnews/2024-12-23/doc-ineaqanu9655115.shtml), 23 December 2024 (read)
+38. iTWire, [Snap Send Solve mobile app adopted by University of Melbourne](https://itwire.com/your-it-news/mobility/snap-send-solve-mobile-app-adopted-by-university-of-melbourne), 5 July 2018 (read)
+39. Waze, [Report road hazards](https://support.google.com/waze/answer/13739290) (read)
+40. ITHome, [高德回应"店铺未开业先收差评"](https://www.ithome.com/1/009/474.htm), 3 October 2026 (read)
+41. UNIMATE, [UoA campus map](https://uoa.unimate.co.nz/) and [about the map](https://www.unimate.co.nz/maps). Made independently of the University (read and tried)
+42. [campus-world-model](https://github.com/pengqianhan/campus-world-model), the code behind the unofficial student project [UoA World Model](https://campusworldmodel.com/uoa/) (README read)
+43. [UoACityMap](https://github.com/heyijinyi/UoACityMap), an unofficial student-made 3D indoor map (README read)
+44. University of Edinburgh, [Maintenance Service Guide](https://edwebcontent.ed.ac.uk/sites/default/files/atoms/files/maintenance_service_guide_march_2020.pdf), March 2020 (read)
