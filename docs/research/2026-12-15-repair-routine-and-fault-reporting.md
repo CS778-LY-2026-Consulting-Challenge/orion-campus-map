@@ -2,7 +2,7 @@
 
 Date: 15 December 2026
 
-**Status:** desk research for [#312](https://github.com/CS778-LY-2026-Consulting-Challenge/orion-campus-map/issues/312). Interviews and the build, change or drop recommendation are still to come. Updated 17 December 2026 with two checks by a team member.
+**Status:** desk research for [#312](https://github.com/CS778-LY-2026-Consulting-Challenge/orion-campus-map/issues/312). Updated 17 December 2026 with two checks by a team member. The first interviews and a proposed direction are in [Front desk interviews](2026-12-18-repair-reports-front-desk-interviews.md).
 
 Related: [Pain points and solutions](Orion_Pain_Points_and_Solutions_Prioritised.md) (PP2, PP9, S5).
 
@@ -146,6 +146,8 @@ This supports the **change** option so far: tell students and Volunteers about c
 ## Next step
 
 Interview facilities coordinators, front desk staff and students. Who to ask, the questions and how to record answers are in the [interview plan](2026-12-17-repair-alerts-interview-plan.md).
+
+Four front desk interviews were held on 17 December 2026. All four staff said students have no online platform for reporting faults. The findings are in [Front desk interviews](2026-12-18-repair-reports-front-desk-interviews.md).
 
 ## Limits
 

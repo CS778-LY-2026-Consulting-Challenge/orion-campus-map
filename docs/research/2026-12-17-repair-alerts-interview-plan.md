@@ -2,7 +2,7 @@
 
 Date: 17 December 2026
 
-**Status:** plan for the next step of [#312](https://github.com/CS778-LY-2026-Consulting-Challenge/orion-campus-map/issues/312). No interviews have been held yet.
+**Status:** plan for the next step of [#312](https://github.com/CS778-LY-2026-Consulting-Challenge/orion-campus-map/issues/312). Four front desk interviews were held on 17 December 2026: see [Front desk interviews](2026-12-18-repair-reports-front-desk-interviews.md).
 
 Related: [Repair routine research](2026-12-15-repair-routine-and-fault-reporting.md).
 
